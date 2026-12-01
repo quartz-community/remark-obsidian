@@ -134,7 +134,8 @@ function fragment(rng: Rng, depth: number): string {
   return rng.chance(0.4) ? damage(rng, open, close, body) : open + body + close;
 }
 
-function line(rng: Rng): string {
+/** One line of inline fragments; `structure.ts` fills its leaves with these. */
+export function line(rng: Rng): string {
   const parts: string[] = [];
   const count = rng.between(1, 4);
   for (let index = 0; index < count; index++) {

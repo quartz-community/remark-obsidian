@@ -38,6 +38,32 @@ export function candidates(markdown: string): string[] {
 }
 
 /**
+ * `candidates`, plus reductions inside a line: delete a word, a punctuation character or any one
+ * character, or shorten a word to `a`. For a form `candidates` has already shrunk, where lines
+ * are short and every line matters. Without it a census form kept whatever shared its line with
+ * the cause, and its cluster key, the node types formatting loses or gains, kept those too:
+ * re-shrunk this way, a million-seed census's 76 + 177 clusters became 43 + 122, and 75 of its
+ * 139 one-seed clusters fell into clusters holding more seeds.
+ */
+export function finerCandidates(markdown: string): string[] {
+  const out = new Set(candidates(markdown));
+  const body = markdown.replace(/\n$/u, "");
+  const cut = (at: number, length: number, insert = "") =>
+    body.slice(0, at) + insert + body.slice(at + length);
+  for (const match of body.matchAll(/[A-Za-z0-9]+|[^\sA-Za-z0-9]/gu)) {
+    out.add(cut(match.index, match[0].length));
+    if (match[0].length > 1 && /^[A-Za-z]/u.test(match[0])) {
+      out.add(cut(match.index, match[0].length, "a"));
+    }
+  }
+  for (let at = 0; at < body.length; at++) out.add(cut(at, 1));
+  return [...out]
+    .map((text) => (text.endsWith("\n") ? text : `${text}\n`))
+    .filter((text) => text.trim() !== "" && text.length < markdown.length)
+    .sort((a, b) => a.length - b.length);
+}
+
+/**
  * Shrink many failing documents at once.
  *
  * Each round pools the candidates of every document still shrinking into a

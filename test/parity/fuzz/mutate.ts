@@ -1,5 +1,6 @@
 import { generate } from "./generate.js";
 import { Rng } from "./random.js";
+import { structure } from "./structure.js";
 
 /**
  * The grammar's documents, each with one to three small character edits.
@@ -74,4 +75,5 @@ export function mutant(seed: number): string {
 export const GENERATORS: Readonly<Record<string, (seed: number) => string>> = {
   grammar: generate,
   mutant,
+  structure,
 };
