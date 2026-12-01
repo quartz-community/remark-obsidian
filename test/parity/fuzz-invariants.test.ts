@@ -509,6 +509,25 @@ describe("invariant fuzz", () => {
     }
   });
 
+  // From the bounded enumeration of short strings: a `#` run opening emphasis or a link's text
+  // had only its first `#` escaped, and `#-` after `\#` is a tag (`*##-*` came back holding the
+  // tag `-`, and grew no fixed point). And a `#` ending a text before a tag was written bare,
+  // where `##-` holds none. About 1,900 of its minimal forms, both presets.
+  it.each([
+    ["*##-*\n", "legacy"],
+    ["*##-*\n", "strict"],
+    ["_##a_\n", "quartz-strict"],
+    ["#_##-\n", "legacy"],
+    ["*\\##-*\n", "strict"],
+    ["_\\##-_\n", "legacy"],
+    ["_\\##-_\n", "strict"],
+  ])(
+    "escapes a whole run of # before a tag can start (%j under %s)",
+    async (markdown, config) => {
+      expect(await invariantViolations(markdown, CONFIGS[config]!)).toEqual([]);
+    },
+  );
+
   it("keeps the line ending inside an inline footnote", () => {
     for (const preset of ["legacy", "strict"] as const) {
       const processor = unified()
