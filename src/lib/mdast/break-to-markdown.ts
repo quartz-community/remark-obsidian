@@ -72,7 +72,12 @@ export function breakToMarkdown(escaped = false): Options {
           Math.max(value.length - lastLine, 3),
         )}`;
       },
-      break(node: Break, parent: Parents | undefined, _state: State): string {
+      break(
+        node: Break,
+        parent: Parents | undefined,
+        _state: State,
+        info: Info,
+      ): string {
         // Except where a break opens emphasis or strong: the writer encodes an edge line
         // ending as `&#xA;`, after which a tag cannot start, so `**` / `#a/b …**` lost its tag
         // (found by `fuzz/invariant-sweep.ts`). A backslash is no whitespace and is left alone,
@@ -80,15 +85,37 @@ export function breakToMarkdown(escaped = false): Options {
         const opens =
           (parent?.type === "emphasis" || parent?.type === "strong") &&
           parent.children[0] === node;
-        const ending = escaped || opens ? "\\\n" : "\n";
+        const siblings = (parent?.children ?? []) as Array<{
+          type: string;
+          value?: unknown;
+          children?: unknown[];
+        }>;
+        const at = siblings.indexOf(node as never);
+        const previous = siblings[at - 1];
+        // And except where the break starts a line: a newline there leaves the line above empty,
+        // a blank line that ends the paragraph. A line of only `\` is a hard break after a line
+        // ending, which `legacy` reads as two breaks and `strict` as a text ending in a line
+        // ending and a break (`a` / `\` / `b`, about 3,500 of the bounded enumeration's minimal
+        // forms). The previous sibling decides as well as `info.before`, since the writer peeks
+        // at this handler with no `before` to choose how to end the text above. Not where the
+        // break closes emphasis or strong: the writer encodes that edge line ending, and after a
+        // backslash `\&#xA;` reads as an escaped `&`.
+        const closes =
+          (parent?.type === "emphasis" || parent?.type === "strong") &&
+          at === siblings.length - 1;
+        const startsLine =
+          !closes &&
+          (info.before === "\n" ||
+            info.before === "\r" ||
+            previous?.type === "break" ||
+            (previous?.type === "text" &&
+              typeof previous.value === "string" &&
+              /[\r\n]$/u.test(previous.value)));
+        const ending = escaped || opens || startsLine ? "\\\n" : "\n";
         // An empty strikethrough at a line start is written `~~~~`, a fence: remark-parse 8 reads
         // `wor` / `········~~~~d` as one, and the line's indent is what kept it so (the
         // million-seed census). It is written after an encoded space instead.
-        const siblings = (parent?.children ?? []) as Array<{
-          type: string;
-          children?: unknown[];
-        }>;
-        const next = siblings[siblings.indexOf(node as never) + 1];
+        const next = siblings[at + 1];
         if (isEmptyDelete(next)) {
           return `${ending}&#x20;`;
         }

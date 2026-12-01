@@ -528,6 +528,56 @@ describe("invariant fuzz", () => {
     },
   );
 
+  // From the bounded enumeration of short strings: a line holding only `\` is a hard break after
+  // a line ending. The writer wrote each break as a newline, so the line came back empty, a
+  // blank line ending the paragraph (`legacy`), or with the hard break gone (`strict`, where the
+  // line ending is text). About 3,500 of its minimal forms.
+  it.each([
+    ["a\n\\\nb\n", "legacy"],
+    ["a\\\n\\\nb\n", "legacy"],
+    ["a\\\n\\\nb\n", "strict"],
+    ["a\n\\\n\\\nb\n", "strict"],
+    ["$\n\\\n%\n", "legacy"],
+    ["_\n\\\n _\n", "legacy"],
+    ["*$\n\\\n%*\n", "legacy"],
+    ["> a\n> \\\n> b\n", "quartz-legacy"],
+    ["- a\n  \\\n  b\n", "legacy"],
+  ])(
+    "keeps a line holding only a backslash (%j under %s)",
+    async (markdown, config) => {
+      expect(await invariantViolations(markdown, CONFIGS[config]!)).toEqual([]);
+    },
+  );
+
+  it("keeps the hard break of a line holding only a backslash", () => {
+    // The tree check reads a break and a line ending alike, so it cannot see `strict` losing the
+    // break; count them.
+    for (const preset of ["legacy", "strict"] as const) {
+      const parser = unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset });
+      const formatter = unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset })
+        .use(remarkStringify);
+      for (const markdown of ["a\n\\\nb\n", "> a\n> \\\n> b\n"]) {
+        const breaks = (text: string) => {
+          let count = 0;
+          visit(parser.runSync(parser.parse(text), text), "break", () => {
+            count++;
+          });
+          return count;
+        };
+        const written = String(formatter.processSync(markdown));
+        expect(breaks(written), `${preset} ${JSON.stringify(markdown)}`).toBe(
+          breaks(markdown),
+        );
+      }
+    }
+  });
+
   it("keeps the line ending inside an inline footnote", () => {
     for (const preset of ["legacy", "strict"] as const) {
       const processor = unified()
