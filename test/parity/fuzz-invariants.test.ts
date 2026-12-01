@@ -528,6 +528,26 @@ describe("invariant fuzz", () => {
     },
   );
 
+  // From the bounded enumeration of short strings: the writer encodes the character next to an
+  // emphasis marker that would not flank otherwise (`a` before `*#*` becomes `&#x61;`), and a
+  // literal backslash before it then escaped the reference's `&`, gaining the text `&x61;` and
+  // a tag. A break that is an emphasis's only child was written `\` + newline, whose line ending
+  // the writer encodes the same way. About 3,000 of its minimal forms, all `legacy`.
+  it.each([
+    ["\\a*#*\n", "legacy"],
+    ["x \\a*#*\n", "legacy"],
+    ["\\a_#_\n", "all-off"],
+    ["\\\u00e9*#*\n", "quartz-legacy"],
+    ["\\a~~#~~\n", "legacy"],
+    ["_\\\n_\n", "legacy"],
+    ["**\\\n**\n", "legacy"],
+  ])(
+    "keeps a literal backslash before an encoded character (%j under %s)",
+    async (markdown, config) => {
+      expect(await invariantViolations(markdown, CONFIGS[config]!)).toEqual([]);
+    },
+  );
+
   // From the bounded enumeration of short strings: a line holding only `\` is a hard break after
   // a line ending. The writer wrote each break as a newline, so the line came back empty, a
   // blank line ending the paragraph (`legacy`), or with the hard break gone (`strict`, where the

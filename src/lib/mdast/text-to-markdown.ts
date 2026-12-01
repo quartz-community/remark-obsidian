@@ -30,6 +30,17 @@ export function textToMarkdown(
           // whitespace at an emphasis edge as `&#x20;`, and the backslash would then escape its
           // `&` (`*em**\\n \\ *` came back holding `#x20` as a tag). Escaped, it reads the same.
           .replace(/(?<!\\)((?:\\\\)*)\\(\s+)$/u, "$1\\\\$2");
+        // The same encoder spends itself on the text's LAST character before an emphasis,
+        // strong or strikethrough marker that would not flank otherwise (`\a*#*` wrote
+        // `\&#x61;*#*`, gaining the text `&x61;` and a tag; about 3,000 of the bounded
+        // enumeration's minimal forms). A backslash before a character that is no ASCII
+        // punctuation is literal, so it is escaped there, and reads the same.
+        if (info.after === "*" || info.after === "_" || info.after === "~") {
+          written = written.replace(
+            /(?<!\\)((?:\\\\)*)\\([^!-/:-@[-`{-~\s])$/u,
+            "$1\\\\$2",
+          );
+        }
         // A `#` straight after a highlight's colour marker starts a tag (`==🔴#t==`), so one that
         // is text is escaped there.
         if (
