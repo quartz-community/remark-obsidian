@@ -82,9 +82,13 @@ export function breakToMarkdown(escaped = false): Options {
         // ending as `&#xA;`, after which a tag cannot start, so `**` / `#a/b …**` lost its tag
         // (found by `fuzz/invariant-sweep.ts`). A backslash is no whitespace and is left alone,
         // and remark-parse 8 reads `**\` / `#a/b**` as the same strong.
+        // Not where it is the only child: the writer then encodes the CLOSING edge, the line
+        // ending after the backslash, and `\&#xA;` reads as an escaped `&` (`_\` / `_` became
+        // `*\&#xA;*`, gaining a tag; the bounded enumeration). No tag can follow there anyway.
         const opens =
           (parent?.type === "emphasis" || parent?.type === "strong") &&
-          parent.children[0] === node;
+          parent.children[0] === node &&
+          parent.children.length > 1;
         const siblings = (parent?.children ?? []) as Array<{
           type: string;
           value?: unknown;
