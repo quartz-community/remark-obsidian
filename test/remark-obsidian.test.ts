@@ -2505,6 +2505,85 @@ describe("empty list item continuation", () => {
   });
 });
 
+/**
+ * GFM's tokenizer marks the paragraph after an EMPTY list item as the item's first content, so
+ * its task check fires at root: stock `remark-parse` + `remark-gfm` throw under the
+ * `development` condition and otherwise delete the box (`-` / `[ ] x` read ` x`, with
+ * `checked` on the root). Found by the mutant census, 29 seeds.
+ */
+describe("task box after an empty list item", () => {
+  const text = (tree: any) =>
+    findNodes(tree, "paragraph").map((node) =>
+      node.children.map((child: any) => child.value ?? "").join(""),
+    );
+
+  it.each([
+    ["-\n[ ] x\n", "[ ] x"],
+    ["-\n[x] x\n", "[x] x"],
+    ["1.\n[X] y\n", "[X] y"],
+    ["> -\n> [ ] x\n", "[ ] x"],
+    ["-\n[\n] x\n", "[\n] x"],
+  ])("keeps %j as text under strict", (md, expected) => {
+    const tree: any = processWithGfm(md, { preset: "strict" });
+    expect(text(tree)).toEqual([expected]);
+    expect("checked" in tree).toBe(false);
+    expect(findNodes(tree, "listItem").map((item) => item.checked)).toEqual([
+      null,
+    ]);
+    const box = findNodes(tree, "text")[0];
+    expect(box.position.start.offset).toBe(md.indexOf("["));
+  });
+
+  it("still makes a task of a box inside the item", () => {
+    for (const md of ["- [ ] x\n", "-\n  [ ] x\n"]) {
+      const tree: any = processWithGfm(md, { preset: "strict" });
+      expect(findNodes(tree, "listItem")[0].checked, md).toBe(false);
+      expect(text(tree), md).toEqual(["x"]);
+    }
+  });
+
+  // What the writer makes of that text in an item, `* \[ ] x`, was a box again under `strict`:
+  // the custom task pass matched the decoded value. GFM and `legacy` read text.
+  it.each([
+    ["- \\[ ] x\n", "[ ] x"],
+    ["- \\[?] x\n", "[?] x"],
+    ["- &#91; ] x\n", "[ ] x"],
+    ["[^1]: -\n[ ] x\n", "[ ] x"],
+  ])("reads an escaped box %j as text under strict", (md, expected) => {
+    for (const preset of ["strict", "legacy"] as const) {
+      const tree: any = processWithGfm(md, { preset });
+      expect(findNodes(tree, "listItem")[0].checked, preset).toBe(null);
+      expect(text(tree), preset).toEqual([expected]);
+    }
+    expect(
+      findNodes(
+        processWithGfm("- [?] x\n", { preset: "strict" }),
+        "listItem",
+      )[0].checked,
+    ).toBe(true);
+  });
+
+  it("holds with remark-gfm used after this plugin", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkObsidian, { preset: "strict" })
+      .use(remarkGfm);
+    const md = "-\n[ ] x\n";
+    const tree: any = processor.runSync(processor.parse(md), md);
+    expect(text(tree)).toEqual(["[ ] x"]);
+    expect(
+      findNodes(processor.runSync(processor.parse("- [ ] y\n")), "listItem")[0]
+        .checked,
+    ).toBe(false);
+  });
+
+  it("is upstream's: stock remark-gfm throws on it", () => {
+    expect(() =>
+      unified().use(remarkParse).use(remarkGfm).parse("-\n[ ] x\n"),
+    ).toThrow(/Expected value to be truthy/u);
+  });
+});
+
 describe("short indent with a tab", () => {
   const spans = (md: string) =>
     (processWithGfm(md) as any).children.map(

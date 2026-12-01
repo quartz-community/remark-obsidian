@@ -86,6 +86,7 @@ import {
   definitionLazyTransform,
 } from "./lib/definition-continuation.js";
 import { taskCharToMarkdown } from "./lib/mdast/task-char-to-markdown.js";
+import { taskCheckOutsideItemFromMarkdown } from "./lib/mdast/task-check-outside-item.js";
 import { textToMarkdown } from "./lib/mdast/text-to-markdown.js";
 
 import { math as mathSyntax } from "micromark-extension-math";
@@ -662,6 +663,14 @@ export default function remarkObsidian(
     data.micromarkExtensions.push(obsidianFootnoteSyntax());
   }
 
+  // GFM's tokenizer can fire a task check in the paragraph after an EMPTY list item (`-` /
+  // `[ ] x`), where its mdast handler asserts, or deletes the box. Inert without `remark-gfm`.
+  // Its handlers must come after `remark-gfm`'s, which a chain may `.use()` after this plugin,
+  // so the parser below moves it to the end before every parse.
+  const taskCheckFix =
+    preset === "strict" ? taskCheckOutsideItemFromMarkdown() : undefined;
+  if (taskCheckFix) data.fromMarkdownExtensions.push(taskCheckFix);
+
   // Always returned under `strict`. It used to be skipped when `comments`, `customTaskChars`,
   // `math`, `callouts` and `bareFootnoteRefs` were all off, which silently dropped passes that
   // depend on none of them: `positionedBreaks`, `lineOffsets`, the frontmatter repairs and the
@@ -976,6 +985,12 @@ export default function remarkObsidian(
   const parser = self.parser;
   if (parser) {
     self.parser = (document, file) => {
+      const extensions = data.fromMarkdownExtensions;
+      if (taskCheckFix && extensions && extensions.at(-1) !== taskCheckFix) {
+        const at = extensions.indexOf(taskCheckFix);
+        if (at !== -1) extensions.splice(at, 1);
+        extensions.push(taskCheckFix);
+      }
       const tree = parser(document, file) as Root;
       if (!finishing) finishOnce(tree, file);
       return tree;
