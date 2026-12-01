@@ -1157,6 +1157,17 @@ coverage 99.2%; about 25 minutes on 14 workers, most of it shrinking). 3,833 of 
 are `strict` spans ending past their parent, nearly all inside a footnote definition
 (`[^3]:` / `⇥>* `, `[^2]:>` / `····>  >`, `[^2]: ` / `[]:`). Widen the range as those close.
 
+**Lines end at `\r` too, in every re-parse map** (`splitLines`, `line-map.ts`). The frontmatter
+repairs and `mapLines` split on `\n` alone, while micromark ends a line at `\r` and `\r\n` (CommonMark
+2.1), so a re-parse was a line off its map: `---` / `\r-` put the list at 7-8 in a 7-character
+source (the census's `---` / `\r` family, seven cluster keys), `---\r\n` failed the fence test and
+kept the extension's paragraph for `-`, and a comment body in a quote over `\r` lines ended inside
+its own text. Against `main`, 114 of 84,225 tree-and-format fingerprints moved (28,075 documents:
+corpus, spec, referee, 3,000 generated in `\n`, `\r\n`, `\r` and a CR after line one, 5,000 mutant,
+84 fence shapes; `strict`, `quartz-strict`, `legacy`), every one `strict` with a CR, none `legacy`.
+Of the moved, 67 failed an invariant before and 9 after, all 9 among the 67 (callouts written with
+`\r` endings, left). `mapLines` alone moves 28 of them.
+
 **Formatting keeps the tree, not only the words** (before 2.1). A new invariant,
 `format: changes the tree`, compares `shapeOf` of the parse before and after one format, where
 the words already agree. `shapeOf` sets aside what renders the same:
