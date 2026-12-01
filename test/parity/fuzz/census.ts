@@ -12,8 +12,8 @@ import type { Node } from "unist";
 import { visit } from "unist-util-visit";
 
 import remarkObsidian from "../../../src/index.js";
-import { generate } from "./generate.js";
 import { CONFIGS, invariantViolations } from "./invariants.js";
+import { GENERATORS } from "./mutate.js";
 import { candidates } from "./shrink.js";
 
 /**
@@ -21,7 +21,8 @@ import { candidates } from "./shrink.js";
  * into families. Needs no Obsidian. A million seeds take about 42 minutes on 16 cores.
  *
  *   npx tsx --conditions=development test/parity/fuzz/census.ts <from> <count> --out <dir> \
- *     [--workers <n>] [--baseline <dir|file>] [--update-baseline <file>] [--reset-baseline <file>]
+ *     [--workers <n>] [--generator grammar|mutant] [--baseline <dir|file>] \
+ *     [--update-baseline <file>] [--reset-baseline <file>]
  *
  * Where `invariant-sweep.ts` reports one document per violation, this sizes the problem: every
  * failing (seed, violation) is shrunk once, under the first configuration it fails, and the
@@ -38,6 +39,11 @@ import { candidates } from "./shrink.js";
 one case where a new seed is not a regression: the invariant set itself grew. A seed counts as
 new when it fails a violation the baseline does not record for it. A census re-run
  * after a round of fixes caught 691 regressions no other gate saw (AGENTS.md, "Fuzzing").
+ *
+ * `--generator` names the seed space (`mutate.ts`): `grammar`, the default, is `generate`, held
+ * to `goldens/census-baseline.json`; `mutant` edits its documents and is held to
+ * `goldens/census-mutant-baseline.json`. A seed means a different document in each, so never
+ * compare one's run against the other's baseline.
  */
 
 /**
@@ -79,7 +85,13 @@ interface Shrunk extends Job {
 }
 
 /** Sweep `count` seeds from `from`, writing every failing seed and configuration. */
-async function sweepShard(from: number, count: number, out: string) {
+async function sweepShard(
+  from: number,
+  count: number,
+  out: string,
+  generator: string,
+) {
+  const generate = GENERATORS[generator]!;
   const found: Finding[] = [];
   for (let seed = from; seed < from + count; seed++) {
     const markdown = generate(seed);
@@ -102,7 +114,9 @@ async function shrinkShard(
   worker: number,
   workers: number,
   out: string,
+  generator: string,
 ) {
+  const generate = GENERATORS[generator]!;
   const jobs = JSON.parse(fs.readFileSync(jobsPath, "utf8")) as Job[];
   const results: Shrunk[] = [];
   for (let index = worker; index < jobs.length; index += workers) {
@@ -197,11 +211,17 @@ async function main() {
 
   // Worker modes, spawned by the census itself.
   if (args[0] === "--sweep-shard") {
-    await sweepShard(Number(args[1]), Number(args[2]), args[3]!);
+    await sweepShard(Number(args[1]), Number(args[2]), args[3]!, args[4]!);
     return;
   }
   if (args[0] === "--shrink-shard") {
-    await shrinkShard(args[1]!, Number(args[2]), Number(args[3]), args[4]!);
+    await shrinkShard(
+      args[1]!,
+      Number(args[2]),
+      Number(args[3]),
+      args[4]!,
+      args[5]!,
+    );
     return;
   }
 
@@ -214,6 +234,7 @@ async function main() {
   const reset = option("--reset-baseline");
   const updateBaseline = option("--update-baseline") ?? reset;
   const workers = Number(option("--workers") ?? os.availableParallelism());
+  const generator = option("--generator") ?? "grammar";
   const from = Number(args[0]);
   const count = Number(args[1]);
   if (
@@ -222,10 +243,11 @@ async function main() {
     !Number.isInteger(count) ||
     count <= 0 ||
     !Number.isInteger(workers) ||
-    workers <= 0
+    workers <= 0 ||
+    !GENERATORS[generator]
   ) {
     process.stderr.write(
-      "usage: census <from> <count> --out <dir> [--workers <n>] [--baseline <dir|file>] [--update-baseline <file>] [--reset-baseline <file>]\n",
+      "usage: census <from> <count> --out <dir> [--workers <n>] [--generator grammar|mutant] [--baseline <dir|file>] [--update-baseline <file>] [--reset-baseline <file>]\n",
     );
     process.exit(2);
   }
@@ -238,7 +260,9 @@ async function main() {
 
   // 1. Sweep, sharded by seed range.
   const size = Math.ceil(count / workers);
-  log(`sweeping ${count} seeds from ${from} on ${workers} workers`);
+  log(
+    `sweeping ${count} ${generator} seeds from ${from} on ${workers} workers`,
+  );
   await fanOut((worker) => {
     const start = from + worker * size;
     const length = Math.max(0, Math.min(size, from + count - start));
@@ -247,6 +271,7 @@ async function main() {
       String(start),
       String(length),
       path.join(out, `sweep-${worker}.json`),
+      generator,
     ];
   }, workers);
   const findings: Finding[] = [];
@@ -287,6 +312,7 @@ async function main() {
       String(worker),
       String(workers),
       path.join(out, `shrink-${worker}.json`),
+      generator,
     ],
     workers,
   );
@@ -388,7 +414,7 @@ async function main() {
       kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
   }
   const lines = [
-    `# Invariant census: seeds ${from}-${from + count - 1}`,
+    `# Invariant census: ${generator} seeds ${from}-${from + count - 1}`,
     "",
     `${seeds.size} failing seeds (${((100 * seeds.size) / count).toFixed(2)}%), ` +
       `${findings.length} seed-and-configuration pairs, ${shrunk.length} shrunk, ` +
