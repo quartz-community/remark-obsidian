@@ -1084,7 +1084,10 @@ Of the clusters, 67 are found by both, 112 only by `mutant` and 9 only by the gr
 source (`strict`, a definition over a quote: `[^1]:` / `····>··>`), and a `strict` parse that
 THROWS on `-` / `[ ] x`. The census takes `--generator mutant`; its baseline is
 `goldens/census-mutant-baseline.json`, and `census.yml` runs both spaces weekly, each against its
-own.
+own. A seed means a different document in each space, so never compare a run with the other's
+baseline. `generate` and `mutant` are pinned by a digest of their first 10,000 documents
+(`fuzz-generators.test.ts`): a change to either renames every recorded seed, so new coverage
+goes in a third generator.
 
 **The throw is upstream's, worked around** (`task-check-outside-item.ts`). `micromark-util-subtokenize`
 2.1.0 (`dev/index.js:51`) marks the text after an EMPTY item's line ending as the item's first
@@ -1095,10 +1098,46 @@ is months to years. A from-markdown extension, re-registered last before every p
 `.use()` `remark-gfm` after this plugin), keeps the box as text outside an item. Once it no longer
 threw, the census showed the writer's `\[ ]` read back as a box: `customTaskCharTransform` now
 takes a box only where the source spells it. Census: 0 new; grammar 376 -> **374** seeds, mutant
-3,149 -> **3,079**. A seed means a different document in each space, so never compare a run with the other's
-baseline. `generate` and `mutant` are pinned by a digest of their first 10,000 documents
-(`fuzz-generators.test.ts`): a change to either renames every recorded seed, so new coverage
-goes in a third generator.
+3,149 -> **3,079**.
+
+**Clusters were inflated by the shrinker, about twofold** (2026-12-01). Shrinking deleted blocks,
+lines and line halves, never characters inside a line, so a form kept whatever shared a line with
+the cause, and the cluster key (the node types formatting loses or gains) kept those too. Every
+example of the million-seed censuses re-shrunk inside lines and re-keyed:
+
+|                                |   grammar |     mutant |
+| ------------------------------ | --------: | ---------: |
+| clusters                       |  76 -> 43 | 177 -> 122 |
+| one-seed clusters              |  45 -> 11 |   94 -> 50 |
+| Chao1 estimate of all clusters | 279 -> 52 | 472 -> 226 |
+
+The median one-seed form went from 41 characters to 10, and 75 of the 139 one-seed clusters
+fell into a cluster holding more seeds. Read by hand, the 48 left
+are about 20 causes, half of them known families under other node types (one, `---` / `\r`,
+names seven keys). `census.ts` now runs `finerCandidates` after the coarse pass; it changes
+grouping only, never which seeds fail, so no baseline moved.
+
+**A third seed space, `structure`, reaches what neither can nest.** The grammar puts one prefix
+on every line of a block and wraps it in at most one shape; `mutant` inherits that. `structure.ts`
+builds container trees (quotes, every list marker, task items, callouts with bodies, definitions)
+up to six deep, one child continuing the stack and its siblings mostly leaves, with blank lines
+inside containers written with or without the prefix, lazy and tab-indented continuations, and
+fences, `$$`, `%%`, tables, headings and breaks inside them. Leaves are the grammar's own lines.
+A first version recursing in every child averaged 1,832 characters; this one 439 (grammar: 144).
+`coverage.ts --structure` counts the container paths the parsed trees hold, over 20,000 seeds:
+
+|           | paths, legacy | paths, strict | deepest |
+| --------- | ------------: | ------------: | ------: |
+| grammar   |            87 |            85 |       3 |
+| mutant    |           128 |           116 |       4 |
+| structure |    **11,457** |     **7,843** |       9 |
+
+The grammar reaches no path `structure` misses; `mutant` one or two. 11% of `structure` seeds fail
+(grammar: 0.04%), so its census covers seeds 0-19,999, against
+`goldens/census-structure-baseline.json` (2,212 seeds, 4,667 pairs, 141 clusters, Good-Turing
+coverage 99.2%; about 25 minutes on 14 workers, most of it shrinking). 3,833 of the failing seeds
+are `strict` spans ending past their parent, nearly all inside a footnote definition
+(`[^3]:` / `⇥>* `, `[^2]:>` / `····>  >`, `[^2]: ` / `[]:`). Widen the range as those close.
 
 **Formatting keeps the tree, not only the words** (before 2.1). A new invariant,
 `format: changes the tree`, compares `shapeOf` of the parse before and after one format, where

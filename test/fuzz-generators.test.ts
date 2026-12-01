@@ -4,11 +4,12 @@ import { describe, expect, it } from "vitest";
 
 import { generate } from "./parity/fuzz/generate.js";
 import { GENERATORS, mutant, POOL } from "./parity/fuzz/mutate.js";
+import { structure } from "./parity/fuzz/structure.js";
 
 /**
  * The fuzz seed spaces are reproductions: a census baseline, the per-push gate's recorded seeds
  * and every nightly report name documents by seed. A change to `generate` or `mutant` makes every
- * one of them name a different document, silently, so both are pinned by a digest of their first
+ * one of them name a different document, silently, so each is pinned by a digest of its first
  * 10,000 documents. Coverage belongs in a NEW generator with its own baseline, not in these.
  */
 
@@ -32,9 +33,49 @@ describe("fuzz generators", () => {
     );
   });
 
-  it("names both seed spaces for the census", () => {
+  it("keeps structure's documents, seed for seed", () => {
+    expect(digest(structure)).toBe(
+      "82e57b9b4fc99ce0a70c780c845d2cd0fe8fc089478a18d3c54d415876ddff85",
+    );
+  });
+
+  it("names every seed space for the census", () => {
     expect(GENERATORS.grammar).toBe(generate);
     expect(GENERATORS.mutant).toBe(mutant);
+    expect(GENERATORS.structure).toBe(structure);
+  });
+
+  // Container shapes the grammar's one-prefix-per-block cannot write: a quote three deep inside
+  // an item, a definition inside a quote (the grammar writes only the reverse), a fence inside an
+  // item, a quote's blank `>` line between two children, a callout with a body line, and a `2)`
+  // marker.
+  it("writes structure the grammar cannot", () => {
+    const shapes = [
+      /^ +> > > /mu,
+      /^> \[\^\d\]: /mu,
+      /^ {2,}```/mu,
+      /^>\n> \S/mu,
+      /^> \[!\w+\][-+]?.*\n> (?!\[!)\S/mu,
+      /^2\) /mu,
+    ];
+    const hit = (generator: (seed: number) => string) =>
+      shapes.map((shape) => {
+        for (let seed = 0; seed < 5_000; seed++) {
+          if (shape.test(generator(seed))) return true;
+        }
+        return false;
+      });
+    expect(hit(generate)).toEqual(shapes.map(() => false));
+    expect(hit(structure)).toEqual(shapes.map(() => true));
+  });
+
+  it("ends a structure document in one newline", () => {
+    for (let seed = 0; seed < 1_000; seed++) {
+      const text = structure(seed);
+      expect(text.endsWith("\n") && !text.endsWith("\n\n"), String(seed)).toBe(
+        true,
+      );
+    }
   });
 
   // The adjacencies the grammar cannot write, and the three enumeration families they hid: a

@@ -14,14 +14,14 @@ import { visit } from "unist-util-visit";
 import remarkObsidian from "../../../src/index.js";
 import { CONFIGS, invariantViolations } from "./invariants.js";
 import { GENERATORS } from "./mutate.js";
-import { candidates } from "./shrink.js";
+import { candidates, finerCandidates } from "./shrink.js";
 
 /**
  * The invariant fuzz over a large seed range, sharded across processes, then shrunk and grouped
  * into families. Needs no Obsidian. A million seeds take about 42 minutes on 16 cores.
  *
  *   npx tsx --conditions=development test/parity/fuzz/census.ts <from> <count> --out <dir> \
- *     [--workers <n>] [--generator grammar|mutant] [--baseline <dir|file>] \
+ *     [--workers <n>] [--generator grammar|mutant|structure] [--baseline <dir|file>] \
  *     [--update-baseline <file>] [--reset-baseline <file>]
  *
  * Where `invariant-sweep.ts` reports one document per violation, this sizes the problem: every
@@ -42,8 +42,12 @@ new when it fails a violation the baseline does not record for it. A census re-r
  *
  * `--generator` names the seed space (`mutate.ts`): `grammar`, the default, is `generate`, held
  * to `goldens/census-baseline.json`; `mutant` edits its documents and is held to
- * `goldens/census-mutant-baseline.json`. A seed means a different document in each, so never
- * compare one's run against the other's baseline.
+ * `goldens/census-mutant-baseline.json`; `structure` builds container trees (`structure.ts`) and
+ * is held to `goldens/census-structure-baseline.json` over seeds 0-19,999 only. A seed means a
+ * different document in each, so never compare one's run against another's baseline.
+ *
+ * Each form is shrunk by lines and blocks, then inside lines (`finerCandidates`), since a cluster
+ * is keyed by the node types its form's formatting loses or gains.
  */
 
 /**
@@ -123,19 +127,22 @@ async function shrinkShard(
     const job = jobs[index]!;
     const options = CONFIGS[job.config]!;
     let markdown = generate(job.seed);
-    for (let shrunk = true, rounds = 0; shrunk && rounds < 400; rounds++) {
-      shrunk = false;
-      for (const candidate of candidates(markdown)) {
-        let violations: string[];
-        try {
-          violations = await invariantViolations(candidate, options);
-        } catch {
-          continue;
-        }
-        if (violations.includes(job.kind)) {
-          markdown = candidate;
-          shrunk = true;
-          break;
+    // Lines and blocks first, then inside lines: the finer pass is cheap once lines are short.
+    for (const reductions of [candidates, finerCandidates]) {
+      for (let shrunk = true, rounds = 0; shrunk && rounds < 400; rounds++) {
+        shrunk = false;
+        for (const candidate of reductions(markdown)) {
+          let violations: string[];
+          try {
+            violations = await invariantViolations(candidate, options);
+          } catch {
+            continue;
+          }
+          if (violations.includes(job.kind)) {
+            markdown = candidate;
+            shrunk = true;
+            break;
+          }
         }
       }
     }
@@ -247,7 +254,7 @@ async function main() {
     !GENERATORS[generator]
   ) {
     process.stderr.write(
-      "usage: census <from> <count> --out <dir> [--workers <n>] [--generator grammar|mutant] [--baseline <dir|file>] [--update-baseline <file>] [--reset-baseline <file>]\n",
+      "usage: census <from> <count> --out <dir> [--workers <n>] [--generator grammar|mutant|structure] [--baseline <dir|file>] [--update-baseline <file>] [--reset-baseline <file>]\n",
     );
     process.exit(2);
   }

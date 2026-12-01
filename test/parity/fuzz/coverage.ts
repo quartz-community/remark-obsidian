@@ -1,5 +1,11 @@
 import fs from "node:fs";
 
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+import type { Node, Parent } from "unist";
+
+import remarkObsidian from "../../../src/index.js";
 import { GENERATORS } from "./mutate.js";
 
 /**
@@ -9,7 +15,7 @@ import { GENERATORS } from "./mutate.js";
  * count. This makes that blind region a list instead of an inference from cluster counts.
  *
  *   npx tsx --conditions=development test/parity/fuzz/coverage.ts <from> <count> \
- *     [--generators grammar,mutant] [--forms <file.json>]
+ *     [--generators grammar,mutant] [--forms <file.json>] [--structure]
  *
  * For each generator: distinct characters, the pairs it writes out of all pairs over a
  * reference alphabet (printable ASCII, tab, line feed, carriage return and four others), what a
@@ -17,6 +23,11 @@ import { GENERATORS } from "./mutate.js";
  * not. `--forms` takes a JSON list of strings, or of clusters holding `examples[].minimal` (a census
  * `clusters.json`) or `docs` (the bounded enumeration's), and counts the forms
  * whose every pair a generator writes: a form with a pair it never writes is out of its reach.
+ *
+ * `--structure` measures what pairs cannot: the container paths the PARSED documents hold, under
+ * `legacy` and `strict`. A path is the chain of containers from the root to a block that is not
+ * one (`listItem>blockquote>footnoteDefinition>code`); the deepest chain and the paths no other
+ * generator listed reaches are reported. It parses every document twice, so give it fewer seeds.
  */
 
 const REFERENCE = [
@@ -33,6 +44,56 @@ const REFERENCE = [
 function pairsOf(text: string): string[] {
   const characters = [...text];
   return characters.slice(1).map((c, index) => characters[index]! + c);
+}
+
+const CONTAINERS = new Set([
+  "blockquote",
+  "callout",
+  "listItem",
+  "footnoteDefinition",
+]);
+
+/** Every container path from the root to a non-container block, by node type. */
+function pathsOf(tree: Node, into: Set<string>): number {
+  let deepest = 0;
+  const walk = (node: Node, chain: string[]) => {
+    for (const child of (node as Parent).children ?? []) {
+      if (child.type === "list" || child.type === "calloutTitle") {
+        walk(child, chain);
+      } else if (CONTAINERS.has(child.type)) {
+        walk(child, [...chain, child.type]);
+      } else {
+        into.add([...chain, child.type].join(">"));
+        deepest = Math.max(deepest, chain.length);
+      }
+    }
+  };
+  walk(tree, []);
+  return deepest;
+}
+
+function structureOf(name: string, from: number, count: number) {
+  const generator = GENERATORS[name]!;
+  const result = new Map<string, { paths: Set<string>; depths: number[] }>();
+  for (const preset of ["legacy", "strict"] as const) {
+    const parser = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset });
+    const paths = new Set<string>();
+    const depths: number[] = [];
+    for (let seed = from; seed < from + count; seed++) {
+      const text = generator(seed);
+      try {
+        const depth = pathsOf(parser.runSync(parser.parse(text), text), paths);
+        depths[depth] = (depths[depth] ?? 0) + 1;
+      } catch {
+        // A parse that throws is the census's to report.
+      }
+    }
+    result.set(preset, { paths, depths });
+  }
+  return result;
 }
 
 function show(text: string): string {
@@ -63,6 +124,8 @@ function main() {
   };
   const names = (option("--generators") ?? "grammar,mutant").split(",");
   const formsFile = option("--forms");
+  const structure = args.includes("--structure");
+  if (structure) args.splice(args.indexOf("--structure"), 1);
   const from = Number(args[0]);
   const count = Number(args[1]);
   if (
@@ -144,6 +207,38 @@ function main() {
       lines.push(
         `- ${name}: ${reachable} (${((100 * reachable) / forms.length).toFixed(1)}%)`,
       );
+    }
+  }
+  if (structure) {
+    const measured = new Map(
+      names.map((name) => [name, structureOf(name, from, count)]),
+    );
+    lines.push(
+      "",
+      "| generator | preset | container paths | deepest | documents 3+ deep |",
+      "| --- | --- | ---: | ---: | ---: |",
+    );
+    for (const [name, presets] of measured) {
+      for (const [preset, { paths, depths }] of presets) {
+        const deep = depths.slice(3).reduce((a, b) => a + (b ?? 0), 0);
+        lines.push(
+          `| ${name} | ${preset} | ${paths.size} | ${depths.length - 1} | ${deep} |`,
+        );
+      }
+    }
+    for (const [name, presets] of measured) {
+      for (const [preset, { paths }] of presets) {
+        const others = new Set(
+          [...measured]
+            .filter(([other]) => other !== name)
+            .flatMap(([, p]) => [...p.get(preset)!.paths]),
+        );
+        const only = [...paths].filter((path) => !others.has(path));
+        lines.push(
+          "",
+          `${name} (${preset}) reaches ${only.length} paths no other listed generator does.`,
+        );
+      }
     }
   }
   process.stdout.write(`${lines.join("\n")}\n`);
