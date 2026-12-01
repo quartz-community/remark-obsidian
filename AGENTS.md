@@ -1084,7 +1084,18 @@ Of the clusters, 67 are found by both, 112 only by `mutant` and 9 only by the gr
 source (`strict`, a definition over a quote: `[^1]:` / `····>··>`), and a `strict` parse that
 THROWS on `-` / `[ ] x`. The census takes `--generator mutant`; its baseline is
 `goldens/census-mutant-baseline.json`, and `census.yml` runs both spaces weekly, each against its
-own. A seed means a different document in each space, so never compare a run with the other's
+own.
+
+**The throw is upstream's, worked around** (`task-check-outside-item.ts`). `micromark-util-subtokenize`
+2.1.0 (`dev/index.js:51`) marks the text after an EMPTY item's line ending as the item's first
+content, so GFM's task check fires in the root paragraph: stock `remark-parse` + `remark-gfm` throw
+under `development` and otherwise put `checked` on the root and drop `[ ]`. Upstream has it open
+as micromark-extension-gfm-task-list-item issue 5, filed against the wrong package; turnover there
+is months to years. A from-markdown extension, re-registered last before every parse (a chain may
+`.use()` `remark-gfm` after this plugin), keeps the box as text outside an item. Once it no longer
+threw, the census showed the writer's `\[ ]` read back as a box: `customTaskCharTransform` now
+takes a box only where the source spells it. Census: 0 new; grammar 376 -> **374** seeds, mutant
+3,149 -> **3,079**. A seed means a different document in each space, so never compare a run with the other's
 baseline. `generate` and `mutant` are pinned by a digest of their first 10,000 documents
 (`fuzz-generators.test.ts`): a change to either renames every recorded seed, so new coverage
 goes in a third generator.

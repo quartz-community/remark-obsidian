@@ -36,6 +36,14 @@ export function customTaskCharTransform(tree: Root, source?: string) {
     // is two units, so it fails here as it does in the app.
     const match = firstText.value.match(/^\[([^\]\u2028\u2029])\]\s/);
     if (!match) return;
+    // Spelled so in the source: the value is decoded, and `\[ ] x` or `&#91; ] x` is text to GFM
+    // and to Obsidian (`legacy`). Formatting writes a literal `[ ]` opening an item as `\[ ]`, so
+    // this turned it into a box on the next parse (the mutant census, once `-` / `[ ] x` stopped
+    // throwing: `[^1]: -` / `[ ] x`).
+    const at = firstText.position?.start?.offset;
+    if (source && typeof at === "number" && !source.startsWith(match[0], at)) {
+      return;
+    }
 
     const taskChar = match[1];
 
