@@ -16,6 +16,11 @@ name: Invariant census
 # which refuses to write while any seed is new, so the baseline only ever records progress.
 # After a change to the invariants themselves, `--reset-baseline` writes it regardless; read the
 # new seeds by violation first (AGENTS.md, "Formatting keeps the tree").
+#
+# Two seed spaces, each with its own baseline: `grammar` (`generate.ts`) against
+# `census-baseline.json`, and `mutant` (`mutate.ts`, the grammar's documents with one to three
+# character edits, which reach adjacencies the grammar never writes) against
+# `census-mutant-baseline.json`. Refresh the second with `--generator mutant` and its own file.
 
 on:
   schedule:
@@ -32,6 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        generator: [grammar, mutant]
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
 
     steps:
@@ -47,8 +53,13 @@ jobs:
       - name: Census
         run: |
           from=$(( ${{ matrix.shard }} * 125000 ))
+          if [ "${{ matrix.generator }}" = grammar ]; then
+            baseline=test/parity/goldens/census-baseline.json
+          else
+            baseline=test/parity/goldens/census-${{ matrix.generator }}-baseline.json
+          fi
           npx tsx --conditions=development test/parity/fuzz/census.ts "$from" 125000 \
-            --out census --baseline test/parity/goldens/census-baseline.json
+            --generator ${{ matrix.generator }} --out census --baseline "$baseline"
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
@@ -60,6 +71,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: census-${{ matrix.shard }}
+          name: census-${{ matrix.generator }}-${{ matrix.shard }}
           path: census/
           if-no-files-found: ignore

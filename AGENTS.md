@@ -783,16 +783,16 @@ disagreement; overwriting the 46 would have replaced corrected answers with inco
 looking exactly like an update. The gating only ever REMOVES references, which is what makes
 "take the longer list" the right merge rule. Re-run `record-referee-spans.mts` after any re-sync.
 
-### Fuzzing: three sweeps, each blind where another sees
+### Fuzzing: four sweeps, each blind where another sees
 
-| sweep                          | oracle             | where                                     | finds                                                   |
-| ------------------------------ | ------------------ | ----------------------------------------- | ------------------------------------------------------- |
-| `fuzz/sweep.ts` (differential) | Obsidian, recorded | nightly, 500 seeds                        | n-way construct interactions, `legacy` only, tree facts |
-| `fuzz/invariant-sweep.ts`      | none -- properties | per push (`fuzz-invariants.test.ts`, 600) | HTML, formatting, `strict`, every option set            |
-|                                |                    | + nightly, 5,000 fresh seeds              |                                                         |
-| `fuzz/charclass-sweep.ts`      | Obsidian, recorded | per push (`charclass.test.ts`, golden)    | character rules the fixed grammar alphabet cannot reach |
-|                                |                    | + nightly, a fresh category sample        |                                                         |
-| `fuzz/census.ts`               | none -- properties | weekly (`census.yml`), held to a baseline | how many fail, in which families; regressions by seed   |
+| sweep                          | oracle             | where                                     | finds                                                                                                                |
+| ------------------------------ | ------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `fuzz/sweep.ts` (differential) | Obsidian, recorded | nightly, 500 seeds                        | n-way construct interactions, `legacy` only, tree facts                                                              |
+| `fuzz/invariant-sweep.ts`      | none -- properties | per push (`fuzz-invariants.test.ts`, 600) | HTML, formatting, `strict`, every option set                                                                         |
+|                                |                    | + nightly, 5,000 fresh seeds              |                                                                                                                      |
+| `fuzz/charclass-sweep.ts`      | Obsidian, recorded | per push (`charclass.test.ts`, golden)    | character rules the fixed grammar alphabet cannot reach                                                              |
+|                                |                    | + nightly, a fresh category sample        |                                                                                                                      |
+| `fuzz/census.ts`               | none -- properties | weekly (`census.yml`), held to a baseline | how many fail, in which families; regressions by seed; `--generator mutant` for adjacencies the grammar never writes |
 
 **Until these fixes (after 2.0.2), the nightly job reported nothing, whatever it found.** It saved `status=$?` after
 `| tee`, which is tee's status, so the last nights' 43-56 failing seeds read as success; and it
@@ -1060,6 +1060,34 @@ each compared to the baseline over its own range, and fails on any new seed.
 `--update-baseline` refuses to write while any seed is new, so the file only records progress.
 A seed is new when it fails a violation the baseline does not record for it, so a seed held for
 the tree check below still fails the gate if it starts changing the words.
+
+**A second seed space, `mutant`, reaches what the grammar cannot write** (2026-12-01).
+`generate` composes fixed fragments, so its reach is fixed by its source: 62 characters, and a
+backslash only ever before a space or one of `` !$%*=[]^_`~``. Three families the bounded
+enumeration found -- a line holding only `\`, a backslash before a letter the writer encodes,
+`##` after an emphasis marker -- were out of the census's reach at any seed count. `mutate.ts`
+edits each grammar document one to three times (insert, delete, replace, double, swap) from a
+pool of every ASCII punctuation character, `\`, line endings, a tab, letters and four non-ASCII
+characters. `coverage.ts` measures what a seed space writes. Over a million seeds each:
+
+|                                                             | grammar |     mutant |
+| ----------------------------------------------------------- | ------: | ---------: |
+| characters                                                  |      62 |         70 |
+| reference pairs written (of 10,404)                         |   1,332 |      4,291 |
+| characters a backslash precedes                             |      12 |         70 |
+| enumeration minimal forms whose pairs it writes (of 13,951) |   1,562 | **13,951** |
+| failing seeds                                               |     374 |      3,149 |
+| clusters                                                    |      76 |        179 |
+
+Of the clusters, 67 are found by both, 112 only by `mutant` and 9 only by the grammar. 42 of the
+112 are violation kinds the grammar census never produced: spans ending past their parent or the
+source (`strict`, a definition over a quote: `[^1]:` / `····>··>`), and a `strict` parse that
+THROWS on `-` / `[ ] x`. The census takes `--generator mutant`; its baseline is
+`goldens/census-mutant-baseline.json`, and `census.yml` runs both spaces weekly, each against its
+own. A seed means a different document in each space, so never compare a run with the other's
+baseline. `generate` and `mutant` are pinned by a digest of their first 10,000 documents
+(`fuzz-generators.test.ts`): a change to either renames every recorded seed, so new coverage
+goes in a third generator.
 
 **Formatting keeps the tree, not only the words** (before 2.1). A new invariant,
 `format: changes the tree`, compares `shapeOf` of the parse before and after one format, where
