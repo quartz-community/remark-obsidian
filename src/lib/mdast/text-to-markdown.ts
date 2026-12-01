@@ -125,12 +125,19 @@ export function textToMarkdown(
         if (!tags) return written;
         // A `#` opening the text right after punctuation the writer wrote outside it -- a link's
         // `[` -- loses its escape the same way: `[\\#tag](u)` came back with a tag in the link
-        // (found by the million-seed census).
+        // (found by the million-seed census). The rest of its run follows an escape now, so it
+        // is escaped too: `*##-*` was written `*\\##-*`, where `#-` after `\\#` is a tag (about
+        // 1,900 of the bounded enumeration's minimal forms, both presets).
         if (
           /^#(?=\S)/u.test(written) &&
           /^[!-/:-@[-`{-~]$/u.test(info.before)
         ) {
-          written = `\\${written}`;
+          written = escapeHashRuns(`\\${written}`, tags);
+        }
+        // A bare `#` ending the text before a tag: written together they are `##tag`, which
+        // holds no tag. `*\\##-*` holds `#` and the tag `-`, and was written `*##-*`.
+        if (next?.type === "tag" && /(?<!\\)(?:\\\\)*#$/u.test(written)) {
+          written = `${written.slice(0, -1)}\\#`;
         }
         // Whitespace alone before a tag at a line start (`[^1]:     #tag` keeps one space) is
         // encoded as a character reference, which a tag cannot follow. A line's leading
