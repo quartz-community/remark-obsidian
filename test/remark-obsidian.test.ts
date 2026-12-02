@@ -4332,6 +4332,17 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["strict", "$\n=$\n"],
     ["legacy", "$\n=$\n"],
     ["strict", "$\n a\na\n$\n"],
+    // ...but not where those line endings would change the reading: a closer's indent that is
+    // a tab, a first line opening a block, a `$` against a fence.
+    ["strict", "$a\n\t$\n"],
+    ["strict", "$*\ta\n\\ $\n"],
+    ["strict", "$```\n\\ $\n"],
+    ["strict", "$a\n\\ $$\n$\n"],
+    // A leading-dot email literal under legacy keeps its angles.
+    ["legacy", "*]*a@.a\n"],
+    ["legacy", "<a@.a>a\n"],
+    // A `]` closing an earlier text's `[` before a tag stays bare.
+    ["legacy", "[\n]#a~~]~~\n"],
     // A definition interrupting a one-line callout title holds its empty list item.
     ["strict", ">[!a]\n>\n>[^a]:0.\n"],
     // A comment closer behind indentation, with a tail.

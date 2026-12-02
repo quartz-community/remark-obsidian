@@ -56,7 +56,7 @@ function isCommonMarkEmail(value: string): boolean {
  * punctuation -- so `a@b_c.com` and `a@b-.com` are links to GFM and addresses
  * CommonMark would never autolink.
  */
-function isGfmLiteralEmail(value: string): boolean {
+function isGfmLiteralEmail(value: string, strict = false): boolean {
   const at = value.lastIndexOf("@");
   if (at < 1 || at === value.length - 1) return false;
 
@@ -68,10 +68,16 @@ function isGfmLiteralEmail(value: string): boolean {
   // digits, `-` and `_`, and dots each followed by a letter or digit -- a leading one too, so
   // `a@.a` is a link, which written `<a@.a>` was not (CommonMark's labels are never empty) and
   // grew a pair of angles every format (47 mutant census seeds). It needs a dot and ends in a
-  // LETTER.
+  // LETTER. `strict` only: remark-parse 8 reads `<a@.a>` as a link, and bare, a closing `*`
+  // before it encodes the address's first letter (`*]*&#x61;@.a`, 79 mutant census seeds).
   const domain = value.slice(at + 1);
   if (!domain.includes(".")) return false;
-  if (!/[a-z]/iu.test(domain[domain.length - 1] ?? "")) return false;
+  if (!strict && domain.startsWith(".")) return false;
+  if (
+    !(strict ? /[a-z]/iu : /[a-z\d]/iu).test(domain[domain.length - 1] ?? "")
+  ) {
+    return false;
+  }
 
   for (let index = 0; index < domain.length; index++) {
     const character = domain[index]!;
@@ -275,7 +281,7 @@ export function autolinkLiteralToMarkdown(
           !node.title &&
           node.url === MAILTO + text &&
           !isCommonMarkEmail(text) &&
-          isGfmLiteralEmail(text)
+          isGfmLiteralEmail(text, options.strict)
         ) {
           return text;
         }

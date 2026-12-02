@@ -219,7 +219,11 @@ export function textToMarkdown(
           /^[!-/:-@[-`{-~]$/u.test(last) &&
           written.endsWith(last) &&
           !escapedAt(written, written.length - 1) &&
-          !(last === "]" && closesOwnPair(written))
+          !(
+            last === "]" &&
+            (closesOwnPair(written) ||
+              closesEarlierPair(node as never, siblings as never))
+          )
         ) {
           written = `${written.slice(0, -1)}\\${last}`;
         }
@@ -344,6 +348,29 @@ function pairClosesBeforeTag(
     const close = value.indexOf("]");
     if (close === -1) continue;
     return close === value.length - 1 && siblings[index + 1]?.type === "tag";
+  }
+  return false;
+}
+
+/**
+ * Whether the `]` ending `node` closes a `[` in an earlier text across line breaks, which
+ * `pairClosesBeforeTag` spells bare (`[` / `]#a~~]~~`, a mutant census seed): escaped, the `]`
+ * no longer closed it, and the strikethrough after the tag paired differently.
+ */
+function closesEarlierPair(
+  node: { value: string },
+  siblings: Array<{ type: string; value?: string }>,
+): boolean {
+  if (/[[\]]/u.test(node.value.slice(0, -1))) return false;
+  for (let index = siblings.indexOf(node as never) - 1; index >= 0; index--) {
+    const sibling = siblings[index]!;
+    if (sibling.type === "break") continue;
+    if (sibling.type !== "text") return false;
+    const value = sibling.value ?? "";
+    if (value.includes("[")) {
+      return pairClosesBeforeTag(sibling as { value: string }, siblings);
+    }
+    if (value.includes("]")) return false;
   }
   return false;
 }

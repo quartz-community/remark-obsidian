@@ -378,10 +378,18 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
       )
       .replace(
         /(\r\n?|\n)([ \t]+)/gu,
-        (_: string, ending: string, indent: string) =>
+        (
+          match: string,
+          ending: string,
+          indent: string,
+          offset: number,
+          whole: string,
+        ) =>
           // Not in a formula of whitespace alone, whose spaces both presets trim a column of
-          // each format where its tabs settled (structure seed 2211): left by decision.
-          node.value.trim() === ""
+          // each format where its tabs settled (structure seed 2211): left by decision. Nor on
+          // a last line of whitespace alone, the closer's indent: `strict` closes `$a` / `⇥$`
+          // after a tab and not after spaces (mutant and structure census seeds).
+          node.value.trim() === "" || offset + match.length === whole.length
             ? ending + indent
             : ending + indent.replaceAll("\t", "    "),
       );
@@ -412,15 +420,24 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
     // as from a code span, so one over lines whose value opens or closes with a space or tab was
     // read from `$` / ` a` / `a` / `$`, and written `$ a` / `a$` it was text: a `$` before a space
     // opens nothing (a `structure` census family). The line endings go back, where neither end
-    // is one already (a line ending after `$` opens fine).
+    // is one already (a line ending after `$` opens fine). Only where an edge needs it: a value
+    // opening with whitespace, or a last line of text ending in whitespace (`a\n⇥` closes as it
+    // is). And only where the wrapped lines read as the formula: a whitespace-only last line
+    // would be a blank line, a first line now opening its own (`* a`, `$$`, a fence) a block,
+    // and a `$` against either fence a `$$` (each a mutant or grammar census seed).
+    const lines = value.split(/\r\n?|\n/u);
     if (
       strict &&
       fence === "$" &&
-      /[\r\n]/u.test(value) &&
+      lines.length > 1 &&
       !value.includes("$") &&
       value.trim() !== "" &&
-      (/^[ \t]/u.test(value) || /[ \t]$/u.test(value)) &&
-      !/^[\r\n]|[\r\n]$/u.test(value)
+      (/^[ \t]/u.test(value) || /\S[ \t]+$/u.test(value)) &&
+      !/^[\r\n]|[\r\n]$/u.test(value) &&
+      lines.at(-1)!.trim() !== "" &&
+      !/^[ \t]*(?:[-*+#>`~$<=|%[_!:\\]|\d)/u.test(lines[0]!) &&
+      !info.before.endsWith("$") &&
+      !info.after.startsWith("$")
     ) {
       return `$\n${value}\n$`;
     }
