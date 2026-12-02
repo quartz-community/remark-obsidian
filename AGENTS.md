@@ -1178,6 +1178,17 @@ callout column, or follow a tab after the `>` -- Obsidian's indented code, which
 Without that case strict probe A1 (`>⇥[!note]` / `> [^1]: def`) and `probes.json#582` were lost.
 Strict referee definitions 5,341 -> **5,342** (+1, `probes.json#605`), nothing lost.
 
+**Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
+one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
+counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
+list marker, so `>2) >[^a]:a` counted one. A line at the definition's own depth then read as
+deeper and ended it. Both now skip up to three spaces before a nested marker, and the depth is at
+least the definition's quote ancestors -- but only where its line counts a quote of its own:
+taking the ancestors for a line opening with a list marker or a label (`0. >[^a]:a`) switched on
+the "deeper" rule its `ownDepth > 0` guard keeps off there, and ended four `structure` seeds'
+definitions (caught by the census, shrunk against `main` with `regress.ts`). strict-measure
+unchanged.
+
 **Lines end at `\r` too, in every re-parse map** (`splitLines`, `line-map.ts`). The frontmatter
 repairs and `mapLines` split on `\n` alone, while micromark ends a line at `\r` and `\r\n` (CommonMark
 2.1), so a re-parse was a line off its map: `---` / `\r-` put the list at 7-8 in a 7-character
