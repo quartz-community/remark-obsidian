@@ -2552,6 +2552,28 @@ describe("frontmatter fences with carriage returns", () => {
   );
 });
 
+describe("a quote opening with an escaped callout marker", () => {
+  const paragraphs = (md: string) =>
+    findNodes(processWithGfm(md, { preset: "strict" }), "paragraph").length;
+
+  // Not a callout, so its first line is no title to split off: the reading pass tested the
+  // decoded text, where `\[!a]` and `&#91;!a]` read `[!a]`, and skipped the marker's column.
+  it.each(["> \\[!a]\n> a\n", "> &#91;!a]\n> a\n", ">  [!a]\n> a\n"])(
+    "keeps %j one paragraph under strict",
+    (md) => {
+      expect(paragraphs(md)).toBe(1);
+      expect(
+        findNodes(processWithGfm(md, { preset: "strict" }), "callout"),
+      ).toEqual([]);
+    },
+  );
+
+  it("still gives a callout's title its own line", () => {
+    const tree: any = processWithGfm("> [!a]\n> a\n", { preset: "strict" });
+    expect(findNodes(tree, "callout")).toHaveLength(1);
+  });
+});
+
 describe("a quote indented inside a footnote definition", () => {
   const definition = (md: string) =>
     findNodes(
