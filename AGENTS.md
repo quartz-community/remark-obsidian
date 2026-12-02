@@ -1237,6 +1237,23 @@ unchanged.
 Against main: failures among the 1,957 moved fingerprints 287 -> 13, none new; strict-measure and
 the contract unchanged.
 
+**Smaller families the census showed next:**
+
+- **A quoted task item's width** (`containerPrefix` in `obsidian-reading.ts`) was measured to its
+  paragraph, past the box, so a `%%` line at the item's own indent read as a lazy opener (F4)
+  and split the quote: `> * [x] a` / `>   %%` / `>   %%` (32 seeds).
+- **A `legacy` item whose definition opens with a block other than a paragraph** is written 4 wide
+  (`definitionNeedsWidth`): written 3, `1. [^a]: > a` / `       > a` read its second line as a
+  quote of its own. A paragraph's lazy lines read the same at either width.
+- **A `$$` formula holding a `$`** is padded where both ends hold whitespace, as one without;
+  the default handler's `a$$ $ $$` read back `$`.
+- **A tab before a formula line's `$`** is written as four spaces: on a lazy line it was five
+  columns, but after `> ` a tab reaches only the next tab stop, and `$$` opened a math block.
+
+Left, each a seed or two: a `legacy` `N.` item whose comment line opens with whitespace (the
+widened item strips it; widening every `N.` item would change all `legacy` formatting); a
+whitespace-only formula that only a tab spells (`+ $` / `⇥$`).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
