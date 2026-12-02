@@ -654,12 +654,14 @@ export default function remarkObsidian(
     data.micromarkExtensions.push(inlineFootnoteSyntax());
     data.fromMarkdownExtensions.push(inlineFootnoteFromMarkdown());
     data.toMarkdownExtensions.push(inlineFootnoteToMarkdown());
-    // Paired with `bracketLabelReferences`, which reads a label to the first `]`:
-    // the default handler escapes a `[` in one, and re-parsing that escape yields a
-    // different label every pass.
-    data.toMarkdownExtensions.push(footnoteReferenceToMarkdown());
-    data.toMarkdownExtensions.push(footnoteDefinitionToMarkdown());
   }
+  // A footnote label holds `[` and a backslash escapes nothing in it, under both presets and
+  // whether inline notes are on or not: the default handler escapes a `[` or `\` in one, and
+  // re-parsing that escape yields a different label every pass. Registered only with inline
+  // footnotes, `[^\]:` doubled its backslash every format with them off (about 140 mutant
+  // census seeds).
+  data.toMarkdownExtensions.push(footnoteReferenceToMarkdown());
+  data.toMarkdownExtensions.push(footnoteDefinitionToMarkdown());
   if (opts.wikilinks) {
     data.micromarkExtensions.push(wikilinkSyntax());
     data.fromMarkdownExtensions.push(wikilinkFromMarkdown());
