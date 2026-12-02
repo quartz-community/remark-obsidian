@@ -2582,6 +2582,18 @@ describe("a quote opening with an escaped callout marker", () => {
     expect(callout.children[1].position.start.offset).toBe(start);
   });
 
+  // A quote opening the body is written after a blank `>` line: straight under the title,
+  // micromark read a `2.` item opening it as a paragraph, so formatting lost the list.
+  it.each(["strict", "legacy"] as const)(
+    "keeps a list in a quote opening a callout body when formatting (%s)",
+    async (preset) => {
+      const written = await toMd("> [!a]\n>\n> > 2) x\n", { preset });
+      expect(written).toBe("> [!a]\n>\n> > 2. x\n");
+      const tree: any = processWithGfm(written, { preset });
+      expect(findNodes(tree, "list")).toHaveLength(1);
+    },
+  );
+
   it("still gives a callout's title its own line", () => {
     const tree: any = processWithGfm("> [!a]\n> a\n", { preset: "strict" });
     expect(findNodes(tree, "callout")).toHaveLength(1);

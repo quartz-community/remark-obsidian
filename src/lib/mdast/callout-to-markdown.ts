@@ -95,12 +95,17 @@ export function calloutToMarkdown(): Options {
         // spelling both presets read back as it. Any block that stood there: both presets mark a
         // title line holding a block with a title node that has no children (`> [!note] <br>`
         // too). Not code, a comment or a paragraph: see `BELOW_TITLE_LINE`.
+        // A quote opening the body goes after a blank `>` line, as `containerFlow` separates any
+        // two blocks: written straight under the title, micromark reads an ordered item that cannot
+        // interrupt (`2.`) opening it as a paragraph (`> [!a]` / `> > 2. x`; its departure from
+        // CommonMark, open item 2), so formatting lost the list (a `structure` census family).
+        const between = body[0]?.type === "blockquote" ? "\n\n" : "\n";
         const value = state.indentLines(
           rest === ""
             ? head
             : onTitleLine
               ? `${head}${rest}`
-              : `${head}\n${rest}`,
+              : `${head}${between}${rest}`,
           prefix,
         );
         exit();
