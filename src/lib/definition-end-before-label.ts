@@ -1,9 +1,15 @@
 import type { Root } from "mdast";
 import type { Node } from "unist";
+import { visitParents } from "unist-util-visit-parents";
 import { visit } from "./visit.js";
 
-/** A footnote or link label starting a line, which is what E1 calls "another label". */
-const LABEL = /^\[\^?[^\]]*\]:/u;
+/**
+ * A footnote or link label starting a line, which is what E1 calls "another label". The label
+ * holds something other than whitespace: `[]:`, `[ ]:` and `[^]:` label nothing, and Obsidian
+ * (`legacy`) carries a definition over them as text. Matching them ended the definition on the
+ * line above while its lazy text ran on (`[^a]: x` / `[]:`, a `structure` census family).
+ */
+const LABEL = /^\[(?:\^(?=[^\]\s])|(?!\^)(?=[^\]]*[^\]\s]))[^\]]*\]:/u;
 /**
  * A run of quote markers, each consuming at most one following SPACE -- never a tab.
  *
@@ -23,6 +29,25 @@ const LABEL = /^\[\^?[^\]]*\]:/u;
  */
 const QUOTE_PREFIX = /^[ \t]*(?:> ?)+/u;
 
+/**
+ * The line past its whole run of quote markers, as `QUOTE_PREFIX` strips it, with a nested marker
+ * up to three spaces in counted as one, as CommonMark has it: `>    >$a$` (two quotes, the second
+ * under an item's indent) is `$a$`, where the regex stopped at the second `>` and read it as a
+ * quoted opener.
+ */
+function stripQuotes(line: string): string {
+  let rest = line.replace(QUOTE_PREFIX, "");
+  if (rest === line) return line;
+  for (
+    let gap = /^ {1,3}(?=>)/u.exec(rest);
+    gap;
+    gap = /^ {1,3}(?=>)/u.exec(rest)
+  ) {
+    rest = rest.slice(gap[0].length).replace(QUOTE_PREFIX, "");
+  }
+  return rest;
+}
+
 /** How many quote markers a line opens with, each consuming at most one following space. */
 function quoteDepth(line: string): number {
   let rest = line.replace(/^[ \t]+/u, "");
@@ -31,6 +56,11 @@ function quoteDepth(line: string): number {
     depth += 1;
     rest = rest.slice(1);
     if (rest.startsWith(" ") || rest.startsWith("\t")) rest = rest.slice(1);
+    // A nested marker may sit up to three spaces in, as CommonMark has it: `>>  >[^a]:` is three
+    // deep. Counted as two, a line below at its real depth read as DEEPER and ended the
+    // definition on its first line (a `structure` census seed).
+    const gap = /^ {1,3}(?=>)/u.exec(rest);
+    if (gap) rest = rest.slice(gap[0].length);
   }
   return depth;
 }
@@ -47,7 +77,7 @@ function quoteDepth(line: string): number {
  * documents and a corpus case. The `>` earns its place on other shapes entirely.
  */
 const QUOTED_BLOCK_OPENER =
-  /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]|\[\^[^\]]*\]:|>)/u;
+  /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]|\[\^[^\]\s][^\]]*\]:|>)/u;
 
 /**
  * An ordered marker that CANNOT interrupt, so it opens nothing and the definition carries on.
@@ -68,6 +98,23 @@ const QUOTED_BLOCK_OPENER =
  * markers.
  */
 const CANNOT_INTERRUPT = /^ {0,3}(\d{1,9})[.)][ \t]/u;
+
+/**
+ * What follows a line's first `depth` quote markers (each with up to three spaces before it and
+ * one space after), or `undefined` when the line holds fewer.
+ */
+function pastQuotes(line: string, depth: number): string | undefined {
+  let rest = line;
+  for (let level = 0; level < depth; level++) {
+    const marker = /^ {0,3}> ?/u.exec(rest);
+    if (!marker) return undefined;
+    rest = rest.slice(marker[0].length);
+  }
+  return rest;
+}
+
+/** Four columns of indentation: the definition's own content, never a block at its level. */
+const INDENTED = /^(?: {4}| {0,3}\t)/u;
 
 interface Point {
   line: number;
@@ -116,12 +163,24 @@ export function definitionEndBeforeLabelTransform(
   if (source === "") return;
 
   const lines = source.split("\n");
-  visit(tree, "footnoteDefinition", (node: Node) => {
+  visitParents(tree, "footnoteDefinition", (node: Node, ancestors: Node[]) => {
     const start = node.position?.start;
     const end = node.position?.end;
     if (!start || !end) return;
 
-    const ownDepth = quoteDepth(lines[start.line - 1] ?? "");
+    // Its quotes, from the tree as well as its line: the line's count stops at a list marker, so
+    // a definition in a quote in an item in a quote (`>2) >[^a]:a`) counted one, and its next
+    // line (`>    >$a$`), two, read as DEEPER and ended it (a `structure` census seed).
+    const quotes = ancestors.filter(
+      (ancestor) =>
+        ancestor.type === "blockquote" ||
+        (ancestor.type as string) === "callout",
+    ).length;
+    // Only where the line counts a quote of its own: a line opening with a list marker or a label
+    // counts none, which keeps the "deeper" rule below off, as it always was there (`0. >[^a]:a` /
+    // `·······>>`; the ancestors alone ended four `structure` seeds' definitions that way).
+    const lineDepth = quoteDepth(lines[start.line - 1] ?? "");
+    const ownDepth = lineDepth > 0 ? Math.max(lineDepth, quotes) : 0;
     for (let line = start.line; line < end.line; line++) {
       const text = lines[line] ?? "";
       // A QUOTED line ends it too, and on a WIDER set of openers.
@@ -140,7 +199,15 @@ export function definitionEndBeforeLabelTransform(
       // derived narrowing -- a callout is a distinct node type with its own extent rules --
       // and it was MEASURED AND REFUSED at 21/5 for +15: the exclusion halves the losses and
       // costs thirteen gains, so the callout cases belong in the rule.
-      const inner = text.replace(QUOTE_PREFIX, "");
+      const inner = stripQuotes(text);
+      // Indented four columns past the definition's own quote markers, the line is the
+      // definition's content -- a quote INSIDE it (`[^1]:` / `····> - x`), which the strip above
+      // read as a quoted opener at the definition's level, ending it on its first line while its
+      // children ran on: `strict` spans past their parent, 83% of the `structure` census.
+      // And a LAZY line -- one without the definition's quote markers -- indented four columns is
+      // paragraph text, which opens no quote however many `>` follow (`>[^a]:a` / `····>>`).
+      const own = pastQuotes(text, ownDepth);
+      if (INDENTED.test(own ?? text)) continue;
       if (inner !== text) {
         // A line DEEPER than the definition's own quote ends it, ADDITIVELY -- every other
         // line keeps the behaviour below unchanged.

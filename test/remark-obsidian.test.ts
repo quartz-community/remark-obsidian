@@ -2552,6 +2552,204 @@ describe("frontmatter fences with carriage returns", () => {
   );
 });
 
+describe("an ordered item opening with a list, formatted under legacy", () => {
+  // remark-parse 8 reads a one-digit `N. ` as 4 wide, so the inner item's fence or comment,
+  // written at CommonMark's width, lost its closer.
+  it.each(["2) - %%\n", "2) + ```\n", "1. 0.     a\n", "2) *     a\n"])(
+    "keeps %j's tree",
+    async (md) => {
+      const before = processWithGfm(md, { preset: "legacy" });
+      const written = await toMd(md, { preset: "legacy" });
+      const after = processWithGfm(written, { preset: "legacy" });
+      expect(rootTypes(after)).toEqual(rootTypes(before));
+      for (const type of ["code", "comment"]) {
+        expect(findNodes(after, type).length, written).toBe(
+          findNodes(before, type).length,
+        );
+      }
+    },
+  );
+});
+
+describe("a quote opening with an escaped callout marker", () => {
+  const paragraphs = (md: string) =>
+    findNodes(processWithGfm(md, { preset: "strict" }), "paragraph").length;
+
+  // Not a callout, so its first line is no title to split off: the reading pass tested the
+  // decoded text, where `\[!a]` and `&#91;!a]` read `[!a]`, and skipped the marker's column.
+  it.each(["> \\[!a]\n> a\n", "> &#91;!a]\n> a\n", ">  [!a]\n> a\n"])(
+    "keeps %j one paragraph under strict",
+    (md) => {
+      expect(paragraphs(md)).toBe(1);
+      expect(
+        findNodes(processWithGfm(md, { preset: "strict" }), "callout"),
+      ).toEqual([]);
+    },
+  );
+
+  // The body's block starts on its own line whatever inline opens it; a body line opening with
+  // emphasis or a wikilink left it starting inside the title.
+  it.each([
+    [">[!a] a\n*a*\n>=\n", 8],
+    [">[!a] a\n[[a]]\n>-\n", 8],
+    ["> [!a] a\n> *b* c\n", 11],
+  ])("starts the body of %j on its own line", (md, start) => {
+    const callout = findNodes(
+      processWithGfm(md, { preset: "strict" }),
+      "callout",
+    )[0];
+    expect(callout.children[1].position.start.offset).toBe(start);
+  });
+
+  // A quote opening the body is written after a blank `>` line: straight under the title,
+  // micromark read a `2.` item opening it as a paragraph, so formatting lost the list.
+  it.each(["strict", "legacy"] as const)(
+    "keeps a list in a quote opening a callout body when formatting (%s)",
+    async (preset) => {
+      const written = await toMd("> [!a]\n>\n> > 2) x\n", { preset });
+      expect(written).toBe("> [!a]\n>\n> > 2. x\n");
+      const tree: any = processWithGfm(written, { preset });
+      expect(findNodes(tree, "list")).toHaveLength(1);
+    },
+  );
+
+  it("still gives a callout's title its own line", () => {
+    const tree: any = processWithGfm("> [!a]\n> a\n", { preset: "strict" });
+    expect(findNodes(tree, "callout")).toHaveLength(1);
+  });
+});
+
+describe("a quote indented inside a footnote definition", () => {
+  const definition = (md: string) =>
+    findNodes(
+      processWithGfm(md, { preset: "strict" }),
+      "footnoteDefinition",
+    )[0];
+
+  // Four columns in, the quote is the definition's own content. The pass that ends a definition
+  // at a quoted opener read it as one at the definition's level and cut the definition back to
+  // its first line, leaving its children past it (the `structure` census's largest family).
+  it.each([
+    ["[^a]:\n    >  >\n", 14],
+    ["[^3]:\n\t>* \n", 10],
+    ["[^a]:\n    >[^]:\n", 15],
+    ["[^a]:\n    >+ \n", 13],
+    ["> [^1]: d\n>     > - x\n", 21],
+  ])("keeps %j whole under strict", (md, end) => {
+    const node = definition(md);
+    expect(node.position.end.offset).toBe(end);
+    for (const child of node.children) {
+      expect(child.position.end.offset).toBeLessThanOrEqual(end);
+    }
+  });
+
+  // `[]:`, `[ ]:` and `[^]:` label nothing: the definition carries on over them, as `legacy`
+  // (Obsidian) reads it, where the pass ended it on the line above.
+  it.each([
+    ["[^a]: \n[]:\n", 10],
+    ["[^a]: x\n[]:\n", 11],
+    ["[^a]: x\n[ ]:\n", 12],
+    ["[^a]: x\n[^]:\n", 12],
+  ])("carries %j over an empty label", (md, end) => {
+    const node = definition(md);
+    expect(node.position.end.offset).toBe(end);
+    expect(definition(md).position).toEqual(
+      findNodes(processWithGfm(md), "footnoteDefinition")[0].position,
+    );
+  });
+
+  it("still ends a definition at a label", () => {
+    expect(definition("[^a]: x\n[b]: /u\n").position.end.offset).toBe(7);
+    expect(definition("[^a]: x\n[^b]: y\n").position.end.offset).toBe(7);
+  });
+
+  // Quote depth as CommonMark counts it: a nested marker up to three spaces in, and quotes the
+  // definition's line hides behind a list marker. Both read a line at the definition's own depth
+  // as deeper, ending it on its first line.
+  it.each([
+    [">>  >[^a]:\n>>>     a\n", 20],
+    [">2) >[^a]:a\n>    >$a$\n", 21],
+  ])("keeps %j whole at its own quote depth", (md, end) => {
+    expect(definition(md).position.end.offset).toBe(end);
+  });
+
+  // A line opening with a list marker or a label counts no quote of its own, and the "deeper"
+  // rule stays off there: with the definition's quote ancestors counted, a line `>>` under it
+  // read as deeper and ended these definitions on their first line.
+  it.each([
+    "0. >[^a]:a\n       >>\n   >     $$\n",
+    "+ >[^a]:>a\n      >>\n  >     0.\n",
+    "[^a]:>[^a]:a\n        >>http://a\n",
+    "2) >[^a]:>a\n\t   >>\n\t>     >>\n",
+  ])("keeps every child of %j inside its definition", (md) => {
+    const tree: any = processWithGfm(md, { preset: "strict" });
+    for (const node of findNodes(tree, "footnoteDefinition")) {
+      for (const child of node.children) {
+        expect(child.position.end.offset).toBeLessThanOrEqual(
+          node.position.end.offset,
+        );
+      }
+    }
+  });
+
+  // A lazy line indented four columns is paragraph text, however many `>` follow.
+  it.each([">[^a]:a\n    >>\n>     >\n", ">[^a]:>[!a]\n    >>\n"])(
+    "keeps %j whole over a lazy indented line",
+    (md) => {
+      const node = definition(md);
+      expect(node.position.end.offset).toBeGreaterThan(md.indexOf("\n"));
+      for (const child of node.children) {
+        expect(child.position.end.offset).toBeLessThanOrEqual(
+          node.position.end.offset,
+        );
+      }
+    },
+  );
+
+  it("still ends a quoted definition at a quoted list item", () => {
+    expect(definition("> [^1]: def\n> - item\n").position.end.offset).toBe(11);
+  });
+});
+
+describe("display math over lines, formatted", () => {
+  // Written unpadded, a closer opening a line opened a math block, and a formula with
+  // whitespace at both ends lost a space at each end every format: both presets drop one.
+  // A formula of whitespace alone keeps its padding, so padding it grew it every format.
+  it.each(["strict", "legacy"] as const)(
+    "settles a formula of a line ending (%s)",
+    async (preset) => {
+      const once = await toMd("a$$\n$$a$\n", { preset });
+      expect(await toMd(once, { preset })).toBe(once);
+    },
+  );
+
+  it.each(["strict", "legacy"] as const)(
+    "keeps each formula as written (%s)",
+    async (preset) => {
+      for (const md of [
+        "a$$ a\n    $$\n",
+        "a$$   a\n      $$\n",
+        "a$$   \na    $$\n",
+        "a$$  x\ny  $$\n",
+      ]) {
+        expect(await toMd(md, { preset }), md).toBe(md);
+      }
+    },
+  );
+
+  // Its closing pad would land at a line start, as indentation: the value grew every format.
+  it("settles a formula ending in a bare line ending (legacy)", async () => {
+    for (const md of [
+      "1. a$$a\n$$\n",
+      "1. $a$$$a\n$$\n",
+      "[^a]:1. $a$$a$$$a\n    $$\n",
+    ]) {
+      const once = await toMd(md, { preset: "legacy" });
+      expect(await toMd(once, { preset: "legacy" }), md).toBe(once);
+    }
+  });
+});
+
 describe("task box after an empty list item", () => {
   const text = (tree: any) =>
     findNodes(tree, "paragraph").map((node) =>

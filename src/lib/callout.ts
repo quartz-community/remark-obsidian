@@ -550,6 +550,15 @@ export function calloutTransform(
       if (leadText.value === "") paragraph.children.shift();
       else if (bodyStart !== undefined && titleStart) {
         moveStartTo(leadText, source, bodyStart, titleStart.line + 1);
+      }
+      // The block starts on the body's line whatever opens it. Moved only with the text above,
+      // a body line opening with emphasis or a wikilink (`> [!a] a` / `*a*` / `>=`) left the
+      // block -- a setext heading there -- starting inside the title (a `structure` census family).
+      if (
+        bodyStart !== undefined &&
+        titleStart &&
+        paragraph.children.length > 0
+      ) {
         moveStartTo(paragraph, source, bodyStart, titleStart.line + 1);
       }
     } else {

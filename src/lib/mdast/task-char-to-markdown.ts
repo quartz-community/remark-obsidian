@@ -26,13 +26,24 @@ export function taskCharToMarkdown(
         // content indent. remark-parse 8 strips an item's content as if its marker were 4 wide,
         // so the definition's later blocks, written at 3 + 4 columns, fell out of it
         // (`1. [^1]: def` / blank / `       x`; about 30 corpus documents).
+        // So is an ordered item opening with a list on its marker line: `2. * ```` / `     a` /
+        // `     ```` closed no fence, the inner item's content reaching only the column after a
+        // 4-wide `2. ` (a `structure` census family). Measured for every outer and inner marker:
+        // a one-digit `N. ` is the only outer marker remark-parse 8 widens, and bullets and `N)`
+        // hold at CommonMark's width -- the writer writes `.` for both ordered delimiters.
         const wide =
           options.legacy === true &&
-          node.children.some(
+          (node.children.some(
             (child) =>
               (child.type as string) === "footnoteDefinition" &&
               (child as { children: unknown[] }).children.length > 1,
-          );
+          ) ||
+            ((parent as { ordered?: boolean | null } | undefined)?.ordered ===
+              true &&
+              node.children[0]?.type === "list"));
+        // The width holds for the whole item, items inside it included: remark-parse 8 reads them
+        // against the widened column too. Narrowed to the one item, `2. [^3]: > %%` inside such an
+        // item was written 3 wide and lost its comment's closer (a `structure` census seed).
         const indent = state.options.listItemIndent;
         if (wide) state.options.listItemIndent = "tab";
         // Written in this frame, not a helper's: an item nested in an item recurses through

@@ -1168,6 +1168,40 @@ coverage 99.2%; about 25 minutes on 14 workers, most of it shrinking). 3,833 of 
 are `strict` spans ending past their parent, nearly all inside a footnote definition
 (`[^3]:` / `⇥>* `, `[^2]:>` / `····>  >`, `[^2]: ` / `[]:`). Widen the range as those close.
 
+**The largest of them was one pass** (`definition-end-before-label.ts`). It ends a definition at
+a quoted line that opens a block, and its prefix strip took any leading whitespace, so a quote
+INSIDE the definition (`[^a]:` / `····>  >`, `[^3]:` / `⇥>* `) read as a quoted opener at the
+definition's level and cut the definition to its first line. A line indented four columns past
+the definition's own quote markers is now its content. Against `main`: 383 of 93,225 fingerprints
+moved (31,075 documents with 3,000 `structure` ones), all `strict`: 373 `structure`, 4 mutant, 3
+referee; none `legacy`, corpus or spec. Of the moved, 373 failed an invariant before, 18 after,
+none new. `probes.json#605`, one of the recorded definition end-line losses, now agrees (`9` ends
+on line 2); the other two referee documents define after a tab-separated quote, where Obsidian
+defines nothing. The same pass ended a definition at `[]:`, `[ ]:` and `[^]:`, which label nothing and which
+Obsidian carries a definition over as text (`[^a]: x` / `[]:` clamped a text holding `x\n[]:` to
+`x`; 32 of the 162 span seeds of 2,000): a label now holds something other than whitespace.
+
+**A callout title is found in the source, not the decoded text** (`titleStandsAlone`). The
+reading pass splits a callout's title from the line under it before callouts exist, and found
+the title by its paragraph's text, so `> \[!a]`, `> &#91;!a]` and `>  [!a]` (a plain quote) split
+too; formatting a quote `[!a]` / `a` made two paragraphs. The marker must be spelled `[!` at the
+callout column, or follow a tab after the `>` -- Obsidian's indented code, which ends at its line.
+Without that case strict probe A1 (`>⇥[!note]` / `> [^1]: def`) and `probes.json#582` were lost.
+Strict referee definitions 5,341 -> **5,342** (+1, `probes.json#605`), nothing lost.
+
+**Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
+one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
+counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
+list marker, so `>2) >[^a]:a` counted one. A line at the definition's own depth then read as
+deeper and ended it. Both now skip up to three spaces before a nested marker, and the depth is at
+least the definition's quote ancestors -- but only where its line counts a quote of its own:
+taking the ancestors for a line opening with a list marker or a label (`0. >[^a]:a`) switched on
+the "deeper" rule its `ownDepth > 0` guard keeps off there, and ended four `structure` seeds'
+definitions (caught by the census, shrunk against `main` with `regress.ts`). strict-measure
+unchanged. And a LAZY line indented four columns (`>[^a]:a` / `····>>`) is paragraph text, which opens no
+quote however many `>` follow; it was read as two quotes deep and ended the definition (90
+`structure` seeds). Strict referee definitions 5,342 -> **5,343** (+1, `broad-20261004.json#241`).
+
 **Lines end at `\r` too, in every re-parse map** (`splitLines`, `line-map.ts`). The frontmatter
 repairs and `mapLines` split on `\n` alone, while micromark ends a line at `\r` and `\r\n` (CommonMark
 2.1), so a re-parse was a line off its map: `---` / `\r-` put the list at 7-8 in a 7-character
@@ -1178,6 +1212,16 @@ corpus, spec, referee, 3,000 generated in `\n`, `\r\n`, `\r` and a CR after line
 84 fence shapes; `strict`, `quartz-strict`, `legacy`), every one `strict` with a CR, none `legacy`.
 Of the moved, 67 failed an invariant before and 9 after, all 9 among the 67 (callouts written with
 `\r` endings, left). `mapLines` alone moves 28 of them.
+
+**A `$$` formula over lines is padded where it must be** (`displayAwareMathToMarkdown`). Both
+presets drop one space at each end of a formula whose ends both hold whitespace, unless it is all
+whitespace -- the code span rule. Written unpadded, `a$$ a` / `····$$` (value `a\n···`) put the
+closer at a line start, which opens a math block, and `a$$···` / `a····$$` lost two spaces a format.
+Padding a whitespace-only formula is wrong the other way: `a$$` / `$$a$` grew. So is padding one
+that ends in a bare line ending, whose closing pad lands at a line start as indentation: legacy's
+`1. a$$a` / `$$` (no block there, inside a list item) grew `$$ a` every format, 5 mutant and grammar
+seeds the census caught. The closer's line needs one to three columns. Against `main`, 90 of
+93,225 fingerprints moved; their invariant failures 42 -> 2, none new.
 
 **Formatting keeps the tree, not only the words** (before 2.1). A new invariant,
 `format: changes the tree`, compares `shapeOf` of the parse before and after one format, where

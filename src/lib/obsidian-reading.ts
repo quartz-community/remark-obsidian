@@ -311,7 +311,15 @@ function detect(
       if (split) alone.push(split);
     }
     if (node.type === "paragraph" && !inDefinition && node.position) {
-      if (options.callouts && isCalloutTitle(node as Paragraph, parent)) {
+      // Read off the source line, as above: the paragraph's text is decoded, so `> \[!a]` and
+      // `> &#91;!a]` passed for a marker, and `>  [!a]` (a plain quote) did too. Its title was
+      // split from the line under it, so formatting a quote `[!a]` / `a` -- written `> \[!a]` /
+      // `> a` -- made two paragraphs of one (a `structure` census family).
+      if (
+        options.callouts &&
+        isCalloutTitle(node as Paragraph, parent) &&
+        titleStandsAlone(node as Paragraph, source)
+      ) {
         calloutTitles.add(node as Paragraph);
         const split = calloutBodySplit(node as Paragraph, lines);
         if (split) alone.push(split);
@@ -836,6 +844,30 @@ function lineOf(source: string, offset: number): string {
   const start = source.lastIndexOf("\n", offset - 1) + 1;
   const end = source.indexOf("\n", offset);
   return source.slice(start, end === -1 ? undefined : end);
+}
+
+/**
+ * Whether a paragraph whose text opens with a callout marker has a line of its own in Obsidian.
+ * The marker must be spelled so in the source (the text is decoded: `\[!a]` and `&#91;!a]` read
+ * `[!a]`), and either sit at the callout column, or follow a tab after the `>`: Obsidian reads
+ * `>⇥[!note]` as indented code, which ends at its line, so a label below it defines (strict
+ * probe A1, `probes.json#582`). Two spaces make a plain quote, whose paragraph runs on.
+ */
+function titleStandsAlone(paragraph: Paragraph, source: string): boolean {
+  // The lead text starts where its paragraph does; GFM's literal autolinks splice it without a
+  // position (`>[!a]http://x.y`), so the paragraph's own start stands in.
+  const lead = paragraph.children[0];
+  const at = lead?.position?.start?.offset ?? paragraph.position?.start?.offset;
+  if (typeof at !== "number" || !source.startsWith("[!", at)) return false;
+  const line = lineOf(source, paragraph.position?.start?.offset ?? at);
+  if (atMarkerColumn(line)) return true;
+  const before = source.slice(source.lastIndexOf("\n", at - 1) + 1, at);
+  const quote = before.lastIndexOf(">");
+  return (
+    quote !== -1 &&
+    /^[ \t>]*$/u.test(before.slice(0, quote)) &&
+    /^ ?\t[ \t]*$/u.test(before.slice(quote + 1))
+  );
 }
 
 function isCalloutTitle(
