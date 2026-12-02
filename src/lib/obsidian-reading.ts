@@ -318,7 +318,12 @@ function detect(
       )
     ) {
       calloutTitles.add(node as Paragraph);
-      const split = calloutBodySplit(node as Paragraph, lines, source);
+      const split = calloutBodySplit(
+          node as Paragraph,
+          lines,
+          source,
+          parent?.children[index + 1],
+        );
       if (split) alone.push(split);
     }
     if (node.type === "paragraph" && !inDefinition && node.position) {
@@ -332,7 +337,12 @@ function detect(
         titleStandsAlone(node as Paragraph, source, parent)
       ) {
         calloutTitles.add(node as Paragraph);
-        const split = calloutBodySplit(node as Paragraph, lines, source);
+        const split = calloutBodySplit(
+          node as Paragraph,
+          lines,
+          source,
+          parent?.children[index + 1],
+        );
         if (split) alone.push(split);
       }
       const end = node.position.end.line;
@@ -1047,11 +1057,20 @@ function calloutBodySplit(
   title: Paragraph,
   lines: Lines,
   source: string,
+  /** The block after the title, when it has one. */
+  following?: Node,
 ): Edit | undefined {
   const position = title.position;
   if (!position || position.start.offset === undefined) return undefined;
   const first = position.start.line;
-  if (position.end.line === first) return undefined;
+  // A footnote definition straight under a one-line title interrupted it, and micromark then
+  // reads an empty item there as interrupting too: `> [!a]` / `> [^a]: 0.` defined `0.` as text,
+  // where `legacy` and Obsidian hold a list (a `structure` census family). The title's own line
+  // settles it, as for any title.
+  const interruptedBy =
+    following?.type === "footnoteDefinition" &&
+    following.position?.start.line === first + 1;
+  if (position.end.line === first && !interruptedBy) return undefined;
   const titlePrefix = (lines.text[first - 1] ?? "").slice(
     0,
     position.start.offset - (lines.starts[first - 1] ?? 0),
