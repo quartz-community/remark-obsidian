@@ -336,7 +336,7 @@ const defaultOptions: RemarkObsidianFlags = {
  * all, so the formula became text on the first format. A node `mathDisplayTransform` marked
  * display is written with the double-dollar writer instead.
  */
-function displayAwareMathToMarkdown(): ToMarkdownOptions {
+function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
   const single = mathToMarkdown();
   const double = mathToMarkdown({ singleDollarTextMath: false });
   const inline = single.handlers!.inlineMath!;
@@ -365,13 +365,19 @@ function displayAwareMathToMarkdown(): ToMarkdownOptions {
     // indent was four columns at least, but a tab written after a container's prefix reaches only
     // the next tab stop: `>$` / `⇥·$$` (lazy, five columns) was written `> ⇥·$$`, three, where
     // `$$` opens a block (a `structure` census family). Four spaces hold four columns anywhere.
+    // Indented four columns rather than joined to the line above: joined, a line opening the
+    // formula (`$` / `=$`, value `\n=`) came back `$ =$`, and a `$` before a space opens nothing.
+    // Four columns make no underline or break, and continue the paragraph, under both presets.
+    // A tab anywhere in a line's indent is written as four spaces, not only before a `$`: a lazy
+    // `⇥>` in `>$` / `⇥>$` was written `> ⇥>`, where `>` opened a quote (a `structure` census
+    // family).
     const value = node.value
       .replace(
-        /(?:\r\n?|\n)(?=[ \t]{0,3}(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$))/gu,
-        " ",
+        /(\r\n?|\n)[ \t]{0,3}(?=(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$))/gu,
+        "$1    ",
       )
       .replace(
-        /(\r\n?|\n)([ \t]+)(?=\$)/gu,
+        /(\r\n?|\n)([ \t]+)/gu,
         (_: string, ending: string, indent: string) =>
           ending + indent.replaceAll("\t", "    "),
       );
@@ -398,6 +404,22 @@ function displayAwareMathToMarkdown(): ToMarkdownOptions {
     // A line ending inside the formula is written as one, not as the space the upstream writer
     // turns it into: a formula opening on a line ending (`$` / `x$`) came back padded, `$ x$`,
     // which remark-parse 8 reads as no math at all (found by `fuzz/invariant-sweep.ts`).
+    // `strict` strips one line ending at each end of a formula whose ends both hold whitespace,
+    // as from a code span, so one over lines whose value opens or closes with a space or tab was
+    // read from `$` / ` a` / `a` / `$`, and written `$ a` / `a$` it was text: a `$` before a space
+    // opens nothing (a `structure` census family). The line endings go back, where neither end
+    // is one already (a line ending after `$` opens fine).
+    if (
+      strict &&
+      fence === "$" &&
+      /[\r\n]/u.test(value) &&
+      !value.includes("$") &&
+      value.trim() !== "" &&
+      (/^[ \t]/u.test(value) || /[ \t]$/u.test(value)) &&
+      !/^[\r\n]|[\r\n]$/u.test(value)
+    ) {
+      return `$\n${value}\n$`;
+    }
     if (/[\r\n]/u.test(value) && !value.includes("$")) {
       // Padded where the formula's last line holds at most three columns of whitespace: its
       // closing `$$` would open a line there, which opens a math block (`a$$ a` / `····$$` holds
@@ -702,7 +724,9 @@ export default function remarkObsidian(
     // block handling and swap in a gated text construct.
     data.micromarkExtensions.push({ ...base, text: { 36: mathTextSyntax() } });
     data.fromMarkdownExtensions.push(mathFromMarkdown());
-    data.toMarkdownExtensions.push(displayAwareMathToMarkdown());
+    data.toMarkdownExtensions.push(
+      displayAwareMathToMarkdown(preset === "strict"),
+    );
   }
 
   // Always: it writes a plain `[ ]` / `[x]` as GFM's writer does, and also boxes an item that

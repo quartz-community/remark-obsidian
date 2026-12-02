@@ -4326,6 +4326,12 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["strict", "* >a\n  >\n  a\n"],
     ["strict", ">- 0. a\n>\n>   a\n"],
     ["strict", "* > [!a] t\n  >\n  a\n"],
+    // Formulas over lines: a tab in a lazy line's indent, a line that would underline, and
+    // whitespace at a `$` formula's edge that strict read from line endings.
+    ["strict", ">$\n\t>$\n"],
+    ["strict", "$\n=$\n"],
+    ["legacy", "$\n=$\n"],
+    ["strict", "$\n a\na\n$\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
