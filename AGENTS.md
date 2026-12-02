@@ -1166,7 +1166,17 @@ moved (31,075 documents with 3,000 `structure` ones), all `strict`: 373 `structu
 referee; none `legacy`, corpus or spec. Of the moved, 373 failed an invariant before, 18 after,
 none new. `probes.json#605`, one of the recorded definition end-line losses, now agrees (`9` ends
 on line 2); the other two referee documents define after a tab-separated quote, where Obsidian
-defines nothing.
+defines nothing. The same pass ended a definition at `[]:`, `[ ]:` and `[^]:`, which label nothing and which
+Obsidian carries a definition over as text (`[^a]: x` / `[]:` clamped a text holding `x\n[]:` to
+`x`; 32 of the 162 span seeds of 2,000): a label now holds something other than whitespace.
+
+**A callout title is found in the source, not the decoded text** (`titleStandsAlone`). The
+reading pass splits a callout's title from the line under it before callouts exist, and found
+the title by its paragraph's text, so `> \[!a]`, `> &#91;!a]` and `>  [!a]` (a plain quote) split
+too; formatting a quote `[!a]` / `a` made two paragraphs. The marker must be spelled `[!` at the
+callout column, or follow a tab after the `>` -- Obsidian's indented code, which ends at its line.
+Without that case strict probe A1 (`>⇥[!note]` / `> [^1]: def`) and `probes.json#582` were lost.
+Strict referee definitions 5,341 -> **5,342** (+1, `probes.json#605`), nothing lost.
 
 **Lines end at `\r` too, in every re-parse map** (`splitLines`, `line-map.ts`). The frontmatter
 repairs and `mapLines` split on `\n` alone, while micromark ends a line at `\r` and `\r\n` (CommonMark
