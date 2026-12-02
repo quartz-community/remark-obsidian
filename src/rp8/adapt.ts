@@ -464,6 +464,11 @@ function convert(
       const identifier = normalizeIdentifier(
         String(label ?? node.identifier),
       ).toLowerCase();
+      // The label as written, where the writer would respell it: decoded, or with a `[` it
+      // escapes. `[[]:a` came back `[\[]: a`, whose identifier is `\[` (a `structure` census
+      // family, `definition-to-markdown` in `link-reference-to-markdown.ts`).
+      const respelled =
+        decodeLabel(label) !== label || String(label).includes("[");
       return [
         {
           type: "definition",
@@ -472,6 +477,7 @@ function convert(
           title: title ?? null,
           url,
           position,
+          ...(respelled ? { data: { spelledLabel: String(label) } } : {}),
         },
       ];
     }

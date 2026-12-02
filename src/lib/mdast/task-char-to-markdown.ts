@@ -1,6 +1,21 @@
 import type { Options, State, Info } from "mdast-util-to-markdown";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import type { ListItem, Parents } from "mdast";
+import type { Node } from "unist";
+
+/**
+ * Whether a definition's later lines need the item's 4-column indent under `legacy`: more than
+ * one block, or a first block that is no paragraph, whose own lines are not lazy. Written 3 wide,
+ * `1. [^a]: > a` / `       > a` read its second line as a quote of its own (a `structure`
+ * census family); a paragraph's lazy lines read the same at either width.
+ */
+function definitionNeedsWidth(definition: { children: Node[] }): boolean {
+  const [first] = definition.children;
+  return (
+    definition.children.length > 1 ||
+    (first !== undefined && first.type !== "paragraph")
+  );
+}
 
 export function taskCharToMarkdown(
   options: { readonly legacy?: boolean } = {},
@@ -36,7 +51,7 @@ export function taskCharToMarkdown(
           (node.children.some(
             (child) =>
               (child.type as string) === "footnoteDefinition" &&
-              (child as { children: unknown[] }).children.length > 1,
+              definitionNeedsWidth(child as unknown as { children: Node[] }),
           ) ||
             ((parent as { ordered?: boolean | null } | undefined)?.ordered ===
               true &&
@@ -83,9 +98,11 @@ export function taskCharToMarkdown(
           // An empty item is its marker alone; the box needs the space after it.
           if (head === undefined) return `${value.trimEnd()} ${checkbox}`;
 
-          // Inject checkbox after the bullet marker on the first line.
+          // Inject checkbox after the bullet marker on the first line. `N)` too: the writer
+          // alternates to it for an ordered list straight after another, and `1.` / `2) [a] a`
+          // lost its box (a `structure` census family, both presets).
           value = value.replace(
-            /^([*+-]|\d+\.)([\r\n]| {1,3})/,
+            /^([*+-]|\d+[.)])([\r\n]| {1,3})/,
             (match: string) => match + checkbox,
           );
 

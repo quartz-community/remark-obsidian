@@ -359,7 +359,14 @@ const gfmFootnoteDefinitionEnd: Exiter = function (effects) {
   effects.exit("gfmFootnoteDefinition");
 };
 
-/** Upstream's, unchanged. */
+/**
+ * Upstream's, except that the indent must be this attempt's own. Upstream reads the LAST event,
+ * which for a definition nested in a definition is the outer one's indent when the inner one
+ * consumed nothing: so the inner took every later block of the outer, at four columns as at
+ * eight (`[^a]: [^b]:` / blank / `····a`, `[^a]:` / `····[^b]: x` / blank / `····a`). Obsidian
+ * gives `a` to the outer, as `legacy` does, and no spelling could write the outer's block (a
+ * `structure` census family of about 200 seeds, both presets' writers).
+ */
 function tokenizeIndent(
   this: TokenizeContext,
   effects: Parameters<Tokenizer>[0],
@@ -367,6 +374,7 @@ function tokenizeIndent(
   nok: State,
 ): State {
   const self = this;
+  const before = self.events.length;
   return factorySpace(
     effects,
     afterPrefix,
@@ -377,6 +385,7 @@ function tokenizeIndent(
   function afterPrefix(code: Code): State | undefined {
     const tail = self.events[self.events.length - 1];
     return tail &&
+      self.events.length > before &&
       tail[1].type === "gfmFootnoteDefinitionIndent" &&
       tail[2].sliceSerialize(tail[1], true).length === constants.tabSize
       ? ok(code)

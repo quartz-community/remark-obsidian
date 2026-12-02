@@ -1189,6 +1189,78 @@ callout column, or follow a tab after the `>` -- Obsidian's indented code, which
 Without that case strict probe A1 (`>⇥[!note]` / `> [^1]: def`) and `probes.json#582` were lost.
 Strict referee definitions 5,341 -> **5,342** (+1, `probes.json#605`), nothing lost.
 
+**A callout's marker column is measured from its own `>`** (`markerLine`, `callout.ts`). Read
+from the line's start, a quote in a list item or a definition sits past their indentation, and
+four columns of it failed `atMarkerColumn`'s 0-3: `10. a` / `····> [!a]` and `[^1]:` /
+`····> [!note] T` were plain quotes under `strict`, where `legacy` builds callouts. The `⇥>[!a]`
+spelling passed, its tab one character, so formatting it lost the callout (25 `structure`
+seeds). `>  [!a]` is still a plain quote. That exposed a second defect: `calloutTransform`
+split a title from its body at `\n` only, while the old line check, reading a `\r` document's
+"line" from offset 0, had hidden nearly every callout there. Its line ends are micromark's now.
+Against `main`, 1,718 of 93,225 fingerprints moved, all `strict`; their invariant failures 248 -> 19. Three `structure` seeds newly fail, a title keeping a lazy line, which `main` fails too in
+spellings it accepted (`>[!a]^[]` / `····>`).
+
+**Then the callout title's own families, all on `main` too:**
+
+- **A marker against a construct is no marker** (`leadMarker`). `MARKER`'s lookahead matched the
+  end of the lead TEXT, where a construct glued to the marker begins: `>[!a]^[x]`, `>[!a]**b**`,
+  `>[!a][[w]]` and `>[!a]$x$` made callouts where `legacy` keeps a quote, as for `>[!a]x`.
+- **A lazy line's `>` is text.** `LINE_PREFIX` strips every `>` and its whitespace, so a title
+  over `····>` stripped the whole line, its body was empty, and the title kept the line. The
+  body starts where micromark's text for that line starts: the text's end position less its
+  length, or for an unplaced text (GFM's literal autolinks splice those) where its value ends the
+  source line. The reading pass's blank line (A2) counted markers the same way, and went in
+  spelled `····>`, which doubled the line's text.
+- **A node crossing the title's line end, read alone, can be a block** (`····]` is code, `>]` a
+  quote): its rest is read inline, unindented, behind a character removed afterwards.
+- **A title with no positions** is split at the first line ending in a top-level text
+  (`splitByValue`).
+
+Against the column commit, 94 fingerprints moved, 0 failing that `main` passed; strict-measure
+unchanged.
+
+**The 200-seed tree cluster was three causes:**
+
+- **A nested footnote definition took the outer one's later blocks** (`footnote.ts`'s
+  `tokenizeIndent`, a fix to the vendored upstream construct). Upstream checks the LAST event for
+  a 4-column indent token, and when the inner definition's attempt consumed nothing, that token
+  was the OUTER one's: `[^a]: [^b]: x` / blank / `····a` gave `a` to `[^b]`, at four columns as at
+  eight. Stock `remark-gfm` does the same. Obsidian and `legacy` give it to `[^a]`, and no
+  spelling could write the outer's block, so `[^a]:[^a]:` / `a` failed the tree check under
+  `strict` every format. The indent must now be this attempt's own token.
+- **A task box on an `N)` item** was dropped by the writer, which injected it after `N.` only;
+  `mdast-util-to-markdown` alternates to `)` for an ordered list straight after another.
+- **A `legacy` definition's label** is written as spelled (`data.spelledLabel`, as on full
+  references): remark-parse 8 takes the identifier from the raw label, so `[[]:a` written
+  `[\[]: a` defined `\[`.
+
+Against main: failures among the 1,957 moved fingerprints 287 -> 13, none new; strict-measure and
+the contract unchanged.
+
+**Smaller families the census showed next:**
+
+- **A quoted task item's width** (`containerPrefix` in `obsidian-reading.ts`) was measured to its
+  paragraph, past the box, so a `%%` line at the item's own indent read as a lazy opener (F4)
+  and split the quote: `> * [x] a` / `>   %%` / `>   %%` (32 seeds).
+- **A `legacy` item whose definition opens with a block other than a paragraph** is written 4 wide
+  (`definitionNeedsWidth`): written 3, `1. [^a]: > a` / `       > a` read its second line as a
+  quote of its own. A paragraph's lazy lines read the same at either width.
+- **A `$$` formula holding a `$`** is padded where both ends hold whitespace, as one without;
+  the default handler's `a$$ $ $$` read back `$`.
+- **A tab before a formula line's `$`** is written as four spaces: on a lazy line it was five
+  columns, but after `> ` a tab reaches only the next tab stop, and `$$` opened a math block.
+
+Left, each a seed or two: a `legacy` `N.` item whose comment line opens with whitespace (the
+widened item strips it; widening every `N.` item would change all `legacy` formatting); a
+whitespace-only formula that only a tab spells (`+ $` / `⇥$`).
+
+A title also ended at the paragraph's first `break` even when that break came after a lazy line
+held in a text (`>[!a] [^1]` / `a··` / `a`); it ends there only when the break is on the title's
+line. Censuses over the round, against the baselines before it: structure 393 -> **115** failing
+seeds, mutant 2,857 -> **2,730**, grammar 372 -> **360**, 0 new in mutant and grammar.
+Structure's 4 new seeds (1649, 4613, 9111, 10094) fail on `main` in other spellings, which the
+column fix made reachable, so that baseline was written from the run directly.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

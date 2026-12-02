@@ -1,7 +1,7 @@
 import { defaultHandlers } from "mdast-util-to-markdown";
 import { balanceLabel } from "./autolink-literal-to-markdown.js";
 import type { Options, State, Info } from "mdast-util-to-markdown";
-import type { ImageReference, LinkReference, Parents } from "mdast";
+import type { Definition, ImageReference, LinkReference, Parents } from "mdast";
 import { decodeString } from "micromark-util-decode-string";
 
 /** A label that is whitespace and nothing else. */
@@ -123,6 +123,25 @@ export function linkReferenceToMarkdown(
           defaultHandlers.linkReference(own, parent, state, info),
         );
         return balanceLabel(node, state, written, options.strict);
+      },
+      // A definition's label as written, under `legacy` (`data.spelledLabel`): written
+      // escaped or decoded, `[[]:a` came back `[\[]: a`, another identifier to remark-parse 8.
+      definition(
+        node: Definition,
+        parent: Parents | undefined,
+        state: State,
+        info: Info,
+      ) {
+        const spelled = node.data?.spelledLabel;
+        const write = (own: Definition) =>
+          defaultHandlers.definition(own, parent, state, info);
+        if (spelled === undefined || decodeString(spelled) !== node.label) {
+          return write(node);
+        }
+        const written = write({ ...node, label: LABEL });
+        return written.includes(LABEL)
+          ? written.replace(LABEL, () => spelled)
+          : write(node);
       },
       imageReference(
         node: ImageReference,

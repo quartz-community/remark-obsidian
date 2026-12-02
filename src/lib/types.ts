@@ -114,6 +114,15 @@ declare module "mdast" {
     spelledLabel?: string;
   }
 
+  interface DefinitionData {
+    /**
+     * The label as written, under `legacy`, where the writer would spell it otherwise: decoded
+     * (`[&amp;]`) or escaped (`[a[b]` written `[a\[b]`). remark-parse 8 takes the identifier from
+     * the raw text, so either respelling defined another label.
+     */
+    spelledLabel?: string;
+  }
+
   interface ImageReferenceData {
     /** `false` on a reference `keepUndefinedReferences` kept: this parse found no definition. */
     defined?: false;

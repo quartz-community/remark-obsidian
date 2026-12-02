@@ -9,6 +9,7 @@ import rehypeStringify from "rehype-stringify";
 import remarkObsidian, { type RemarkObsidianOptions } from "../src/index.js";
 import { visit } from "unist-util-visit";
 import { legacyHighlightQueue } from "../src/lib/syntax/highlight.js";
+import { invariantViolations } from "./parity/fuzz/invariants.js";
 
 function parse(md: string, opts?: RemarkObsidianOptions) {
   return unified().use(remarkParse).use(remarkObsidian, opts).parse(md);
@@ -4041,4 +4042,254 @@ describe("strict: a frontmatter closer with a tail", () => {
     expect((tree.children[0] as any).value).toBe("a: 1");
     expect(findNodes(tree, "footnoteReference")).toHaveLength(1);
   });
+});
+
+describe("a callout's marker column, measured from its own quote", () => {
+  // Measured from the line's start, four columns of a list item's or a definition's indent read
+  // as indented code, so `strict` left a plain quote where legacy, Obsidian's reader, builds a
+  // callout; the `⇥` spelling passed, so formatting it lost the callout.
+  it.each([
+    "10. a\n    > [!a]\n",
+    "- a\n    > [!a]\n",
+    "[^1]:\n    > [!note] T\n",
+    "[^1]: x\n    > [!note] T\n",
+    "10. a\n\t>[!a]\n",
+  ])("builds a callout in %j under both presets", (md) => {
+    for (const preset of ["strict", "legacy"] as const) {
+      expect(
+        findNodes(processWithGfm(md, { preset }), "callout"),
+        preset,
+      ).toHaveLength(1);
+    }
+  });
+
+  it.each(["1. a\n   >  [!a]\n", "[^1]:\n    >  [!a]\n"])(
+    "leaves %j a plain quote: two spaces after the `>`",
+    (md) => {
+      expect(
+        findNodes(processWithGfm(md, { preset: "strict" }), "callout"),
+      ).toHaveLength(0);
+    },
+  );
+
+  it.each(["10. a\n\t>[!a]\n", "- - a\n\t>[!a]\n", "[^a]:a\n\t>[!a]\n"])(
+    "keeps %j a callout once formatted (strict)",
+    async (md) => {
+      const once = String(
+        await unified()
+          .use(remarkParse)
+          .use(remarkGfm)
+          .use(remarkObsidian, { preset: "strict" })
+          .use(remarkStringify)
+          .process(md),
+      );
+      expect(
+        findNodes(processWithGfm(once, { preset: "strict" }), "callout"),
+        once,
+      ).toHaveLength(1);
+    },
+  );
+});
+
+describe("a callout over carriage returns", () => {
+  // Split on `\n` alone, the title took the body, or the body was read twice.
+  it.each(["\r", "\r\n", "\n"])(
+    "splits its title from its body (%j)",
+    (eol) => {
+      const md = ["a", "", "> [!note] T", "> body", ""].join(eol);
+      const [callout] = findNodes(
+        processWithGfm(md, { preset: "strict" }),
+        "callout",
+      );
+      expect(callout.children.map((child: any) => child.type)).toEqual([
+        "calloutTitle",
+        "paragraph",
+      ]);
+      expect(
+        findNodes(callout.children[0], "text")
+          .map((t: any) => t.value)
+          .join(""),
+      ).toBe("T");
+    },
+  );
+});
+
+describe("a callout marker against a construct", () => {
+  // `MARKER`'s lookahead matched the end of the lead text, where a construct glued to the marker
+  // begins; Obsidian (and legacy) keep a plain quote, as for `>[!a]x`.
+  it.each([
+    ">[!a]^[x]\n",
+    ">[!a]**b**\n",
+    ">[!a][[w]]\n",
+    ">[!a]`c`\n",
+    ">[!a]$x$\n",
+  ])("keeps %j a plain quote under both presets", (md) => {
+    for (const preset of ["strict", "legacy"] as const) {
+      expect(
+        findNodes(processWithGfm(md, { preset }), "callout"),
+        preset,
+      ).toHaveLength(0);
+    }
+  });
+
+  it.each([">[!a] **b**\n", ">[!a]\t$x$\n", ">[!a]\n**b**\n"])(
+    "still builds %j under both presets",
+    (md) => {
+      for (const preset of ["strict", "legacy"] as const) {
+        expect(
+          findNodes(processWithGfm(md, { preset }), "callout"),
+          preset,
+        ).toHaveLength(1);
+      }
+    },
+  );
+});
+
+describe("a callout title over a lazy line", () => {
+  // A lazy line's `>` is text: stripped as a prefix, the body was empty and the title kept the
+  // line, or a blank line went in spelled `····>`, which is more text.
+  const format = async (md: string) =>
+    String(
+      await unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset: "strict" })
+        .use(remarkStringify)
+        .process(md),
+    );
+  it.each([
+    ">[!a] ^[]\n    >\n",
+    ">    >[!a] ^[]\n    >\n",
+    "> >[!a] a*http://.a\n>  a\n",
+    ">    >[!a] ^[]http://.a\n    >>\n",
+    "> >[!a] ^[\n  >     ]\n",
+    "> >[!a] ^[\n  >     >]\n",
+    // A break below a lazy line is not the title's line end.
+    ">[!a] [^1]\na  \na\n",
+    ">[!a] *a\na*\\\na\n",
+    "[^1]:\n    >[!a] [^1]\na  \na\n",
+  ])("keeps %j's tree and words once formatted (strict)", async (md) => {
+    expect(await invariantViolations(md, { preset: "strict" })).toEqual([]);
+    const once = await format(md);
+    expect(await format(once), once).toBe(once);
+  });
+});
+
+describe("a task box after an ordered list, formatted", () => {
+  // The writer alternates to `N)` for an ordered list straight after another, and the box was
+  // injected only after `N.`.
+  it.each(["strict", "legacy"] as const)(
+    "keeps the box (%s)",
+    async (preset) => {
+      for (const md of ["1.\n2) [a] a\n", "2)\n0. [a] a\n"]) {
+        const out = String(
+          await unified()
+            .use(remarkParse)
+            .use(remarkGfm)
+            .use(remarkObsidian, { preset })
+            .use(remarkStringify)
+            .process(md),
+        );
+        expect(out, md).toContain("[a] a");
+      }
+    },
+  );
+});
+
+describe("a legacy definition's label, formatted", () => {
+  // remark-parse 8 takes the identifier from the raw label, so an escaped `[` defined another.
+  it.each(["[[]: a\n", "[a[b]: u\n", "[&amp;]: u\n"])(
+    "writes %j as spelled",
+    async (md) => {
+      expect(await toMd(md, { preset: "legacy" })).toBe(md);
+    },
+  );
+});
+
+describe("a footnote definition nested in a definition", () => {
+  // The vendored construct's indent check read the outer definition's indent token when the inner
+  // one consumed nothing, so the inner took every later block at four columns.
+  it.each([
+    ["[^a]: [^b]:\n\n    a\n", 0],
+    ["[^a]: [^b]: x\n\n    a\n", 0],
+    ["[^a]: [^b]:\n\n        a\n", 1],
+  ])("gives %j's last block to the right definition", (md, inner) => {
+    for (const preset of ["strict", "legacy"] as const) {
+      const [outer] = findNodes(
+        processWithGfm(md, { preset }),
+        "footnoteDefinition",
+      );
+      const nested = outer.children[0];
+      expect(nested.type).toBe("footnoteDefinition");
+      expect(
+        findNodes(nested, "text").filter((t: any) => t.value === "a"),
+        preset,
+      ).toHaveLength(inner);
+    }
+  });
+});
+
+describe("a comment in a quoted task item", () => {
+  // The item's width was measured to its paragraph, past the box, so a `%%` line at the item's
+  // own indent read as a lazy opener, and its blank line split the quote in two.
+  it.each([
+    "> * [x] a\n>   %%\n>   %%\n",
+    "> * [x] a\n>   %%\n>   b\n>   %%\n",
+  ])("keeps %j's comment in the item (strict)", (md) => {
+    const tree: any = processWithGfm(md, { preset: "strict", comments: true });
+    expect(tree.children.map((child: any) => child.type)).toEqual([
+      "blockquote",
+    ]);
+    expect(findNodes(findNodes(tree, "listItem")[0], "comment")).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe("a legacy definition holding a quote in a list item, formatted", () => {
+  // Written 3 wide, remark-parse 8 read the quote's second line as a quote of its own.
+  it.each(["1. [^a]:>a\na\n", "2) [^a]:>a\na\n", "- [^a]:>a\na\n"])(
+    "keeps %j's quote whole",
+    async (md) => {
+      const once = String(
+        await unified()
+          .use(remarkParse)
+          .use(remarkGfm)
+          .use(remarkObsidian, { preset: "legacy" })
+          .use(remarkStringify)
+          .process(md),
+      );
+      const tree: any = processWithGfm(once, { preset: "legacy" });
+      expect(findNodes(tree, "blockquote"), once).toHaveLength(1);
+    },
+  );
+});
+
+describe("a formula's whitespace, formatted", () => {
+  const format = async (md: string, preset: "strict" | "legacy") =>
+    String(
+      await unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset })
+        .use(remarkStringify)
+        .process(md),
+    );
+  // Padded at both ends though it holds a `$`: written `a$$ $ $$`, ` $ ` read back `$`.
+  // And a `$` after a tab on a lazy line: written after `> `, the tab reached three columns.
+  it.each(["strict", "legacy"] as const)(
+    "keeps each formula (%s)",
+    async (preset) => {
+      for (const md of [
+        "a$$\n $  $$\n",
+        "a$$\n   a$a    $$\n",
+        "$$    a$a    $$\n",
+        ">$\n\t $$\n",
+      ]) {
+        expect(await invariantViolations(md, { preset }), md).toEqual([]);
+        const once = await format(md, preset);
+        expect(await format(once, preset), md).toBe(once);
+      }
+    },
+  );
 });

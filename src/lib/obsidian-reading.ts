@@ -8,7 +8,12 @@ import type {
   Root,
 } from "mdast";
 import type { Point } from "unist";
-import { atMarkerColumn, MARKER as CALLOUT_MARKER } from "./callout.js";
+import {
+  atMarkerColumn,
+  leadMarker,
+  MARKER as CALLOUT_MARKER,
+  markerLine,
+} from "./callout.js";
 
 /**
  * Where a footnote definition starts and ends, as Obsidian reads it, for `strict`.
@@ -302,12 +307,18 @@ function detect(
       node.position &&
       options.callouts &&
       isCalloutTitle(node as Paragraph, parent) &&
-      // Only where `calloutTransform` will build one: a quote on a definition's indented line
-      // (`[^1]:` / `····>[!~]`) is no callout, and splitting its title changed its paragraph.
-      atMarkerColumn(lineOf(source, node.position.start.offset ?? 0))
+      // Only where `calloutTransform` will build one, measured from the quote's own `>`: a quote
+      // whose marker is no callout's (`[^1]:` / `····>  [!~]`) keeps its paragraph whole.
+      atMarkerColumn(
+        markerLine(
+          source,
+          parent?.position?.start?.offset,
+          node.position.start.offset ?? 0,
+        ),
+      )
     ) {
       calloutTitles.add(node as Paragraph);
-      const split = calloutBodySplit(node as Paragraph, lines);
+      const split = calloutBodySplit(node as Paragraph, lines, source);
       if (split) alone.push(split);
     }
     if (node.type === "paragraph" && !inDefinition && node.position) {
@@ -318,10 +329,10 @@ function detect(
       if (
         options.callouts &&
         isCalloutTitle(node as Paragraph, parent) &&
-        titleStandsAlone(node as Paragraph, source)
+        titleStandsAlone(node as Paragraph, source, parent)
       ) {
         calloutTitles.add(node as Paragraph);
-        const split = calloutBodySplit(node as Paragraph, lines);
+        const split = calloutBodySplit(node as Paragraph, lines, source);
         if (split) alone.push(split);
       }
       const end = node.position.end.line;
@@ -839,13 +850,6 @@ function labelRowUnderTable(
 }
 
 /** A paragraph opening a quote with a callout marker: a callout's title, before callouts exist. */
-/** The source line holding `offset`. */
-function lineOf(source: string, offset: number): string {
-  const start = source.lastIndexOf("\n", offset - 1) + 1;
-  const end = source.indexOf("\n", offset);
-  return source.slice(start, end === -1 ? undefined : end);
-}
-
 /**
  * Whether a paragraph whose text opens with a callout marker has a line of its own in Obsidian.
  * The marker must be spelled so in the source (the text is decoded: `\[!a]` and `&#91;!a]` read
@@ -853,13 +857,21 @@ function lineOf(source: string, offset: number): string {
  * `>⇥[!note]` as indented code, which ends at its line, so a label below it defines (strict
  * probe A1, `probes.json#582`). Two spaces make a plain quote, whose paragraph runs on.
  */
-function titleStandsAlone(paragraph: Paragraph, source: string): boolean {
+function titleStandsAlone(
+  paragraph: Paragraph,
+  source: string,
+  container: Parent | undefined,
+): boolean {
   // The lead text starts where its paragraph does; GFM's literal autolinks splice it without a
   // position (`>[!a]http://x.y`), so the paragraph's own start stands in.
   const lead = paragraph.children[0];
   const at = lead?.position?.start?.offset ?? paragraph.position?.start?.offset;
   if (typeof at !== "number" || !source.startsWith("[!", at)) return false;
-  const line = lineOf(source, paragraph.position?.start?.offset ?? at);
+  const line = markerLine(
+    source,
+    container?.position?.start?.offset,
+    paragraph.position?.start?.offset ?? at,
+  );
   if (atMarkerColumn(line)) return true;
   const before = source.slice(source.lastIndexOf("\n", at - 1) + 1, at);
   const quote = before.lastIndexOf(">");
@@ -877,8 +889,7 @@ function isCalloutTitle(
   if (parent?.type !== "blockquote" || parent.children[0] !== paragraph) {
     return false;
   }
-  const lead = paragraph.children[0];
-  return lead?.type === "text" && CALLOUT_MARKER.test(lead.value);
+  return leadMarker(paragraph) !== null;
 }
 
 /**
@@ -970,11 +981,73 @@ function containerPrefix(
     0,
     start.offset - (lines.starts[start.line - 1] ?? 0),
   );
-  return { quotes: prefix.split(">").length - 1, width: columns(prefix) };
+  // A task item's paragraph starts past its box, which is no part of the container's width:
+  // `> * [x] a` / `>   %%` read as a lazy opener, and its blank line split the quote in two (a
+  // `structure` census family). The box is any one character, as Obsidian's.
+  const own =
+    container.type === "listItem" &&
+    typeof (container as { checked?: unknown }).checked === "boolean"
+      ? prefix.replace(/\[[^\]]\][ \t]*$/u, "")
+      : prefix;
+  return { quotes: own.split(">").length - 1, width: columns(own) };
+}
+
+/**
+ * Where a paragraph's text on its second line starts in the source, as micromark read it: the
+ * first text, at any depth, holding a line ending, where what follows that ending runs to the
+ * node's end and is spelled so in the source (no escape or reference to misplace it).
+ */
+function lineTwoStart(node: Node, source: string): number | undefined {
+  const value = (node as { value?: unknown }).value;
+  if (node.type === "text" && typeof value === "string") {
+    const at = value.search(/[\r\n]/u);
+    if (at === -1) return undefined;
+    const rest = value.slice(at + (value.startsWith("\r\n", at) ? 2 : 1));
+    const end = node.position?.end.offset;
+    if (rest === "" || /[\r\n]/u.test(rest) || end === undefined)
+      return undefined;
+    return source.slice(end - rest.length, end) === rest
+      ? end - rest.length
+      : undefined;
+  }
+  for (const child of (node as Parent).children ?? []) {
+    if (lineTwoStart(child, source) !== undefined) {
+      return lineTwoStart(child, source);
+    }
+    if (holdsLineEnd(child)) return undefined;
+  }
+  return undefined;
+}
+
+/** The same text's value, for a text with no position (GFM's literal autolinks splice those). */
+function textOnLineTwo(node: Node): string | undefined {
+  const value = (node as { value?: unknown }).value;
+  if (node.type === "text" && typeof value === "string") {
+    const at = value.search(/[\r\n]/u);
+    if (at === -1) return undefined;
+    const rest = value.slice(at + (value.startsWith("\r\n", at) ? 2 : 1));
+    const end = rest.search(/[\r\n]/u);
+    return end === -1 ? rest : rest.slice(0, end);
+  }
+  for (const child of (node as Parent).children ?? []) {
+    const found = textOnLineTwo(child);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function holdsLineEnd(node: Node): boolean {
+  const value = (node as { value?: unknown }).value;
+  if (typeof value === "string" && /[\r\n]/u.test(value)) return true;
+  return ((node as Parent).children ?? []).some(holdsLineEnd);
 }
 
 /** A blank quote line after a callout's title, when the line under it is quoted like it. */
-function calloutBodySplit(title: Paragraph, lines: Lines): Edit | undefined {
+function calloutBodySplit(
+  title: Paragraph,
+  lines: Lines,
+  source: string,
+): Edit | undefined {
   const position = title.position;
   if (!position || position.start.offset === undefined) return undefined;
   const first = position.start.line;
@@ -984,7 +1057,23 @@ function calloutBodySplit(title: Paragraph, lines: Lines): Edit | undefined {
     position.start.offset - (lines.starts[first - 1] ?? 0),
   );
   const next = lines.text[first] ?? "";
-  const lead = /^[> \t]*/u.exec(next)![0];
+  // The prefix stops where the paragraph's own text for that line starts: a LAZY line's `>` is
+  // text, and counted as markers `> [!a] x` / `····>>` read as quoted twice, so a blank line
+  // went in spelled `····>`, which is more text (a `structure` census family).
+  const contentAt = lineTwoStart(title, source);
+  const lineStart = lines.starts[first];
+  const content = textOnLineTwo(title)?.trimEnd() ?? "";
+  const shown = next.trimEnd();
+  const prefixPart =
+    contentAt !== undefined &&
+    lineStart !== undefined &&
+    contentAt >= lineStart &&
+    contentAt <= lineStart + next.length
+      ? next.slice(0, contentAt - lineStart)
+      : content !== "" && shown.endsWith(content)
+        ? shown.slice(0, shown.length - content.length)
+        : next;
+  const lead = /^[> \t]*/u.exec(prefixPart)![0];
   // Quoted as deeply as the title, or the line is lazy and the body paragraph keeps it.
   const depth = titlePrefix.split(">").length - 1;
   if (lead.split(">").length - 1 < depth) return undefined;
