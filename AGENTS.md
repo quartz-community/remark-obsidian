@@ -1219,6 +1219,24 @@ spellings it accepted (`>[!a]^[]` / `····>`).
 Against the column commit, 94 fingerprints moved, 0 failing that `main` passed; strict-measure
 unchanged.
 
+**The 200-seed tree cluster was three causes:**
+
+- **A nested footnote definition took the outer one's later blocks** (`footnote.ts`'s
+  `tokenizeIndent`, a fix to the vendored upstream construct). Upstream checks the LAST event for
+  a 4-column indent token, and when the inner definition's attempt consumed nothing, that token
+  was the OUTER one's: `[^a]: [^b]: x` / blank / `····a` gave `a` to `[^b]`, at four columns as at
+  eight. Stock `remark-gfm` does the same. Obsidian and `legacy` give it to `[^a]`, and no
+  spelling could write the outer's block, so `[^a]:[^a]:` / `a` failed the tree check under
+  `strict` every format. The indent must now be this attempt's own token.
+- **A task box on an `N)` item** was dropped by the writer, which injected it after `N.` only;
+  `mdast-util-to-markdown` alternates to `)` for an ordered list straight after another.
+- **A `legacy` definition's label** is written as spelled (`data.spelledLabel`, as on full
+  references): remark-parse 8 takes the identifier from the raw label, so `[[]:a` written
+  `[\[]: a` defined `\[`.
+
+Against main: failures among the 1,957 moved fingerprints 287 -> 13, none new; strict-measure and
+the contract unchanged.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
