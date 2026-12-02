@@ -2692,6 +2692,20 @@ describe("a quote indented inside a footnote definition", () => {
     }
   });
 
+  // A lazy line indented four columns is paragraph text, however many `>` follow.
+  it.each([">[^a]:a\n    >>\n>     >\n", ">[^a]:>[!a]\n    >>\n"])(
+    "keeps %j whole over a lazy indented line",
+    (md) => {
+      const node = definition(md);
+      expect(node.position.end.offset).toBeGreaterThan(md.indexOf("\n"));
+      for (const child of node.children) {
+        expect(child.position.end.offset).toBeLessThanOrEqual(
+          node.position.end.offset,
+        );
+      }
+    },
+  );
+
   it("still ends a quoted definition at a quoted list item", () => {
     expect(definition("> [^1]: def\n> - item\n").position.end.offset).toBe(11);
   });

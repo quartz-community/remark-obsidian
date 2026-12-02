@@ -204,8 +204,10 @@ export function definitionEndBeforeLabelTransform(
       // definition's content -- a quote INSIDE it (`[^1]:` / `····> - x`), which the strip above
       // read as a quoted opener at the definition's level, ending it on its first line while its
       // children ran on: `strict` spans past their parent, 83% of the `structure` census.
+      // And a LAZY line -- one without the definition's quote markers -- indented four columns is
+      // paragraph text, which opens no quote however many `>` follow (`>[^a]:a` / `····>>`).
       const own = pastQuotes(text, ownDepth);
-      if (own !== undefined && INDENTED.test(own)) continue;
+      if (INDENTED.test(own ?? text)) continue;
       if (inner !== text) {
         // A line DEEPER than the definition's own quote ends it, ADDITIVELY -- every other
         // line keeps the behaviour below unchanged.
