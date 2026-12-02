@@ -2,8 +2,13 @@ import type { Root } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
 
-/** A footnote or link label starting a line, which is what E1 calls "another label". */
-const LABEL = /^\[\^?[^\]]*\]:/u;
+/**
+ * A footnote or link label starting a line, which is what E1 calls "another label". The label
+ * holds something other than whitespace: `[]:`, `[ ]:` and `[^]:` label nothing, and Obsidian
+ * (`legacy`) carries a definition over them as text. Matching them ended the definition on the
+ * line above while its lazy text ran on (`[^a]: x` / `[]:`, a `structure` census family).
+ */
+const LABEL = /^\[(?:\^(?=[^\]\s])|(?!\^)(?=[^\]]*[^\]\s]))[^\]]*\]:/u;
 /**
  * A run of quote markers, each consuming at most one following SPACE -- never a tab.
  *
@@ -47,7 +52,7 @@ function quoteDepth(line: string): number {
  * documents and a corpus case. The `>` earns its place on other shapes entirely.
  */
 const QUOTED_BLOCK_OPENER =
-  /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]|\[\^[^\]]*\]:|>)/u;
+  /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]|\[\^[^\]\s][^\]]*\]:|>)/u;
 
 /**
  * An ordered marker that CANNOT interrupt, so it opens nothing and the definition carries on.

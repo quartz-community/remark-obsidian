@@ -2576,6 +2576,26 @@ describe("a quote indented inside a footnote definition", () => {
     }
   });
 
+  // `[]:`, `[ ]:` and `[^]:` label nothing: the definition carries on over them, as `legacy`
+  // (Obsidian) reads it, where the pass ended it on the line above.
+  it.each([
+    ["[^a]: \n[]:\n", 10],
+    ["[^a]: x\n[]:\n", 11],
+    ["[^a]: x\n[ ]:\n", 12],
+    ["[^a]: x\n[^]:\n", 12],
+  ])("carries %j over an empty label", (md, end) => {
+    const node = definition(md);
+    expect(node.position.end.offset).toBe(end);
+    expect(definition(md).position).toEqual(
+      findNodes(processWithGfm(md), "footnoteDefinition")[0].position,
+    );
+  });
+
+  it("still ends a definition at a label", () => {
+    expect(definition("[^a]: x\n[b]: /u\n").position.end.offset).toBe(7);
+    expect(definition("[^a]: x\n[^b]: y\n").position.end.offset).toBe(7);
+  });
+
   it("still ends a quoted definition at a quoted list item", () => {
     expect(definition("> [^1]: def\n> - item\n").position.end.offset).toBe(11);
   });
