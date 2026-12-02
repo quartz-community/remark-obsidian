@@ -1135,6 +1135,17 @@ after the `\r`, so they spread it over 9 clusters. On 2,000 `structure` seeds th
 cluster lists `[^a]:` / `····>[^]:` 39, `[^a]: ` / `[]:` 32, `[^a]:` / `····>  >` 24, list markers
 behind `>` 21, definitions in nested quotes 14: two or three causes, read off the report.
 
+**A new seed's minimal form often names an OLD cause; `regress.ts` shrinks it against the
+baseline** (2026-12-02). A structure census on a round of fixes reported 1,387 seeds fixed and 6
+new. Shrunk by family, 4 of the 6 landed on forms that fail on `main` too: the shrinker keeps any
+failure of the family, and a regression's seed usually holds an older failure beside the new one.
+`fuzz/regress.ts --against <ref>` checks the ref out in a temporary worktree, asks a child process
+running that checkout's invariants, and keeps a candidate only while it fails the kind here and
+not there. On the three seeds one commit broke (the callout title gate, against its parent), the
+census forms were `a$$ a` / `····$$` and kin, all failing on the parent; the differential forms
+were `>>>>>[!a]http://.a` / `>>>>>  a` and `>  [!a]` / `[^a]:$$ a` / `>     $$` -- the gate's two
+actual changes. About 45 seconds a seed, so it is for a census's new seeds, not its findings.
+
 **A third seed space, `structure`, reaches what neither can nest.** The grammar puts one prefix
 on every line of a block and wraps it in at most one shape; `mutant` inherits that. `structure.ts`
 builds container trees (quotes, every list marker, task items, callouts with bodies, definitions)
