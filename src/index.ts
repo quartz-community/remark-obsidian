@@ -73,6 +73,7 @@ import { restoreInlinePositionsTransform } from "./lib/restore-inline-positions.
 import { attentionToMarkdown } from "./lib/mdast/attention-to-markdown.js";
 import { emptyDeleteToMarkdown } from "./lib/mdast/empty-delete-to-markdown.js";
 import { autolinkLiteralToMarkdown } from "./lib/mdast/autolink-literal-to-markdown.js";
+import { quoteBeforeLazyToMarkdown } from "./lib/mdast/quote-before-lazy-to-markdown.js";
 import { htmlTailToMarkdown } from "./lib/mdast/html-tail-to-markdown.js";
 import { linkReferenceToMarkdown } from "./lib/mdast/link-reference-to-markdown.js";
 import { frontmatterTailTransform } from "./lib/frontmatter-tail.js";
@@ -610,6 +611,9 @@ export default function remarkObsidian(
     autolinkLiteralToMarkdown({ strict: preset === "strict" }),
   );
   data.toMarkdownExtensions.push(htmlTailToMarkdown());
+  if (preset === "strict") {
+    data.toMarkdownExtensions.push(quoteBeforeLazyToMarkdown());
+  }
   data.toMarkdownExtensions.push(
     textToMarkdown(opts.tags, opts.highlights, preset === "legacy"),
   );
