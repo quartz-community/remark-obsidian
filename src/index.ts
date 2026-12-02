@@ -360,10 +360,33 @@ function displayAwareMathToMarkdown(): ToMarkdownOptions {
     // written under a quote's prefix: the lazy `====` in `> $x` / `====` / `> $[l` became one
     // (found by `fuzz/invariant-sweep.ts`). That line is joined to the one above with a space,
     // as the upstream writer writes every line ending; the rest keep theirs.
-    const value = node.value.replace(
-      /(?:\r\n?|\n)(?=[ \t]{0,3}(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$))/gu,
-      " ",
-    );
+    // And a line whose `$` follows a tab: the line did not open a math block, so its
+    // indent was four columns at least, but a tab written after a container's prefix reaches only
+    // the next tab stop: `>$` / `⇥·$$` (lazy, five columns) was written `> ⇥·$$`, three, where
+    // `$$` opens a block (a `structure` census family). Four spaces hold four columns anywhere.
+    const value = node.value
+      .replace(
+        /(?:\r\n?|\n)(?=[ \t]{0,3}(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$))/gu,
+        " ",
+      )
+      .replace(
+        /(\r\n?|\n)([ \t]*\t[ \t]*)(?=\$)/gu,
+        (_: string, ending: string, indent: string) =>
+          ending + indent.replace(/\t/gu, "    "),
+      );
+    // Padded where both ends hold whitespace, as below, for a formula holding a `$` too: the
+    // default handler wrote `a$$ $ $$` for ` $ `, which reads back `$` (a `structure` census
+    // family; `a$$   a$a   $$` lost a space each end every format). Not where a `$$` inside
+    // would close it early.
+    if (
+      fence === "$$" &&
+      value.trim() !== "" &&
+      /^[ \t]/u.test(value) &&
+      /[ \t]$/u.test(value) &&
+      !value.includes("$$")
+    ) {
+      return `$$ ${value} $$`;
+    }
     if (escapedFenceOnly(value, fence)) return fence + value + fence;
     // A formula ending in a backslash would escape its own closer: `$$ \ $$` holds `\`, and
     // written `$$\$$` it read back as `$` and text (about 60 seeds of the million-seed

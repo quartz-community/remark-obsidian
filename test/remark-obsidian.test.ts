@@ -4260,3 +4260,32 @@ describe("a legacy definition holding a quote in a list item, formatted", () => 
     },
   );
 });
+
+describe("a formula's whitespace, formatted", () => {
+  const format = async (md: string, preset: "strict" | "legacy") =>
+    String(
+      await unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset })
+        .use(remarkStringify)
+        .process(md),
+    );
+  // Padded at both ends though it holds a `$`: written `a$$ $ $$`, ` $ ` read back `$`.
+  // And a `$` after a tab on a lazy line: written after `> `, the tab reached three columns.
+  it.each(["strict", "legacy"] as const)(
+    "keeps each formula (%s)",
+    async (preset) => {
+      for (const md of [
+        "a$$\n $  $$\n",
+        "a$$\n   a$a    $$\n",
+        "$$    a$a    $$\n",
+        ">$\n\t $$\n",
+      ]) {
+        expect(await invariantViolations(md, { preset }), md).toEqual([]);
+        const once = await format(md, preset);
+        expect(await format(once, preset), md).toBe(once);
+      }
+    },
+  );
+});
