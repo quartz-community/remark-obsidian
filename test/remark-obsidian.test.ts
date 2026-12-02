@@ -4241,3 +4241,22 @@ describe("a comment in a quoted task item", () => {
     );
   });
 });
+
+describe("a legacy definition holding a quote in a list item, formatted", () => {
+  // Written 3 wide, remark-parse 8 read the quote's second line as a quote of its own.
+  it.each(["1. [^a]:>a\na\n", "2) [^a]:>a\na\n", "- [^a]:>a\na\n"])(
+    "keeps %j's quote whole",
+    async (md) => {
+      const once = String(
+        await unified()
+          .use(remarkParse)
+          .use(remarkGfm)
+          .use(remarkObsidian, { preset: "legacy" })
+          .use(remarkStringify)
+          .process(md),
+      );
+      const tree: any = processWithGfm(once, { preset: "legacy" });
+      expect(findNodes(tree, "blockquote"), once).toHaveLength(1);
+    },
+  );
+});
