@@ -4332,6 +4332,10 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["strict", "$\n=$\n"],
     ["legacy", "$\n=$\n"],
     ["strict", "$\n a\na\n$\n"],
+    // A definition interrupting a one-line callout title holds its empty list item.
+    ["strict", ">[!a]\n>\n>[^a]:0.\n"],
+    // A comment closer behind indentation, with a tail.
+    ["strict", "%%$\n>$\n %%a\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
@@ -4344,5 +4348,18 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     const md = "x [#a#b#c\n";
     const tree = processor.runSync(processor.parse(md), md);
     expect(JSON.stringify(tree)).not.toContain('"type":"tag"');
+  });
+
+  it.each([
+    ["> [!a]\n> [^a]: 0.\n", '"type":"list"'],
+    ["%%x\ny\n %%a\n", '"type":"comment","value":"x\\ny\\n "'],
+  ])("reads %j as legacy does (strict)", (md, holds) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" });
+    expect(
+      JSON.stringify(processor.runSync(processor.parse(md), md)),
+    ).toContain(holds);
   });
 });
