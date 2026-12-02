@@ -1187,7 +1187,9 @@ least the definition's quote ancestors -- but only where its line counts a quote
 taking the ancestors for a line opening with a list marker or a label (`0. >[^a]:a`) switched on
 the "deeper" rule its `ownDepth > 0` guard keeps off there, and ended four `structure` seeds'
 definitions (caught by the census, shrunk against `main` with `regress.ts`). strict-measure
-unchanged.
+unchanged. And a LAZY line indented four columns (`>[^a]:a` / `····>>`) is paragraph text, which opens no
+quote however many `>` follow; it was read as two quotes deep and ended the definition (90
+`structure` seeds). Strict referee definitions 5,342 -> **5,343** (+1, `broad-20261004.json#241`).
 
 **Lines end at `\r` too, in every re-parse map** (`splitLines`, `line-map.ts`). The frontmatter
 repairs and `mapLines` split on `\n` alone, while micromark ends a line at `\r` and `\r\n` (CommonMark
