@@ -176,7 +176,11 @@ export function definitionEndBeforeLabelTransform(
         ancestor.type === "blockquote" ||
         (ancestor.type as string) === "callout",
     ).length;
-    const ownDepth = Math.max(quoteDepth(lines[start.line - 1] ?? ""), quotes);
+    // Only where the line counts a quote of its own: a line opening with a list marker or a label
+    // counts none, which keeps the "deeper" rule below off, as it always was there (`0. >[^a]:a` /
+    // `·······>>`; the ancestors alone ended four `structure` seeds' definitions that way).
+    const lineDepth = quoteDepth(lines[start.line - 1] ?? "");
+    const ownDepth = lineDepth > 0 ? Math.max(lineDepth, quotes) : 0;
     for (let line = start.line; line < end.line; line++) {
       const text = lines[line] ?? "";
       // A QUOTED line ends it too, and on a WIDER set of openers.

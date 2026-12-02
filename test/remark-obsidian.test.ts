@@ -2673,6 +2673,25 @@ describe("a quote indented inside a footnote definition", () => {
     expect(definition(md).position.end.offset).toBe(end);
   });
 
+  // A line opening with a list marker or a label counts no quote of its own, and the "deeper"
+  // rule stays off there: with the definition's quote ancestors counted, a line `>>` under it
+  // read as deeper and ended these definitions on their first line.
+  it.each([
+    "0. >[^a]:a\n       >>\n   >     $$\n",
+    "+ >[^a]:>a\n      >>\n  >     0.\n",
+    "[^a]:>[^a]:a\n        >>http://a\n",
+    "2) >[^a]:>a\n\t   >>\n\t>     >>\n",
+  ])("keeps every child of %j inside its definition", (md) => {
+    const tree: any = processWithGfm(md, { preset: "strict" });
+    for (const node of findNodes(tree, "footnoteDefinition")) {
+      for (const child of node.children) {
+        expect(child.position.end.offset).toBeLessThanOrEqual(
+          node.position.end.offset,
+        );
+      }
+    }
+  });
+
   it("still ends a quoted definition at a quoted list item", () => {
     expect(definition("> [^1]: def\n> - item\n").position.end.offset).toBe(11);
   });
