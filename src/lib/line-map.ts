@@ -2,6 +2,27 @@ const QUOTE_PREFIX = /^[ \t]*>[ \t]?/u;
 /** A line's leading run of quote markers. */
 const LEADING_QUOTES = /^(?:[ \t]*>[ \t]?)*/u;
 
+/**
+ * Lines as micromark counts them: ended by `\r\n`, `\r` or `\n` (CommonMark 2.1). Each line comes
+ * with its own ending (`""` for the last), so joining `lines[i] + endings[i]` gives the source
+ * back. Splitting on `\n` alone left a `\r` inside a line that a re-parse then ended, so the map
+ * was a line short: `---` / `\r-` placed the list two characters past the source's end, and a
+ * `---\r\n` opener failed the fence test outright.
+ */
+export function splitLines(text: string): {
+  lines: string[];
+  endings: string[];
+} {
+  const parts = text.split(/(\r\n|\r|\n)/u);
+  const lines: string[] = [];
+  const endings: string[] = [];
+  for (let index = 0; index < parts.length; index += 2) {
+    lines.push(parts[index]!);
+    endings.push(parts[index + 1] ?? "");
+  }
+  return { lines, endings };
+}
+
 export interface LineMap {
   /** The block's content with any container prefix removed, ready to re-parse. */
   readonly text: string;
@@ -32,7 +53,7 @@ export function mapLines(
   /** How many quote levels prefix each line, when the caller knows; else read off line one. */
   quoteDepth?: number,
 ): LineMap {
-  const raw = source.slice(start, end).split("\n");
+  const { lines: raw, endings } = splitLines(source.slice(start, end));
   const text: string[] = [];
   const starts: number[] = [];
   const lines: number[] = [];
@@ -60,11 +81,11 @@ export function mapLines(
     }
     starts.push(offset + prefix.length);
     lines.push(startLine + index);
-    text.push(line.slice(prefix.length));
-    offset += line.length + 1;
+    text.push(line.slice(prefix.length) + endings[index]!);
+    offset += line.length + endings[index]!.length;
   }
 
-  return { text: text.join("\n"), starts, lines };
+  return { text: text.join(""), starts, lines };
 }
 
 interface Point {

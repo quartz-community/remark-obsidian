@@ -1,6 +1,6 @@
 import type { Root, RootContent } from "mdast";
 
-import { shiftByMap, type LineMap } from "./line-map.js";
+import { shiftByMap, splitLines, type LineMap } from "./line-map.js";
 
 /** An opening fence is `---` and optional trailing spaces, then the line ending. */
 const OPEN_FENCE = /^---[ \t]*$/u;
@@ -33,7 +33,7 @@ export function frontmatterUnclosedTransform(
   source: string,
   reparse: (markdown: string) => Root,
 ): void {
-  const lines = source.split("\n");
+  const { lines, endings } = splitLines(source);
   const first = lines[0];
   if (first === undefined || !OPEN_FENCE.test(first)) return;
 
@@ -52,16 +52,16 @@ export function frontmatterUnclosedTransform(
     return;
   if (tree.children.length < 2) return;
 
-  const rest = lines.slice(1).join("\n");
+  const rest = source.slice(first.length + endings[0]!.length);
   if (rest.trim() === "") return;
 
-  let offset = first.length + 1;
+  let offset = first.length + endings[0]!.length;
   const starts: number[] = [];
   const mapped: number[] = [];
   for (let index = 1; index < lines.length; index++) {
     starts.push(offset);
     mapped.push(index + 1);
-    offset += lines[index]!.length + 1;
+    offset += lines[index]!.length + endings[index]!.length;
   }
 
   const map: LineMap = { text: rest, starts, lines: mapped };

@@ -1,6 +1,6 @@
 import type { Root, RootContent } from "mdast";
 
-import { shiftByMap, type LineMap } from "./line-map.js";
+import { shiftByMap, splitLines, type LineMap } from "./line-map.js";
 
 /**
  * Close frontmatter on a `---` that carries a tail, and parse the tail.
@@ -25,10 +25,11 @@ export function frontmatterTailTransform(
   source: string,
   reparse: (markdown: string) => Root,
 ): void {
-  // An exact `---` first line, which is the only thing that opens frontmatter.
-  if (!source.startsWith("---\n")) return;
+  // An exact `---` first line, which is the only thing that opens frontmatter -- ended by any
+  // line ending, as the extension opens on `---\r` and `---\r\n` too.
+  const { lines, endings } = splitLines(source);
+  if (lines[0] !== "---" || endings[0] === "") return;
 
-  const lines = source.split("\n");
   let closeIndex = -1;
   for (let index = 1; index < lines.length; index++) {
     if (lines[index]!.startsWith("---")) {
@@ -40,9 +41,9 @@ export function frontmatterTailTransform(
 
   const tail = lines[closeIndex]!.slice(3);
   let offset = 0;
-  const lineStarts = lines.map((line) => {
+  const lineStarts = lines.map((line, index) => {
     const start = offset;
-    offset += line.length + 1;
+    offset += line.length + endings[index]!.length;
     return start;
   });
 
@@ -63,7 +64,7 @@ export function frontmatterTailTransform(
     }
     return;
   }
-  const rest = [tail, ...lines.slice(closeIndex + 1)].join("\n");
+  const rest = source.slice(closeEnd);
 
   // The tail shares its line with the closing fence, so the first mapped line
   // begins mid-line while every later one begins at its own start.
@@ -98,7 +99,13 @@ export function frontmatterTailTransform(
 
   const yaml = {
     type: "yaml",
-    value: lines.slice(1, closeIndex).join("\n"),
+    value:
+      closeIndex === 1
+        ? ""
+        : source.slice(
+            lineStarts[1],
+            lineStarts[closeIndex]! - endings[closeIndex - 1]!.length,
+          ),
     position: {
       start: { line: 1, column: 1, offset: 0 },
       end: {

@@ -2511,6 +2511,47 @@ describe("empty list item continuation", () => {
  * `development` condition and otherwise delete the box (`-` / `[ ] x` read ` x`, with
  * `checked` on the root). Found by the mutant census, 29 seeds.
  */
+describe("frontmatter fences with carriage returns", () => {
+  // Each top-level block's type and offsets.
+  const blocks = (tree: any) =>
+    tree.children.map(
+      (node: any) =>
+        `${node.type}@${node.position.start.offset}-${node.position.end.offset}`,
+    );
+
+  // micromark ends a line at `\r` and `\r\n` too; the repairs split on `\n` only, so a re-parse
+  // was a line off its map, or the fence test failed on `---\r`.
+  it.each([
+    ["---\n\r-\n", ["thematicBreak@0-3", "list@5-6"]],
+    ["---\n\rx\n", ["thematicBreak@0-3", "paragraph@5-6"]],
+    ["---\r\n-\n", ["thematicBreak@0-3", "list@5-6"]],
+    ["---\r-\r", ["thematicBreak@0-3", "list@4-5"]],
+    ["---\r\n> q\r\n", ["thematicBreak@0-3", "blockquote@5-8"]],
+  ])("reads %j as legacy and stock do under strict", (md, expected) => {
+    expect(blocks(processWithGfm(md, { preset: "strict" }))).toEqual(expected);
+    expect(blocks(processWithGfm(md))).toEqual(expected);
+  });
+
+  it("closes on a CRLF fence with a tail", () => {
+    const md = "---\r\na: 1\r\n---[^2]: two\r\n";
+    const tree: any = processWithGfm(md, { preset: "strict" });
+    expect(blocks(tree)).toEqual(["yaml@0-14", "footnoteDefinition@14-23"]);
+    expect(tree.children[0].value).toBe("a: 1");
+  });
+
+  // `mapLines`: a comment body in a container, re-parsed over lines ended by a bare CR. It placed
+  // the body's paragraph at 4-9, ending inside its own text.
+  it.each(["> %%note\rnote%%\r", "- %%note\rnote%%\r"])(
+    "places a CR-ended comment body in %j",
+    (md) => {
+      const tree: any = processWithGfm(md, { preset: "strict" });
+      const body = findNodes(tree, "comment")[0].children[0];
+      expect(body.position.start.offset).toBe(4);
+      expect(body.position.end.offset).toBe(13);
+    },
+  );
+});
+
 describe("task box after an empty list item", () => {
   const text = (tree: any) =>
     findNodes(tree, "paragraph").map((node) =>
