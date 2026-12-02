@@ -4170,3 +4170,24 @@ describe("a callout title over a lazy line", () => {
     expect(await format(once), once).toBe(once);
   });
 });
+
+describe("a task box after an ordered list, formatted", () => {
+  // The writer alternates to `N)` for an ordered list straight after another, and the box was
+  // injected only after `N.`.
+  it.each(["strict", "legacy"] as const)(
+    "keeps the box (%s)",
+    async (preset) => {
+      for (const md of ["1.\n2) [a] a\n", "2)\n0. [a] a\n"]) {
+        const out = String(
+          await unified()
+            .use(remarkParse)
+            .use(remarkGfm)
+            .use(remarkObsidian, { preset })
+            .use(remarkStringify)
+            .process(md),
+        );
+        expect(out, md).toContain("[a] a");
+      }
+    },
+  );
+});

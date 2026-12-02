@@ -83,9 +83,11 @@ export function taskCharToMarkdown(
           // An empty item is its marker alone; the box needs the space after it.
           if (head === undefined) return `${value.trimEnd()} ${checkbox}`;
 
-          // Inject checkbox after the bullet marker on the first line.
+          // Inject checkbox after the bullet marker on the first line. `N)` too: the writer
+          // alternates to it for an ordered list straight after another, and `1.` / `2) [a] a`
+          // lost its box (a `structure` census family, both presets).
           value = value.replace(
-            /^([*+-]|\d+\.)([\r\n]| {1,3})/,
+            /^([*+-]|\d+[.)])([\r\n]| {1,3})/,
             (match: string) => match + checkbox,
           );
 
