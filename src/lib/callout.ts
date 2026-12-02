@@ -62,6 +62,32 @@ export function atMarkerColumn(line: string): boolean {
   return AT_MARKER.test(rest);
 }
 
+/**
+ * The text `atMarkerColumn` reads for a quote: from the quote's own `>` to the end of its line,
+ * where its position is known. Read from the line's start, a quote in a list item or a definition
+ * sits past their indentation, and four columns of it read as indented code: `10. a` / `····> [!a]`
+ * and `[^1]:` / `····> [!note]` were plain quotes under `strict`, where `legacy` -- Obsidian's
+ * reader -- builds callouts. The `⇥>[!a]` spelling passed, its tab counting as one character, so
+ * formatting it lost the callout (a `structure` census family).
+ */
+export function markerLine(
+  source: string,
+  quoteOffset: number | undefined,
+  offset: number,
+): string {
+  // Lines end at `\r` too, as micromark ends them (CommonMark 2.1).
+  const start = lineStartAt(source, offset);
+  const end = lineEndFrom(source, offset);
+  const from =
+    quoteOffset !== undefined &&
+    quoteOffset >= start &&
+    quoteOffset <= offset &&
+    source[quoteOffset] === ">"
+      ? quoteOffset
+      : start;
+  return source.slice(from, end === -1 ? undefined : end);
+}
+
 interface ParentNode extends Node {
   children: Node[];
 }
@@ -122,7 +148,36 @@ function advanceStart(node: Node, by: number): void {
 
 /** Where the line holding `offset` begins, so a column can be counted from it. */
 function columnAt(source: string, offset: number): number {
-  return offset - (source.lastIndexOf("\n", offset - 1) + 1) + 1;
+  return offset - lineStartAt(source, offset) + 1;
+}
+
+// Lines end at `\r\n`, `\r` or `\n`, as micromark ends them (CommonMark 2.1). Split on `\n`
+// alone, a callout over `\r` lines took its whole body into the title, or read the body twice.
+
+/** Where the line holding `offset` begins. */
+function lineStartAt(source: string, offset: number): number {
+  return (
+    Math.max(
+      source.lastIndexOf("\n", offset - 1),
+      source.lastIndexOf("\r", offset - 1),
+    ) + 1
+  );
+}
+
+/** The first line ending at or after `from`, or -1. */
+function lineEndFrom(text: string, from: number): number {
+  const at = text.slice(from).search(/[\r\n]/u);
+  return at === -1 ? -1 : from + at;
+}
+
+/** Where the line after the line ending at `at` begins. */
+function pastLineEnd(text: string, at: number): number {
+  return at + (text.startsWith("\r\n", at) ? 2 : 1);
+}
+
+/** The 1-based line number of `offset`. */
+function lineNumberAt(source: string, offset: number): number {
+  return source.slice(0, offset).split(/\r\n|\r|\n/u).length;
 }
 
 function moveStartTo(node: Node, source: string, offset: number, line: number) {
@@ -221,12 +276,7 @@ export function calloutTransform(
 
     const from = paragraph.position?.start?.offset;
     if (source !== "" && from !== undefined) {
-      const lineStart = source.lastIndexOf("\n", from - 1) + 1;
-      const lineEnd = source.indexOf("\n", lineStart);
-      const line = source.slice(
-        lineStart,
-        lineEnd === -1 ? undefined : lineEnd,
-      );
+      const line = markerLine(source, quote.position?.start?.offset, from);
       if (!atMarkerColumn(line)) return;
     }
 
@@ -250,7 +300,7 @@ export function calloutTransform(
     // newline into a `break` node, but inside a list item it stays inside the text
     // value, which is where a break-only rule swallowed the body as the title.
     const leadText = lead as Text;
-    const newlineAt = leadText.value.indexOf("\n");
+    const newlineAt = lineEndFrom(leadText.value, 0);
 
     // Before splitting title from body: if the rest of this line is a block
     // rather than prose, the callout has no title and that block is its
@@ -266,7 +316,7 @@ export function calloutTransform(
     let firstLine =
       newlineAt === -1 ? leadText.value : leadText.value.slice(0, newlineAt);
     if (source !== "" && titleFrom !== undefined) {
-      const breakAt = source.indexOf("\n", titleFrom);
+      const breakAt = lineEndFrom(source, titleFrom);
       firstLine = source.slice(titleFrom, breakAt === -1 ? undefined : breakAt);
     }
     // A `\r\n` line ending is no title: `> [!note]\r\n` displays the type, as `> [!note]` does.
@@ -281,20 +331,19 @@ export function calloutTransform(
       const from = (leadText as unknown as Positioned).position?.start?.offset;
       const to = (paragraph as unknown as Positioned).position?.end?.offset;
       if (from === undefined || to === undefined || source === "") return [];
-      const breakAt = source.indexOf("\n", from);
+      const breakAt = lineEndFrom(source, from);
       if (breakAt === -1 || breakAt >= to) return [];
 
+      const next = pastLineEnd(source, breakAt);
       const bodyFrom =
-        breakAt +
-        1 +
-        (LINE_PREFIX.exec(source.slice(breakAt + 1))?.[0].length ?? 0);
+        next + (LINE_PREFIX.exec(source.slice(next))?.[0].length ?? 0);
       if (bodyFrom >= to) return [];
 
       const map = mapLines(
         source,
         bodyFrom,
         to,
-        source.slice(0, bodyFrom).split("\n").length,
+        lineNumberAt(source, bodyFrom),
       );
       const parsed = reparse(map.text);
       for (const child of parsed.children) shiftByMap(child, map, 0);
@@ -378,14 +427,13 @@ export function calloutTransform(
       const from = (leadText as Positioned).position?.start?.offset;
       const to = (paragraph as Positioned).position?.end?.offset;
       if (from === undefined || to === undefined) return undefined;
-      const breakAtSource = source.indexOf("\n", from);
+      const breakAtSource = lineEndFrom(source, from);
       if (breakAtSource === -1 || breakAtSource >= to) return undefined;
 
       const titleLine = source.slice(from, breakAtSource);
+      const nextLine = pastLineEnd(source, breakAtSource);
       const bodyFrom =
-        breakAtSource +
-        1 +
-        (LINE_PREFIX.exec(source.slice(breakAtSource + 1))?.[0].length ?? 0);
+        nextLine + (LINE_PREFIX.exec(source.slice(nextLine))?.[0].length ?? 0);
       if (bodyFrom >= to) return undefined;
 
       const titleBlock = reparse(titleLine).children[0];
@@ -393,7 +441,7 @@ export function calloutTransform(
         source,
         bodyFrom,
         to,
-        source.slice(0, bodyFrom).split("\n").length,
+        lineNumberAt(source, bodyFrom),
       );
       const bodyBlock = reparse(bodyMap.text).children[0];
       if (titleBlock?.type !== "paragraph" || bodyBlock?.type !== "paragraph") {
@@ -444,7 +492,7 @@ export function calloutTransform(
         else if (span.start.offset > lineEnd) body.push(child);
         else if (child.type === "text") {
           const value = (child as Text).value;
-          const cut = value.indexOf("\n");
+          const cut = lineEndFrom(value, 0);
           if (cut === -1) return undefined;
           if (cut > 0) {
             title.push({
@@ -460,7 +508,10 @@ export function calloutTransform(
               },
             } as Text);
           }
-          const rest = { ...(child as Text), value: value.slice(cut + 1) };
+          const rest = {
+            ...(child as Text),
+            value: value.slice(pastLineEnd(value, cut)),
+          };
           rest.position = { start: { ...span.start }, end: { ...span.end } };
           moveStartTo(rest, source, bodyFrom, span.start.line + 1);
           if (rest.value !== "") body.push(rest);
@@ -491,7 +542,7 @@ export function calloutTransform(
             source,
             bodyFrom,
             span.end.offset,
-            source.slice(0, bodyFrom).split("\n").length,
+            lineNumberAt(source, bodyFrom),
           );
           const tail = reparse(map.text).children[0];
           if (tail?.type !== "paragraph") return undefined;
@@ -521,9 +572,9 @@ export function calloutTransform(
       const bodyStart =
         titleEnd === undefined
           ? undefined
-          : titleEnd +
-            1 +
-            (LINE_PREFIX.exec(source.slice(titleEnd + 1))?.[0].length ?? 0);
+          : pastLineEnd(source, titleEnd) +
+            (LINE_PREFIX.exec(source.slice(pastLineEnd(source, titleEnd)))?.[0]
+              .length ?? 0);
 
       titleNodes =
         leadText.value.slice(0, newlineAt).trim() === ""
@@ -546,7 +597,9 @@ export function calloutTransform(
                   : {}),
               } as Text,
             ];
-      leadText.value = leadText.value.slice(newlineAt + 1);
+      leadText.value = leadText.value.slice(
+        pastLineEnd(leadText.value, newlineAt),
+      );
       if (leadText.value === "") paragraph.children.shift();
       else if (bodyStart !== undefined && titleStart) {
         moveStartTo(leadText, source, bodyStart, titleStart.line + 1);
@@ -584,17 +637,16 @@ export function calloutTransform(
         // A first child with no span -- an autolink literal's run, which the GFM transform
         // splices without one -- leaves the body's own line to say where it starts. Kept at the
         // marker, the paragraph overlapped the title (found by the million-seed census).
-        const lineEnd = source.indexOf("\n", titleFrom);
+        const lineEnd = lineEndFrom(source, titleFrom);
         if (lineEnd !== -1) {
+          const next = pastLineEnd(source, lineEnd);
           const bodyStart =
-            lineEnd +
-            1 +
-            (LINE_PREFIX.exec(source.slice(lineEnd + 1))?.[0].length ?? 0);
+            next + (LINE_PREFIX.exec(source.slice(next))?.[0].length ?? 0);
           moveStartTo(
             paragraph,
             source,
             bodyStart,
-            source.slice(0, bodyStart).split("\n").length,
+            lineNumberAt(source, bodyStart),
           );
         }
       }

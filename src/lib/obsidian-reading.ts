@@ -8,7 +8,11 @@ import type {
   Root,
 } from "mdast";
 import type { Point } from "unist";
-import { atMarkerColumn, MARKER as CALLOUT_MARKER } from "./callout.js";
+import {
+  atMarkerColumn,
+  MARKER as CALLOUT_MARKER,
+  markerLine,
+} from "./callout.js";
 
 /**
  * Where a footnote definition starts and ends, as Obsidian reads it, for `strict`.
@@ -302,9 +306,15 @@ function detect(
       node.position &&
       options.callouts &&
       isCalloutTitle(node as Paragraph, parent) &&
-      // Only where `calloutTransform` will build one: a quote on a definition's indented line
-      // (`[^1]:` / `····>[!~]`) is no callout, and splitting its title changed its paragraph.
-      atMarkerColumn(lineOf(source, node.position.start.offset ?? 0))
+      // Only where `calloutTransform` will build one, measured from the quote's own `>`: a quote
+      // whose marker is no callout's (`[^1]:` / `····>  [!~]`) keeps its paragraph whole.
+      atMarkerColumn(
+        markerLine(
+          source,
+          parent?.position?.start?.offset,
+          node.position.start.offset ?? 0,
+        ),
+      )
     ) {
       calloutTitles.add(node as Paragraph);
       const split = calloutBodySplit(node as Paragraph, lines);
@@ -318,7 +328,7 @@ function detect(
       if (
         options.callouts &&
         isCalloutTitle(node as Paragraph, parent) &&
-        titleStandsAlone(node as Paragraph, source)
+        titleStandsAlone(node as Paragraph, source, parent)
       ) {
         calloutTitles.add(node as Paragraph);
         const split = calloutBodySplit(node as Paragraph, lines);
@@ -839,13 +849,6 @@ function labelRowUnderTable(
 }
 
 /** A paragraph opening a quote with a callout marker: a callout's title, before callouts exist. */
-/** The source line holding `offset`. */
-function lineOf(source: string, offset: number): string {
-  const start = source.lastIndexOf("\n", offset - 1) + 1;
-  const end = source.indexOf("\n", offset);
-  return source.slice(start, end === -1 ? undefined : end);
-}
-
 /**
  * Whether a paragraph whose text opens with a callout marker has a line of its own in Obsidian.
  * The marker must be spelled so in the source (the text is decoded: `\[!a]` and `&#91;!a]` read
@@ -853,13 +856,21 @@ function lineOf(source: string, offset: number): string {
  * `>⇥[!note]` as indented code, which ends at its line, so a label below it defines (strict
  * probe A1, `probes.json#582`). Two spaces make a plain quote, whose paragraph runs on.
  */
-function titleStandsAlone(paragraph: Paragraph, source: string): boolean {
+function titleStandsAlone(
+  paragraph: Paragraph,
+  source: string,
+  container: Parent | undefined,
+): boolean {
   // The lead text starts where its paragraph does; GFM's literal autolinks splice it without a
   // position (`>[!a]http://x.y`), so the paragraph's own start stands in.
   const lead = paragraph.children[0];
   const at = lead?.position?.start?.offset ?? paragraph.position?.start?.offset;
   if (typeof at !== "number" || !source.startsWith("[!", at)) return false;
-  const line = lineOf(source, paragraph.position?.start?.offset ?? at);
+  const line = markerLine(
+    source,
+    container?.position?.start?.offset,
+    paragraph.position?.start?.offset ?? at,
+  );
   if (atMarkerColumn(line)) return true;
   const before = source.slice(source.lastIndexOf("\n", at - 1) + 1, at);
   const quote = before.lastIndexOf(">");

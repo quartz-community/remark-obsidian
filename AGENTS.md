@@ -1189,6 +1189,17 @@ callout column, or follow a tab after the `>` -- Obsidian's indented code, which
 Without that case strict probe A1 (`>⇥[!note]` / `> [^1]: def`) and `probes.json#582` were lost.
 Strict referee definitions 5,341 -> **5,342** (+1, `probes.json#605`), nothing lost.
 
+**A callout's marker column is measured from its own `>`** (`markerLine`, `callout.ts`). Read
+from the line's start, a quote in a list item or a definition sits past their indentation, and
+four columns of it failed `atMarkerColumn`'s 0-3: `10. a` / `····> [!a]` and `[^1]:` /
+`····> [!note] T` were plain quotes under `strict`, where `legacy` builds callouts. The `⇥>[!a]`
+spelling passed, its tab one character, so formatting it lost the callout (25 `structure`
+seeds). `>  [!a]` is still a plain quote. That exposed a second defect: `calloutTransform`
+split a title from its body at `\n` only, while the old line check, reading a `\r` document's
+"line" from offset 0, had hidden nearly every callout there. Its line ends are micromark's now.
+Against `main`, 1,718 of 93,225 fingerprints moved, all `strict`; their invariant failures 248 -> 19. Three `structure` seeds newly fail, a title keeping a lazy line, which `main` fails too in
+spellings it accepted (`>[!a]^[]` / `····>`).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

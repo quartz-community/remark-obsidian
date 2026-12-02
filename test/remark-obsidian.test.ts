@@ -4042,3 +4042,73 @@ describe("strict: a frontmatter closer with a tail", () => {
     expect(findNodes(tree, "footnoteReference")).toHaveLength(1);
   });
 });
+
+describe("a callout's marker column, measured from its own quote", () => {
+  // Measured from the line's start, four columns of a list item's or a definition's indent read
+  // as indented code, so `strict` left a plain quote where legacy, Obsidian's reader, builds a
+  // callout; the `⇥` spelling passed, so formatting it lost the callout.
+  it.each([
+    "10. a\n    > [!a]\n",
+    "- a\n    > [!a]\n",
+    "[^1]:\n    > [!note] T\n",
+    "[^1]: x\n    > [!note] T\n",
+    "10. a\n\t>[!a]\n",
+  ])("builds a callout in %j under both presets", (md) => {
+    for (const preset of ["strict", "legacy"] as const) {
+      expect(
+        findNodes(processWithGfm(md, { preset }), "callout"),
+        preset,
+      ).toHaveLength(1);
+    }
+  });
+
+  it.each(["1. a\n   >  [!a]\n", "[^1]:\n    >  [!a]\n"])(
+    "leaves %j a plain quote: two spaces after the `>`",
+    (md) => {
+      expect(
+        findNodes(processWithGfm(md, { preset: "strict" }), "callout"),
+      ).toHaveLength(0);
+    },
+  );
+
+  it.each(["10. a\n\t>[!a]\n", "- - a\n\t>[!a]\n", "[^a]:a\n\t>[!a]\n"])(
+    "keeps %j a callout once formatted (strict)",
+    async (md) => {
+      const once = String(
+        await unified()
+          .use(remarkParse)
+          .use(remarkGfm)
+          .use(remarkObsidian, { preset: "strict" })
+          .use(remarkStringify)
+          .process(md),
+      );
+      expect(
+        findNodes(processWithGfm(once, { preset: "strict" }), "callout"),
+        once,
+      ).toHaveLength(1);
+    },
+  );
+});
+
+describe("a callout over carriage returns", () => {
+  // Split on `\n` alone, the title took the body, or the body was read twice.
+  it.each(["\r", "\r\n", "\n"])(
+    "splits its title from its body (%j)",
+    (eol) => {
+      const md = ["a", "", "> [!note] T", "> body", ""].join(eol);
+      const [callout] = findNodes(
+        processWithGfm(md, { preset: "strict" }),
+        "callout",
+      );
+      expect(callout.children.map((child: any) => child.type)).toEqual([
+        "calloutTitle",
+        "paragraph",
+      ]);
+      expect(
+        findNodes(callout.children[0], "text")
+          .map((t: any) => t.value)
+          .join(""),
+      ).toBe("T");
+    },
+  );
+});
