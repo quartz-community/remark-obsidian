@@ -4224,3 +4224,20 @@ describe("a footnote definition nested in a definition", () => {
     }
   });
 });
+
+describe("a comment in a quoted task item", () => {
+  // The item's width was measured to its paragraph, past the box, so a `%%` line at the item's
+  // own indent read as a lazy opener, and its blank line split the quote in two.
+  it.each([
+    "> * [x] a\n>   %%\n>   %%\n",
+    "> * [x] a\n>   %%\n>   b\n>   %%\n",
+  ])("keeps %j's comment in the item (strict)", (md) => {
+    const tree: any = processWithGfm(md, { preset: "strict", comments: true });
+    expect(tree.children.map((child: any) => child.type)).toEqual([
+      "blockquote",
+    ]);
+    expect(findNodes(findNodes(tree, "listItem")[0], "comment")).toHaveLength(
+      1,
+    );
+  });
+});

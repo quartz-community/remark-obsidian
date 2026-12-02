@@ -981,10 +981,17 @@ function containerPrefix(
     0,
     start.offset - (lines.starts[start.line - 1] ?? 0),
   );
-  return { quotes: prefix.split(">").length - 1, width: columns(prefix) };
+  // A task item's paragraph starts past its box, which is no part of the container's width:
+  // `> * [x] a` / `>   %%` read as a lazy opener, and its blank line split the quote in two (a
+  // `structure` census family). The box is any one character, as Obsidian's.
+  const own =
+    container.type === "listItem" &&
+    typeof (container as { checked?: unknown }).checked === "boolean"
+      ? prefix.replace(/\[[^\]]\][ \t]*$/u, "")
+      : prefix;
+  return { quotes: own.split(">").length - 1, width: columns(own) };
 }
 
-/** A blank quote line after a callout's title, when the line under it is quoted like it. */
 /**
  * Where a paragraph's text on its second line starts in the source, as micromark read it: the
  * first text, at any depth, holding a line ending, where what follows that ending runs to the
@@ -1035,6 +1042,7 @@ function holdsLineEnd(node: Node): boolean {
   return ((node as Parent).children ?? []).some(holdsLineEnd);
 }
 
+/** A blank quote line after a callout's title, when the line under it is quoted like it. */
 function calloutBodySplit(
   title: Paragraph,
   lines: Lines,
