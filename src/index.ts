@@ -623,6 +623,24 @@ export default function remarkObsidian(
   data.toMarkdownExtensions.push({
     unsafe: [{ character: "<", after: "<", inConstruct: "phrasing" }],
   });
+  // And a text `<` that opens what remark-parse 8's `autoLink` reader takes: a run up to `@` or
+  // `://`, then one up to `>`. CommonMark's own rule escapes only a `<` before a letter, `!`, `/`
+  // or `?`, so `[<:@a>]` (text: an undefined reference) came back `\[<:@a>]`, a link, and so did
+  // a text `<` before a literal's `[`-written form (about 110 mutant census seeds). Over-matching
+  // costs a backslash, never a reading.
+  if (preset === "legacy") {
+    data.toMarkdownExtensions.push({
+      unsafe: [
+        {
+          character: "<",
+          // `\[`: a `<` ending a text sees only the next node's first character, and a link
+          // written `[...](...)` after it (`\<http://a.>`) is read `<[http://a.>`, an autolink.
+          after: "(?:[^\\s>@]+?(?:@[^\\s>]+|://[^\\s>]*)>|\\[)",
+          inConstruct: "phrasing",
+        },
+      ],
+    });
+  }
 
   if (opts.lineOffsets) {
     data.fromMarkdownExtensions.push(lineOffsetsFromMarkdown());
