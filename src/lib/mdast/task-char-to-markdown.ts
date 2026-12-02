@@ -2,6 +2,9 @@ import type { Options, State, Info } from "mdast-util-to-markdown";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import type { ListItem, Parents } from "mdast";
 
+/** The `listItemIndent` a run of the writer started with, before any item widened it. */
+const BASE_INDENT = new WeakMap<State, Options["listItemIndent"]>();
+
 export function taskCharToMarkdown(
   options: { readonly legacy?: boolean } = {},
 ): Options {
@@ -26,15 +29,26 @@ export function taskCharToMarkdown(
         // content indent. remark-parse 8 strips an item's content as if its marker were 4 wide,
         // so the definition's later blocks, written at 3 + 4 columns, fell out of it
         // (`1. [^1]: def` / blank / `       x`; about 30 corpus documents).
+        // So is an ordered item opening with a list on its marker line: `2. * ```` / `     a` /
+        // `     ```` closed no fence, the inner item's content reaching only the column after a
+        // 4-wide `2. ` (a `structure` census family). Measured for every outer and inner marker:
+        // a one-digit `N. ` is the only outer marker remark-parse 8 widens, and bullets and `N)`
+        // hold at CommonMark's width -- the writer writes `.` for both ordered delimiters.
         const wide =
           options.legacy === true &&
-          node.children.some(
+          (node.children.some(
             (child) =>
               (child.type as string) === "footnoteDefinition" &&
               (child as { children: unknown[] }).children.length > 1,
-          );
+          ) ||
+            ((parent as { ordered?: boolean | null } | undefined)?.ordered ===
+              true &&
+              node.children[0]?.type === "list"));
+        // Only this item: an item inside it is written at the run's own indent, unless it needs
+        // the width itself.
         const indent = state.options.listItemIndent;
-        if (wide) state.options.listItemIndent = "tab";
+        if (!BASE_INDENT.has(state)) BASE_INDENT.set(state, indent);
+        state.options.listItemIndent = wide ? "tab" : BASE_INDENT.get(state);
         // Written in this frame, not a helper's: an item nested in an item recurses through
         // here, and every frame per level brings the stack's limit closer (a list nests about
         // 1,400 deep under `legacy`).

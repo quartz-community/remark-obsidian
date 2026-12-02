@@ -2552,6 +2552,25 @@ describe("frontmatter fences with carriage returns", () => {
   );
 });
 
+describe("an ordered item opening with a list, formatted under legacy", () => {
+  // remark-parse 8 reads a one-digit `N. ` as 4 wide, so the inner item's fence or comment,
+  // written at CommonMark's width, lost its closer.
+  it.each(["2) - %%\n", "2) + ```\n", "1. 0.     a\n", "2) *     a\n"])(
+    "keeps %j's tree",
+    async (md) => {
+      const before = processWithGfm(md, { preset: "legacy" });
+      const written = await toMd(md, { preset: "legacy" });
+      const after = processWithGfm(written, { preset: "legacy" });
+      expect(rootTypes(after)).toEqual(rootTypes(before));
+      for (const type of ["code", "comment"]) {
+        expect(findNodes(after, type).length, written).toBe(
+          findNodes(before, type).length,
+        );
+      }
+    },
+  );
+});
+
 describe("a quote opening with an escaped callout marker", () => {
   const paragraphs = (md: string) =>
     findNodes(processWithGfm(md, { preset: "strict" }), "paragraph").length;
