@@ -1189,6 +1189,13 @@ corpus, spec, referee, 3,000 generated in `\n`, `\r\n`, `\r` and a CR after line
 Of the moved, 67 failed an invariant before and 9 after, all 9 among the 67 (callouts written with
 `\r` endings, left). `mapLines` alone moves 28 of them.
 
+**A `$$` formula over lines is padded where it must be** (`displayAwareMathToMarkdown`). Both
+presets drop one space at each end of a formula whose ends both hold whitespace, unless it is all
+whitespace -- the code span rule. Written unpadded, `a$$ a` / `····$$` (value `a\n···`) put the
+closer at a line start, which opens a math block, and `a$$···` / `a····$$` lost two spaces a format.
+Padding a whitespace-only formula is wrong the other way: `a$$` / `$$a$` grew. Against `main`, 90
+of 93,225 fingerprints moved; their invariant failures 42 -> 2, none new.
+
 **Formatting keeps the tree, not only the words** (before 2.1). A new invariant,
 `format: changes the tree`, compares `shapeOf` of the parse before and after one format, where
 the words already agree. `shapeOf` sets aside what renders the same:
