@@ -22,9 +22,10 @@ name: Invariant census
 # character edits, which reach adjacencies the grammar never writes) against
 # `census-mutant-baseline.json`. Refresh the second with `--generator mutant` and its own file.
 #
-# A third, `structure` (`structure.ts`, container trees six deep), runs seeds 0-19,999 only,
-# against `census-structure-baseline.json`: 11% of its seeds fail, so a million would mean about
-# 110,000 shrinks. Two jobs of 10,000. Widen it as the families it exposes close.
+# A third, `structure` (`structure.ts`, container trees six deep), runs seeds 0-99,999 only,
+# against `census-structure-baseline.json`: about 0.4% of its seeds fail, against the grammar's
+# 0.04%, and its documents are three times as long. Eight jobs of 12,500. Widen it as the
+# families it exposes close.
 
 on:
   schedule:
@@ -45,8 +46,14 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
         size: [125000]
         include:
-          - { generator: structure, shard: 0, size: 10000 }
-          - { generator: structure, shard: 1, size: 10000 }
+          - { generator: structure, shard: 0, size: 12500 }
+          - { generator: structure, shard: 1, size: 12500 }
+          - { generator: structure, shard: 2, size: 12500 }
+          - { generator: structure, shard: 3, size: 12500 }
+          - { generator: structure, shard: 4, size: 12500 }
+          - { generator: structure, shard: 5, size: 12500 }
+          - { generator: structure, shard: 6, size: 12500 }
+          - { generator: structure, shard: 7, size: 12500 }
 
     steps:
       - uses: actions/checkout@v4

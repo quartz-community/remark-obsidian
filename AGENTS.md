@@ -1167,6 +1167,8 @@ The grammar reaches no path `structure` misses; `mutant` one or two. 11% of `str
 coverage 99.2%; about 25 minutes on 14 workers, most of it shrinking). 3,833 of the failing seeds
 are `strict` spans ending past their parent, nearly all inside a footnote definition
 (`[^3]:` / `⇥>* `, `[^2]:>` / `····>  >`, `[^2]: ` / `[]:`). Widen the range as those close.
+They did: the census now covers seeds 0-99,999 (eight weekly jobs of 12,500; see "The structure
+census at 100,000 seeds" below).
 
 **The largest of them was one pass** (`definition-end-before-label.ts`). It ends a definition at
 a quoted line that opens a block, and its prefix strip took any leading whitespace, so a quote
@@ -1301,7 +1303,15 @@ largest clusters:
   mutant seeds), as it does a paragraph's.
 
 Against main, 111 of 93,225 fingerprints moved, their invariant failures 19 -> 0; strict-measure
-and the contract unchanged. Two traps: a background `pkill -f` / `pgrep -f` on a pattern its own
+and the contract unchanged. Censuses against the baselines before the round: structure (0-99,999,
+against main's run) 538 -> **356** failing seeds, mutant 2,730 -> **749**, grammar 360 -> **284**,
+0 new in mutant and grammar. The first run on the round found 102 new seeds, every one this
+round's own rules applied too widely: the leading-dot email under `legacy` (79), the `$\n…\n$`
+spelling moving a first line to a line start or blanking a whitespace-only last line, a closer's
+tab indent converted (`strict` closes `$a` / `⇥$` after a tab, not after spaces), and a `]`
+closing an earlier text's `[` escaped before a tag. Structure's one new seed, 99870
+(`>>>>[^a]:%%` / `>>>>······%%%%`), fails on `main` too; main's run did not record it, cause not
+found, so that baseline was written from the run directly. Two traps: a background `pkill -f` / `pgrep -f` on a pattern its own
 command line holds kills the shell running it (use `[f]uzz/census.ts`), and a census restarted
 after such a kill ran on the worktree's OLD checkout -- confirm the commit it printed.
 
