@@ -14,7 +14,7 @@ import { visit } from "unist-util-visit";
 import remarkObsidian from "../../../src/index.js";
 import { CONFIGS, invariantViolations } from "./invariants.js";
 import { GENERATORS } from "./mutate.js";
-import { candidates, finerCandidates } from "./shrink.js";
+import { candidates, familyOf, finerCandidates, generalize } from "./shrink.js";
 
 /**
  * The invariant fuzz over a large seed range, sharded across processes, then shrunk and grouped
@@ -25,9 +25,13 @@ import { candidates, finerCandidates } from "./shrink.js";
  *     [--update-baseline <file>] [--reset-baseline <file>]
  *
  * Where `invariant-sweep.ts` reports one document per violation, this sizes the problem: every
- * failing (seed, violation) is shrunk once, under the first configuration it fails, and the
- * minimal forms are clustered by violation, preset and the node types formatting loses or gains.
- * Grouping by form alone is useless -- 1,631 of the first census's 1,722 forms were unique.
+ * failing (seed, violation family) is shrunk once, under the first configuration it fails, and
+ * the minimal forms are clustered by family, preset and the node types formatting loses or gains.
+ * A family is a span kind without its node types (`familyOf`). Grouping by form alone is useless
+ * -- 1,631 of the first census's 1,722 forms were unique -- so each form is also GENERALIZED
+ * (`generalize`: every character that can be `a` becomes `a`), clusters of one family whose forms
+ * generalize alike are merged, and each cluster lists its generalized forms by seed count: one
+ * form, one cause; several, perhaps several.
  *
  * Writes into `<dir>`: `findings.json` (every failing seed and configuration), `clusters.json`
  * (each example with its own seed) and `report.md`, whose forms escape every character outside
@@ -47,7 +51,8 @@ new when it fails a violation the baseline does not record for it. A census re-r
  * different document in each, so never compare one's run against another's baseline.
  *
  * Each form is shrunk by lines and blocks, then inside lines (`finerCandidates`), since a cluster
- * is keyed by the node types its form's formatting loses or gains.
+ * is keyed by the node types its form's formatting loses or gains. None of this changes which
+ * seeds fail, so a baseline holds across it.
  */
 
 /**
@@ -86,6 +91,8 @@ interface Job {
 }
 interface Shrunk extends Job {
   readonly minimal: string;
+  /** `minimal` with every character that can be `a` made `a`, then shrunk again. */
+  readonly general: string;
 }
 
 /** Sweep `count` seeds from `from`, writing every failing seed and configuration. */
@@ -126,19 +133,22 @@ async function shrinkShard(
   for (let index = worker; index < jobs.length; index += workers) {
     const job = jobs[index]!;
     const options = CONFIGS[job.config]!;
+    const fails = async (candidate: string) => {
+      try {
+        return (await invariantViolations(candidate, options)).some(
+          (kind) => familyOf(kind) === job.kind,
+        );
+      } catch {
+        return false;
+      }
+    };
     let markdown = generate(job.seed);
     // Lines and blocks first, then inside lines: the finer pass is cheap once lines are short.
     for (const reductions of [candidates, finerCandidates]) {
       for (let shrunk = true, rounds = 0; shrunk && rounds < 400; rounds++) {
         shrunk = false;
         for (const candidate of reductions(markdown)) {
-          let violations: string[];
-          try {
-            violations = await invariantViolations(candidate, options);
-          } catch {
-            continue;
-          }
-          if (violations.includes(job.kind)) {
+          if (await fails(candidate)) {
             markdown = candidate;
             shrunk = true;
             break;
@@ -146,7 +156,11 @@ async function shrinkShard(
         }
       }
     }
-    results.push({ ...job, minimal: markdown });
+    results.push({
+      ...job,
+      minimal: markdown,
+      general: await generalize(markdown, fails),
+    });
   }
   fs.writeFileSync(out, JSON.stringify(results));
 }
@@ -291,10 +305,10 @@ async function main() {
   const seeds = new Set(findings.map((finding) => finding.seed));
   log(`${findings.length} failing pairs, ${seeds.size} seeds`);
 
-  // 2. Shrink each (seed, violation) once, under its first failing configuration.
+  // 2. Shrink each (seed, violation family) once, under its first failing configuration.
   const byKey = new Map<string, { configs: string[] } & Omit<Job, "config">>();
   for (const finding of findings) {
-    for (const kind of finding.kinds) {
+    for (const kind of new Set(finding.kinds.map(familyOf))) {
       const key = `${finding.seed}\u0000${kind}`;
       const entry = byKey.get(key) ?? {
         seed: finding.seed,
@@ -331,7 +345,29 @@ async function main() {
   }
   fs.rmSync(jobsPath);
 
-  // 3. Group by violation, preset and what formatting loses or gains.
+  // 3. Group by violation family, preset and what formatting loses or gains, then merge the
+  // groups of one family whose forms generalize to the same string: a key names the node types
+  // a form needed, which differ between minimal forms of one cause.
+  const keyed = shrunk.map((finding) => {
+    const delta = deltaOf(finding.minimal, finding.config);
+    const preset = presetOf(finding.configs);
+    const key = [finding.kind, preset, delta.lost, delta.gained].join("|");
+    return { finding, delta, preset, key };
+  });
+  const parent = new Map<string, string>();
+  const root = (key: string): string => {
+    let at = key;
+    while (parent.get(at) !== at) at = parent.get(at)!;
+    return at;
+  };
+  for (const { key } of keyed) parent.set(key, key);
+  const byGeneral = new Map<string, string>();
+  for (const { finding, key } of keyed) {
+    const general = `${finding.kind}\u0000${finding.general}`;
+    const other = byGeneral.get(general);
+    if (other === undefined) byGeneral.set(general, key);
+    else if (root(other) !== root(key)) parent.set(root(key), root(other));
+  }
   const clusters = new Map<
     string,
     {
@@ -340,38 +376,52 @@ async function main() {
       lost: string[];
       gained: string[];
       seeds: number[];
+      /** The distinct generalized forms, by how many seeds shrank to each. */
+      forms: { general: string; seeds: number }[];
       examples: {
         seed: number;
         minimal: string;
+        general: string;
         formatted: string;
         configs: readonly string[];
       }[];
     }
   >();
-  for (const finding of shrunk) {
-    const delta = deltaOf(finding.minimal, finding.config);
-    const preset = presetOf(finding.configs);
-    const key = [finding.kind, preset, delta.lost, delta.gained].join("|");
-    const cluster = clusters.get(key) ?? {
+  for (const { finding, delta, preset, key } of keyed) {
+    const at = root(key);
+    const cluster = clusters.get(at) ?? {
       kind: finding.kind,
       preset,
-      lost: delta.lost,
-      gained: delta.gained,
+      lost: [],
+      gained: [],
       seeds: [],
+      forms: [],
       examples: [],
     };
+    if (cluster.preset !== preset) cluster.preset = "both";
+    cluster.lost = [...new Set([...cluster.lost, ...delta.lost])].sort();
+    cluster.gained = [...new Set([...cluster.gained, ...delta.gained])].sort();
     cluster.seeds.push(finding.seed);
+    const form = cluster.forms.find((f) => f.general === finding.general);
+    if (form) form.seeds += 1;
+    else cluster.forms.push({ general: finding.general, seeds: 1 });
     cluster.examples.push({
       seed: finding.seed,
       minimal: finding.minimal,
+      general: finding.general,
       formatted: delta.formatted,
       configs: finding.configs,
     });
-    clusters.set(key, cluster);
+    clusters.set(at, cluster);
   }
   const ranked = [...clusters.values()].sort(
     (a, b) => b.seeds.length - a.seeds.length,
   );
+  for (const cluster of ranked) {
+    cluster.forms.sort(
+      (a, b) => b.seeds - a.seeds || a.general.length - b.general.length,
+    );
+  }
   for (const cluster of ranked) {
     cluster.examples.sort((a, b) => a.minimal.length - b.minimal.length);
   }
@@ -438,20 +488,33 @@ async function main() {
         ".",
     );
   }
+  const cell = (text: string) =>
+    visible(text).slice(0, 80).replace(/\|/gu, "\\|").replace(/`/gu, "'");
   lines.push(
     "",
-    "| seeds | violation | preset | lost | gained | smallest form |",
-    "| ---: | --- | --- | --- | --- | --- |",
+    "| seeds | violation | preset | lost | gained | forms | commonest generalized form |",
+    "| ---: | --- | --- | --- | --- | ---: | --- |",
   );
   for (const cluster of ranked) {
-    const kind = cluster.kind.replace(/\|/gu, "\\|");
-    const form = visible(cluster.examples[0]!.minimal)
-      .slice(0, 80)
-      .replace(/\|/gu, "\\|")
-      .replace(/`/gu, "'");
     lines.push(
-      `| ${cluster.seeds.length} | ${kind} | ${cluster.preset} | ${cluster.lost.join(", ")} | ` +
-        `${cluster.gained.join(", ")} | \`${form}\` |`,
+      `| ${cluster.seeds.length} | ${cluster.kind.replace(/\|/gu, "\\|")} | ${cluster.preset} | ` +
+        `${cluster.lost.join(", ")} | ${cluster.gained.join(", ")} | ${cluster.forms.length} | ` +
+        `\`${cell(cluster.forms[0]!.general)}\` |`,
+    );
+  }
+  // A cluster holding several generalized forms may hold several causes: list them.
+  lines.push("", "## Generalized forms of the largest clusters", "");
+  for (const cluster of ranked.slice(0, 20)) {
+    if (cluster.forms.length < 2) continue;
+    lines.push(
+      `- ${cluster.seeds.length} seeds, ${cluster.kind}, ${cluster.preset}: ` +
+        cluster.forms
+          .slice(0, 8)
+          .map((form) => `${form.seeds}× \`${cell(form.general)}\``)
+          .join(", ") +
+        (cluster.forms.length > 8
+          ? `, and ${cluster.forms.length - 8} more`
+          : ""),
     );
   }
   fs.writeFileSync(path.join(out, "report.md"), `${lines.join("\n")}\n`);

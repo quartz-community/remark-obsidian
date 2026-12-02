@@ -64,6 +64,53 @@ export function finerCandidates(markdown: string): string[] {
 }
 
 /**
+ * A violation's family: a span kind without the node types it names (`span: end PAST source`),
+ * a harness error without its message, any other kind as it is. One cause names many span kinds
+ * -- `---` / `\r-` broke the spans of a list, its item, a paragraph, a heading, a link, a
+ * highlight and a wikilink -- and shrinking and keying each kind apart made one cluster of each.
+ */
+export function familyOf(kind: string): string {
+  if (kind.startsWith("harness threw")) return "harness threw";
+  const span = /^(span: [^:]+)(?::|$)/u.exec(kind);
+  return span ? span[1]! : kind;
+}
+
+/**
+ * Replace every character that can be `a` with `a`, shrink what that makes deletable, and repeat.
+ *
+ * A minimal form still carries whichever construct it needed: `---` / `\r-`, `---` / `\r[` and
+ * `---` / `\r[]()` are one cause, each minimal. All three generalize to `---` / `\ra`. Over the
+ * million-seed mutant census the cause the `\r` fix closed spread across 11 clusters; keyed by
+ * family it took 3, and its forms generalized to 2. A form that generalizes to another's is
+ * merged with it.
+ */
+export async function generalize(
+  markdown: string,
+  fails: (candidate: string) => Promise<boolean>,
+): Promise<string> {
+  let form = markdown;
+  for (let changed = true, rounds = 0; changed && rounds < 50; rounds++) {
+    changed = false;
+    for (let at = 0; at < form.length; at++) {
+      if (form[at] === "a" || form[at] === "\n") continue;
+      const next = `${form.slice(0, at)}a${form.slice(at + 1)}`;
+      if (await fails(next)) {
+        form = next;
+        changed = true;
+      }
+    }
+    for (const candidate of finerCandidates(form)) {
+      if (await fails(candidate)) {
+        form = candidate;
+        changed = true;
+        break;
+      }
+    }
+  }
+  return form;
+}
+
+/**
  * Shrink many failing documents at once.
  *
  * Each round pools the candidates of every document still shrinking into a
