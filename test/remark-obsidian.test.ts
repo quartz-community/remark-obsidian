@@ -9,7 +9,7 @@ import rehypeStringify from "rehype-stringify";
 import remarkObsidian, { type RemarkObsidianOptions } from "../src/index.js";
 import { visit } from "unist-util-visit";
 import { legacyHighlightQueue } from "../src/lib/syntax/highlight.js";
-import { invariantViolations } from "./parity/fuzz/invariants.js";
+import { CONFIGS, invariantViolations } from "./parity/fuzz/invariants.js";
 
 function parse(md: string, opts?: RemarkObsidianOptions) {
   return unified().use(remarkParse).use(remarkObsidian, opts).parse(md);
@@ -4292,4 +4292,51 @@ describe("a formula's whitespace, formatted", () => {
       }
     },
   );
+});
+
+describe("census families: autolinks, tags, labels and lazy joins", () => {
+  // Each settles with its words and tree under formatting; every case failed before its fix.
+  it.each([
+    // A GFM email literal whose domain opens with a dot: `<a@.a>` is no CommonMark autolink.
+    ["strict", "a@.a\n"],
+    // remark-parse 8's `<...>` reader, not CommonMark's: `mailto:` stripped from the text, and
+    // an address CommonMark's scheme rule rejects.
+    ["legacy", "<mailto:@a>\n"],
+    ["legacy", "<<://>\n"],
+    // A text `<` that opens remark-parse 8's autolink once its `[` is escaped.
+    ["legacy", "[<:@a>]\n"],
+    ["legacy", "\\<http://a.>\n"],
+    // A wikilink body ending in `]`.
+    ["strict", "[[a] ]]\n"],
+    ["legacy", "[[a] ]]\n"],
+    // Footnote labels written raw with inline footnotes off.
+    ["all-off", "[^\\]:\n"],
+    ["all-off", "[^[]:\n"],
+    // Punctuation before a tag, escaped in the source.
+    ["strict", "\\^#a\n"],
+    ["legacy", "\\]#a\n"],
+    ["strict", "[*a*]#a\n"],
+    ["legacy", "[*a*]#a\n"],
+    // Whitespace opening emphasis before a tag, after a word.
+    ["legacy", "a* #a*\n"],
+    ["legacy", "a*\t#a*\n"],
+    // A nested label sliced to its content's outermost start, not into a highlight.
+    ["strict", "[^a]:\n    [^a]:==a==\n"],
+    // A quote, a list or a callout before a paragraph in a tight item.
+    ["strict", "* >a\n  >\n  a\n"],
+    ["strict", ">- 0. a\n>\n>   a\n"],
+    ["strict", "* > [!a] t\n  >\n  a\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+
+  it("reads no tag chained after one that is text (strict)", async () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" });
+    const md = "x [#a#b#c\n";
+    const tree = processor.runSync(processor.parse(md), md);
+    expect(JSON.stringify(tree)).not.toContain('"type":"tag"');
+  });
 });
