@@ -69,6 +69,23 @@ const QUOTED_BLOCK_OPENER =
  */
 const CANNOT_INTERRUPT = /^ {0,3}(\d{1,9})[.)][ \t]/u;
 
+/**
+ * What follows a line's first `depth` quote markers (each with up to three spaces before it and
+ * one space after), or `undefined` when the line holds fewer.
+ */
+function pastQuotes(line: string, depth: number): string | undefined {
+  let rest = line;
+  for (let level = 0; level < depth; level++) {
+    const marker = /^ {0,3}> ?/u.exec(rest);
+    if (!marker) return undefined;
+    rest = rest.slice(marker[0].length);
+  }
+  return rest;
+}
+
+/** Four columns of indentation: the definition's own content, never a block at its level. */
+const INDENTED = /^(?: {4}| {0,3}\t)/u;
+
 interface Point {
   line: number;
   column: number;
@@ -141,6 +158,12 @@ export function definitionEndBeforeLabelTransform(
       // and it was MEASURED AND REFUSED at 21/5 for +15: the exclusion halves the losses and
       // costs thirteen gains, so the callout cases belong in the rule.
       const inner = text.replace(QUOTE_PREFIX, "");
+      // Indented four columns past the definition's own quote markers, the line is the
+      // definition's content -- a quote INSIDE it (`[^1]:` / `····> - x`), which the strip above
+      // read as a quoted opener at the definition's level, ending it on its first line while its
+      // children ran on: `strict` spans past their parent, 83% of the `structure` census.
+      const own = pastQuotes(text, ownDepth);
+      if (own !== undefined && INDENTED.test(own)) continue;
       if (inner !== text) {
         // A line DEEPER than the definition's own quote ends it, ADDITIVELY -- every other
         // line keeps the behaviour below unchanged.

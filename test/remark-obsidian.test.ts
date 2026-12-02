@@ -2552,6 +2552,35 @@ describe("frontmatter fences with carriage returns", () => {
   );
 });
 
+describe("a quote indented inside a footnote definition", () => {
+  const definition = (md: string) =>
+    findNodes(
+      processWithGfm(md, { preset: "strict" }),
+      "footnoteDefinition",
+    )[0];
+
+  // Four columns in, the quote is the definition's own content. The pass that ends a definition
+  // at a quoted opener read it as one at the definition's level and cut the definition back to
+  // its first line, leaving its children past it (the `structure` census's largest family).
+  it.each([
+    ["[^a]:\n    >  >\n", 14],
+    ["[^3]:\n\t>* \n", 10],
+    ["[^a]:\n    >[^]:\n", 15],
+    ["[^a]:\n    >+ \n", 13],
+    ["> [^1]: d\n>     > - x\n", 21],
+  ])("keeps %j whole under strict", (md, end) => {
+    const node = definition(md);
+    expect(node.position.end.offset).toBe(end);
+    for (const child of node.children) {
+      expect(child.position.end.offset).toBeLessThanOrEqual(end);
+    }
+  });
+
+  it("still ends a quoted definition at a quoted list item", () => {
+    expect(definition("> [^1]: def\n> - item\n").position.end.offset).toBe(11);
+  });
+});
+
 describe("task box after an empty list item", () => {
   const text = (tree: any) =>
     findNodes(tree, "paragraph").map((node) =>

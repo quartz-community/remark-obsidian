@@ -1157,6 +1157,17 @@ coverage 99.2%; about 25 minutes on 14 workers, most of it shrinking). 3,833 of 
 are `strict` spans ending past their parent, nearly all inside a footnote definition
 (`[^3]:` / `⇥>* `, `[^2]:>` / `····>  >`, `[^2]: ` / `[]:`). Widen the range as those close.
 
+**The largest of them was one pass** (`definition-end-before-label.ts`). It ends a definition at
+a quoted line that opens a block, and its prefix strip took any leading whitespace, so a quote
+INSIDE the definition (`[^a]:` / `····>  >`, `[^3]:` / `⇥>* `) read as a quoted opener at the
+definition's level and cut the definition to its first line. A line indented four columns past
+the definition's own quote markers is now its content. Against `main`: 383 of 93,225 fingerprints
+moved (31,075 documents with 3,000 `structure` ones), all `strict`: 373 `structure`, 4 mutant, 3
+referee; none `legacy`, corpus or spec. Of the moved, 373 failed an invariant before, 18 after,
+none new. `probes.json#605`, one of the recorded definition end-line losses, now agrees (`9` ends
+on line 2); the other two referee documents define after a tab-separated quote, where Obsidian
+defines nothing.
+
 **Lines end at `\r` too, in every re-parse map** (`splitLines`, `line-map.ts`). The frontmatter
 repairs and `mapLines` split on `\n` alone, while micromark ends a line at `\r` and `\r\n` (CommonMark
 2.1), so a re-parse was a line off its map: `---` / `\r-` put the list at 7-8 in a 7-character
