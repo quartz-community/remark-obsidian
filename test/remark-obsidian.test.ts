@@ -4201,3 +4201,26 @@ describe("a legacy definition's label, formatted", () => {
     },
   );
 });
+
+describe("a footnote definition nested in a definition", () => {
+  // The vendored construct's indent check read the outer definition's indent token when the inner
+  // one consumed nothing, so the inner took every later block at four columns.
+  it.each([
+    ["[^a]: [^b]:\n\n    a\n", 0],
+    ["[^a]: [^b]: x\n\n    a\n", 0],
+    ["[^a]: [^b]:\n\n        a\n", 1],
+  ])("gives %j's last block to the right definition", (md, inner) => {
+    for (const preset of ["strict", "legacy"] as const) {
+      const [outer] = findNodes(
+        processWithGfm(md, { preset }),
+        "footnoteDefinition",
+      );
+      const nested = outer.children[0];
+      expect(nested.type).toBe("footnoteDefinition");
+      expect(
+        findNodes(nested, "text").filter((t: any) => t.value === "a"),
+        preset,
+      ).toHaveLength(inner);
+    }
+  });
+});
