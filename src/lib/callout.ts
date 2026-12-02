@@ -755,7 +755,23 @@ export function calloutTransform(
         moveStartTo(paragraph, source, bodyStart, titleStart.line + 1);
       }
     } else {
-      const breakAt = paragraph.children.findIndex((c) => c.type === "break");
+      // A break ends the title only when it is on the title's line. One further down, after a
+      // lazy line held in a text (`>[!a] [^1]` / `a··` / `a`), left that line in the title.
+      const firstBreak = paragraph.children.findIndex(
+        (c) => c.type === "break",
+      );
+      const breakOffset = (
+        paragraph.children[firstBreak] as Positioned | undefined
+      )?.position?.start?.offset;
+      const titleLineEnd =
+        titleFrom === undefined ? -1 : lineEndFrom(source, titleFrom);
+      const breakAt =
+        firstBreak !== -1 &&
+        breakOffset !== undefined &&
+        titleLineEnd !== -1 &&
+        breakOffset > titleLineEnd
+          ? -1
+          : firstBreak;
       const split =
         breakAt === -1 ? (splitAcrossConstruct() ?? splitByValue()) : undefined;
       titleNodes =

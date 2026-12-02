@@ -370,9 +370,9 @@ function displayAwareMathToMarkdown(): ToMarkdownOptions {
         " ",
       )
       .replace(
-        /(\r\n?|\n)([ \t]*\t[ \t]*)(?=\$)/gu,
+        /(\r\n?|\n)([ \t]+)(?=\$)/gu,
         (_: string, ending: string, indent: string) =>
-          ending + indent.replace(/\t/gu, "    "),
+          ending + indent.replaceAll("\t", "    "),
       );
     // Padded where both ends hold whitespace, as below, for a formula holding a `$` too: the
     // default handler wrote `a$$ $ $$` for ` $ `, which reads back `$` (a `structure` census

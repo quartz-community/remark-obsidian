@@ -4164,6 +4164,10 @@ describe("a callout title over a lazy line", () => {
     ">    >[!a] ^[]http://.a\n    >>\n",
     "> >[!a] ^[\n  >     ]\n",
     "> >[!a] ^[\n  >     >]\n",
+    // A break below a lazy line is not the title's line end.
+    ">[!a] [^1]\na  \na\n",
+    ">[!a] *a\na*\\\na\n",
+    "[^1]:\n    >[!a] [^1]\na  \na\n",
   ])("keeps %j's tree and words once formatted (strict)", async (md) => {
     expect(await invariantViolations(md, { preset: "strict" })).toEqual([]);
     const once = await format(md);
