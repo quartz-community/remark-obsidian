@@ -381,11 +381,13 @@ function displayAwareMathToMarkdown(): ToMarkdownOptions {
       // where it both starts and ends with whitespace, which both presets drop one space of at
       // each end, as from a code span: unpadded, each format lost two (`a$$···` / `a····$$`).
       // Not a formula of whitespace alone, which keeps its padding as a code span does: padded,
-      // `$$` / `$$a$` grew a space at each end every format.
+      // `$$` / `$$a$` grew a space at each end every format. Nor one ending in a bare line
+      // ending: its closing pad lands at a line start, where it is indentation, so legacy's
+      // `1. a$$a` / `$$` (no block there, in a list item) grew `$$ a` every format.
       if (
         fence === "$$" &&
         value.trim() !== "" &&
-        (/(?:\r\n?|\n)[ \t]{0,3}$/u.test(value) ||
+        (/(?:\r\n?|\n)[ \t]{1,3}$/u.test(value) ||
           (/^[ \t]/u.test(value) && /[ \t]$/u.test(value)))
       ) {
         return `$$ ${value} $$`;

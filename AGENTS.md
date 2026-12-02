@@ -1206,8 +1206,11 @@ Of the moved, 67 failed an invariant before and 9 after, all 9 among the 67 (cal
 presets drop one space at each end of a formula whose ends both hold whitespace, unless it is all
 whitespace -- the code span rule. Written unpadded, `a$$ a` / `····$$` (value `a\n···`) put the
 closer at a line start, which opens a math block, and `a$$···` / `a····$$` lost two spaces a format.
-Padding a whitespace-only formula is wrong the other way: `a$$` / `$$a$` grew. Against `main`, 90
-of 93,225 fingerprints moved; their invariant failures 42 -> 2, none new.
+Padding a whitespace-only formula is wrong the other way: `a$$` / `$$a$` grew. So is padding one
+that ends in a bare line ending, whose closing pad lands at a line start as indentation: legacy's
+`1. a$$a` / `$$` (no block there, inside a list item) grew `$$ a` every format, 5 mutant and grammar
+seeds the census caught. The closer's line needs one to three columns. Against `main`, 90 of
+93,225 fingerprints moved; their invariant failures 42 -> 2, none new.
 
 **Formatting keeps the tree, not only the words** (before 2.1). A new invariant,
 `format: changes the tree`, compares `shapeOf` of the parse before and after one format, where

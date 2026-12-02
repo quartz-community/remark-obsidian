@@ -2736,6 +2736,18 @@ describe("display math over lines, formatted", () => {
       }
     },
   );
+
+  // Its closing pad would land at a line start, as indentation: the value grew every format.
+  it("settles a formula ending in a bare line ending (legacy)", async () => {
+    for (const md of [
+      "1. a$$a\n$$\n",
+      "1. $a$$$a\n$$\n",
+      "[^a]:1. $a$$a$$$a\n    $$\n",
+    ]) {
+      const once = await toMd(md, { preset: "legacy" });
+      expect(await toMd(once, { preset: "legacy" }), md).toBe(once);
+    }
+  });
 });
 
 describe("task box after an empty list item", () => {
