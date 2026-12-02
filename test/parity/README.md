@@ -321,6 +321,17 @@ is reproducible.
   fails that did not before. A cluster lists its generalized forms (every character that can be
   `a` made `a`): read those, not the cluster count, to see how many causes it holds.
 
+  A NEW seed's minimal form can name an older cause of the same family. Shrink it against the
+  baseline instead, from the checkout under test:
+
+  ```bash
+  npx tsx --conditions=development test/parity/fuzz/regress.ts --against main \
+    --generator structure <seed>...
+  ```
+
+  It checks `main` out in a temporary worktree and keeps a candidate only while it fails the kind
+  here and not there.
+
   `goldens/census-baseline.json` is the committed baseline, and `census.yml` holds the million
   seeds to it weekly in eight jobs of 125,000. After a round of fixes, rerun the full range
   with `--baseline goldens/census-baseline.json --update-baseline goldens/census-baseline.json`.
