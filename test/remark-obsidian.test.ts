@@ -4191,3 +4191,13 @@ describe("a task box after an ordered list, formatted", () => {
     },
   );
 });
+
+describe("a legacy definition's label, formatted", () => {
+  // remark-parse 8 takes the identifier from the raw label, so an escaped `[` defined another.
+  it.each(["[[]: a\n", "[a[b]: u\n", "[&amp;]: u\n"])(
+    "writes %j as spelled",
+    async (md) => {
+      expect(await toMd(md, { preset: "legacy" })).toBe(md);
+    },
+  );
+});
