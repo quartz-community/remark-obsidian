@@ -318,7 +318,8 @@ is reproducible.
 
   A million seeds take about 42 minutes on 16 cores (`--workers`, default every core). It writes
   `findings.json`, `clusters.json` and `report.md`, and with `--baseline` exits 1 when a seed
-  fails that did not before.
+  fails that did not before. A cluster lists its generalized forms (every character that can be
+  `a` made `a`): read those, not the cluster count, to see how many causes it holds.
 
   `goldens/census-baseline.json` is the committed baseline, and `census.yml` holds the million
   seeds to it weekly in eight jobs of 125,000. After a round of fixes, rerun the full range

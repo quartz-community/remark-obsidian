@@ -1117,6 +1117,24 @@ are about 20 causes, half of them known families under other node types (one, `-
 names seven keys). `census.ts` now runs `finerCandidates` after the coarse pass; it changes
 grouping only, never which seeds fail, so no baseline moved.
 
+**A cluster is one family, its causes are its generalized forms** (2026-12-02). Two fixes made
+ground truth for the shrinker: a form belongs to a fixed cause when it fails before the fix and
+passes after.
+
+- **The task-box throw (70 mutant seeds):** every fixed seed's form was fixed, and no form of a
+  seed still failing was -- no slippage, no hidden second cause.
+- **The `\r` repair (3 mutant seeds):** 11 forms in 11 clusters, because a span kind names its
+  node types and one seed broke seven of them. Keyed by family (`familyOf`), 3 clusters; their
+  forms generalized (`generalize`, every character that can be `a` made `a`) to 2 strings.
+
+Keying by the generalized form alone is pure (the 11 forms, nothing else) but splits the mutant
+census into 483 clusters, so it is the second level: clusters merge where their generalized forms
+coincide (mutant 122 -> 92 by family -> 81 merged), and each lists its forms by seed count. Node
+types in the form were tried as the second level and refused: the `\r` cause needs some block
+after the `\r`, so they spread it over 9 clusters. On 2,000 `structure` seeds the 162-seed span
+cluster lists `[^a]:` / `····>[^]:` 39, `[^a]: ` / `[]:` 32, `[^a]:` / `····>  >` 24, list markers
+behind `>` 21, definitions in nested quotes 14: two or three causes, read off the report.
+
 **A third seed space, `structure`, reaches what neither can nest.** The grammar puts one prefix
 on every line of a block and wraps it in at most one shape; `mutant` inherits that. `structure.ts`
 builds container trees (quotes, every list marker, task items, callouts with bodies, definitions)
