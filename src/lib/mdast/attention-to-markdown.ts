@@ -2,7 +2,7 @@ import type { Emphasis, Node, PhrasingContent, Strong } from "mdast";
 import { defaultHandlers, type Options } from "mdast-util-to-markdown";
 import { childrenOf, eachBelow } from "../walk.js";
 import { markEmptyDeletes } from "./empty-delete-to-markdown.js";
-import { removeTagEnds } from "./tag-to-markdown.js";
+import { removeTagEnds, restoreEdgeSpaces } from "./tag-to-markdown.js";
 
 type Handle = typeof defaultHandlers.emphasis | typeof defaultHandlers.strong;
 type Attention = (
@@ -314,7 +314,7 @@ export function attentionToMarkdown(options: {
     try {
       recordParents(args[0]);
       if (options.legacy) markAdjacent(args[0]);
-      return removeTagEnds(defaultHandlers.root(...args));
+      return restoreEdgeSpaces(removeTagEnds(defaultHandlers.root(...args)));
     } finally {
       restoreEmptyDeletes();
     }
