@@ -379,7 +379,11 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
       .replace(
         /(\r\n?|\n)([ \t]+)/gu,
         (_: string, ending: string, indent: string) =>
-          ending + indent.replaceAll("\t", "    "),
+          // Not in a formula of whitespace alone, whose spaces both presets trim a column of
+          // each format where its tabs settled (structure seed 2211): left by decision.
+          node.value.trim() === ""
+            ? ending + indent
+            : ending + indent.replaceAll("\t", "    "),
       );
     // Padded where both ends hold whitespace, as below, for a formula holding a `$` too: the
     // default handler wrote `a$$ $ $$` for ` $ `, which reads back `$` (a `structure` census
