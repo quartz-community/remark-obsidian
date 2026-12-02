@@ -319,11 +319,11 @@ function detect(
     ) {
       calloutTitles.add(node as Paragraph);
       const split = calloutBodySplit(
-          node as Paragraph,
-          lines,
-          source,
-          parent?.children[index + 1],
-        );
+        node as Paragraph,
+        lines,
+        source,
+        parent?.children[index + 1],
+      );
       if (split) alone.push(split);
     }
     if (node.type === "paragraph" && !inDefinition && node.position) {
