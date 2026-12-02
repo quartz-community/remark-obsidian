@@ -1254,6 +1254,13 @@ Left, each a seed or two: a `legacy` `N.` item whose comment line opens with whi
 widened item strips it; widening every `N.` item would change all `legacy` formatting); a
 whitespace-only formula that only a tab spells (`+ $` / `⇥$`).
 
+A title also ended at the paragraph's first `break` even when that break came after a lazy line
+held in a text (`>[!a] [^1]` / `a··` / `a`); it ends there only when the break is on the title's
+line. Censuses over the round, against the baselines before it: structure 393 -> **115** failing
+seeds, mutant 2,857 -> **2,730**, grammar 372 -> **360**, 0 new in mutant and grammar.
+Structure's 4 new seeds (1649, 4613, 9111, 10094) fail on `main` in other spellings, which the
+column fix made reachable, so that baseline was written from the run directly.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
