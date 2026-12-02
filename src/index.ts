@@ -375,6 +375,21 @@ function displayAwareMathToMarkdown(): ToMarkdownOptions {
     // turns it into: a formula opening on a line ending (`$` / `x$`) came back padded, `$ x$`,
     // which remark-parse 8 reads as no math at all (found by `fuzz/invariant-sweep.ts`).
     if (/[\r\n]/u.test(value) && !value.includes("$")) {
+      // Padded where the formula's last line holds at most three columns of whitespace: its
+      // closing `$$` would open a line there, which opens a math block (`a$$ a` / `····$$` holds
+      // `a\n···`, written `a$$a` / `···$$`; a `structure` census family, both presets). And
+      // where it both starts and ends with whitespace, which both presets drop one space of at
+      // each end, as from a code span: unpadded, each format lost two (`a$$···` / `a····$$`).
+      // Not a formula of whitespace alone, which keeps its padding as a code span does: padded,
+      // `$$` / `$$a$` grew a space at each end every format.
+      if (
+        fence === "$$" &&
+        value.trim() !== "" &&
+        (/(?:\r\n?|\n)[ \t]{0,3}$/u.test(value) ||
+          (/^[ \t]/u.test(value) && /[ \t]$/u.test(value)))
+      ) {
+        return `$$ ${value} $$`;
+      }
       return fence + value + fence;
     }
     return (isDisplay ? display : inline)(node, parent, state, info);

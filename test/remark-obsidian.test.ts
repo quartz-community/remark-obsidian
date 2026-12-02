@@ -2678,6 +2678,33 @@ describe("a quote indented inside a footnote definition", () => {
   });
 });
 
+describe("display math over lines, formatted", () => {
+  // Written unpadded, a closer opening a line opened a math block, and a formula with
+  // whitespace at both ends lost a space at each end every format: both presets drop one.
+  // A formula of whitespace alone keeps its padding, so padding it grew it every format.
+  it.each(["strict", "legacy"] as const)(
+    "settles a formula of a line ending (%s)",
+    async (preset) => {
+      const once = await toMd("a$$\n$$a$\n", { preset });
+      expect(await toMd(once, { preset })).toBe(once);
+    },
+  );
+
+  it.each(["strict", "legacy"] as const)(
+    "keeps each formula as written (%s)",
+    async (preset) => {
+      for (const md of [
+        "a$$ a\n    $$\n",
+        "a$$   a\n      $$\n",
+        "a$$   \na    $$\n",
+        "a$$  x\ny  $$\n",
+      ]) {
+        expect(await toMd(md, { preset }), md).toBe(md);
+      }
+    },
+  );
+});
+
 describe("task box after an empty list item", () => {
   const text = (tree: any) =>
     findNodes(tree, "paragraph").map((node) =>
