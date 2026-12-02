@@ -2663,6 +2663,16 @@ describe("a quote indented inside a footnote definition", () => {
     expect(definition("[^a]: x\n[^b]: y\n").position.end.offset).toBe(7);
   });
 
+  // Quote depth as CommonMark counts it: a nested marker up to three spaces in, and quotes the
+  // definition's line hides behind a list marker. Both read a line at the definition's own depth
+  // as deeper, ending it on its first line.
+  it.each([
+    [">>  >[^a]:\n>>>     a\n", 20],
+    [">2) >[^a]:a\n>    >$a$\n", 21],
+  ])("keeps %j whole at its own quote depth", (md, end) => {
+    expect(definition(md).position.end.offset).toBe(end);
+  });
+
   it("still ends a quoted definition at a quoted list item", () => {
     expect(definition("> [^1]: def\n> - item\n").position.end.offset).toBe(11);
   });

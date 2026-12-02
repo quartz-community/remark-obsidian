@@ -1,5 +1,6 @@
 import type { Root } from "mdast";
 import type { Node } from "unist";
+import { visitParents } from "unist-util-visit-parents";
 import { visit } from "./visit.js";
 
 /**
@@ -28,6 +29,25 @@ const LABEL = /^\[(?:\^(?=[^\]\s])|(?!\^)(?=[^\]]*[^\]\s]))[^\]]*\]:/u;
  */
 const QUOTE_PREFIX = /^[ \t]*(?:> ?)+/u;
 
+/**
+ * The line past its whole run of quote markers, as `QUOTE_PREFIX` strips it, with a nested marker
+ * up to three spaces in counted as one, as CommonMark has it: `>    >$a$` (two quotes, the second
+ * under an item's indent) is `$a$`, where the regex stopped at the second `>` and read it as a
+ * quoted opener.
+ */
+function stripQuotes(line: string): string {
+  let rest = line.replace(QUOTE_PREFIX, "");
+  if (rest === line) return line;
+  for (
+    let gap = /^ {1,3}(?=>)/u.exec(rest);
+    gap;
+    gap = /^ {1,3}(?=>)/u.exec(rest)
+  ) {
+    rest = rest.slice(gap[0].length).replace(QUOTE_PREFIX, "");
+  }
+  return rest;
+}
+
 /** How many quote markers a line opens with, each consuming at most one following space. */
 function quoteDepth(line: string): number {
   let rest = line.replace(/^[ \t]+/u, "");
@@ -36,6 +56,11 @@ function quoteDepth(line: string): number {
     depth += 1;
     rest = rest.slice(1);
     if (rest.startsWith(" ") || rest.startsWith("\t")) rest = rest.slice(1);
+    // A nested marker may sit up to three spaces in, as CommonMark has it: `>>  >[^a]:` is three
+    // deep. Counted as two, a line below at its real depth read as DEEPER and ended the
+    // definition on its first line (a `structure` census seed).
+    const gap = /^ {1,3}(?=>)/u.exec(rest);
+    if (gap) rest = rest.slice(gap[0].length);
   }
   return depth;
 }
@@ -138,12 +163,20 @@ export function definitionEndBeforeLabelTransform(
   if (source === "") return;
 
   const lines = source.split("\n");
-  visit(tree, "footnoteDefinition", (node: Node) => {
+  visitParents(tree, "footnoteDefinition", (node: Node, ancestors: Node[]) => {
     const start = node.position?.start;
     const end = node.position?.end;
     if (!start || !end) return;
 
-    const ownDepth = quoteDepth(lines[start.line - 1] ?? "");
+    // Its quotes, from the tree as well as its line: the line's count stops at a list marker, so
+    // a definition in a quote in an item in a quote (`>2) >[^a]:a`) counted one, and its next
+    // line (`>    >$a$`), two, read as DEEPER and ended it (a `structure` census seed).
+    const quotes = ancestors.filter(
+      (ancestor) =>
+        ancestor.type === "blockquote" ||
+        (ancestor.type as string) === "callout",
+    ).length;
+    const ownDepth = Math.max(quoteDepth(lines[start.line - 1] ?? ""), quotes);
     for (let line = start.line; line < end.line; line++) {
       const text = lines[line] ?? "";
       // A QUOTED line ends it too, and on a WIDER set of openers.
@@ -162,7 +195,7 @@ export function definitionEndBeforeLabelTransform(
       // derived narrowing -- a callout is a distinct node type with its own extent rules --
       // and it was MEASURED AND REFUSED at 21/5 for +15: the exclusion halves the losses and
       // costs thirteen gains, so the callout cases belong in the rule.
-      const inner = text.replace(QUOTE_PREFIX, "");
+      const inner = stripQuotes(text);
       // Indented four columns past the definition's own quote markers, the line is the
       // definition's content -- a quote INSIDE it (`[^1]:` / `····> - x`), which the strip above
       // read as a quoted opener at the definition's level, ending it on its first line while its
