@@ -2568,6 +2568,20 @@ describe("a quote opening with an escaped callout marker", () => {
     },
   );
 
+  // The body's block starts on its own line whatever inline opens it; a body line opening with
+  // emphasis or a wikilink left it starting inside the title.
+  it.each([
+    [">[!a] a\n*a*\n>=\n", 8],
+    [">[!a] a\n[[a]]\n>-\n", 8],
+    ["> [!a] a\n> *b* c\n", 11],
+  ])("starts the body of %j on its own line", (md, start) => {
+    const callout = findNodes(
+      processWithGfm(md, { preset: "strict" }),
+      "callout",
+    )[0];
+    expect(callout.children[1].position.start.offset).toBe(start);
+  });
+
   it("still gives a callout's title its own line", () => {
     const tree: any = processWithGfm("> [!a]\n> a\n", { preset: "strict" });
     expect(findNodes(tree, "callout")).toHaveLength(1);
