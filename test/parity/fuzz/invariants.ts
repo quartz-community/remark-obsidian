@@ -291,10 +291,13 @@ export function shapeOf(node: Node): unknown {
   // Through an opening or closing emphasis, strong or strikethrough too.
   // A callout title too: `> [!note] &#x20;` and `> [!note] ~~~` both display no title at all
   // (asked of 1.15.0), and the writer spells the second's empty title as the first.
+  // A table cell's too: remark-parse 8 keeps the space of a cell `|\ |` (`\ ` escapes nothing),
+  // and the writer's `\\` reads back without it (about 270 mutant census seeds).
   if (
     rest.type === "paragraph" ||
     rest.type === "heading" ||
-    rest.type === "calloutTitle"
+    rest.type === "calloutTitle" ||
+    rest.type === "tableCell"
   ) {
     const edge = (
       list: Array<Record<string, unknown>>,
