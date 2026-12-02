@@ -2,9 +2,6 @@ import type { Options, State, Info } from "mdast-util-to-markdown";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import type { ListItem, Parents } from "mdast";
 
-/** The `listItemIndent` a run of the writer started with, before any item widened it. */
-const BASE_INDENT = new WeakMap<State, Options["listItemIndent"]>();
-
 export function taskCharToMarkdown(
   options: { readonly legacy?: boolean } = {},
 ): Options {
@@ -44,11 +41,11 @@ export function taskCharToMarkdown(
             ((parent as { ordered?: boolean | null } | undefined)?.ordered ===
               true &&
               node.children[0]?.type === "list"));
-        // Only this item: an item inside it is written at the run's own indent, unless it needs
-        // the width itself.
+        // The width holds for the whole item, items inside it included: remark-parse 8 reads them
+        // against the widened column too. Narrowed to the one item, `2. [^3]: > %%` inside such an
+        // item was written 3 wide and lost its comment's closer (a `structure` census seed).
         const indent = state.options.listItemIndent;
-        if (!BASE_INDENT.has(state)) BASE_INDENT.set(state, indent);
-        state.options.listItemIndent = wide ? "tab" : BASE_INDENT.get(state);
+        if (wide) state.options.listItemIndent = "tab";
         // Written in this frame, not a helper's: an item nested in an item recurses through
         // here, and every frame per level brings the stack's limit closer (a list nests about
         // 1,400 deep under `legacy`).

@@ -854,8 +854,10 @@ function lineOf(source: string, offset: number): string {
  * probe A1, `probes.json#582`). Two spaces make a plain quote, whose paragraph runs on.
  */
 function titleStandsAlone(paragraph: Paragraph, source: string): boolean {
+  // The lead text starts where its paragraph does; GFM's literal autolinks splice it without a
+  // position (`>[!a]http://x.y`), so the paragraph's own start stands in.
   const lead = paragraph.children[0];
-  const at = lead?.position?.start?.offset;
+  const at = lead?.position?.start?.offset ?? paragraph.position?.start?.offset;
   if (typeof at !== "number" || !source.startsWith("[!", at)) return false;
   const line = lineOf(source, paragraph.position?.start?.offset ?? at);
   if (atMarkerColumn(line)) return true;
