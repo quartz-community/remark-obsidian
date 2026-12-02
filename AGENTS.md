@@ -1200,6 +1200,25 @@ split a title from its body at `\n` only, while the old line check, reading a `\
 Against `main`, 1,718 of 93,225 fingerprints moved, all `strict`; their invariant failures 248 -> 19. Three `structure` seeds newly fail, a title keeping a lazy line, which `main` fails too in
 spellings it accepted (`>[!a]^[]` / `····>`).
 
+**Then the callout title's own families, all on `main` too:**
+
+- **A marker against a construct is no marker** (`leadMarker`). `MARKER`'s lookahead matched the
+  end of the lead TEXT, where a construct glued to the marker begins: `>[!a]^[x]`, `>[!a]**b**`,
+  `>[!a][[w]]` and `>[!a]$x$` made callouts where `legacy` keeps a quote, as for `>[!a]x`.
+- **A lazy line's `>` is text.** `LINE_PREFIX` strips every `>` and its whitespace, so a title
+  over `····>` stripped the whole line, its body was empty, and the title kept the line. The
+  body starts where micromark's text for that line starts: the text's end position less its
+  length, or for an unplaced text (GFM's literal autolinks splice those) where its value ends the
+  source line. The reading pass's blank line (A2) counted markers the same way, and went in
+  spelled `····>`, which doubled the line's text.
+- **A node crossing the title's line end, read alone, can be a block** (`····]` is code, `>]` a
+  quote): its rest is read inline, unindented, behind a character removed afterwards.
+- **A title with no positions** is split at the first line ending in a top-level text
+  (`splitByValue`).
+
+Against the column commit, 94 fingerprints moved, 0 failing that `main` passed; strict-measure
+unchanged.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

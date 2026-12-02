@@ -10,6 +10,7 @@ import type {
 import type { Point } from "unist";
 import {
   atMarkerColumn,
+  leadMarker,
   MARKER as CALLOUT_MARKER,
   markerLine,
 } from "./callout.js";
@@ -317,7 +318,7 @@ function detect(
       )
     ) {
       calloutTitles.add(node as Paragraph);
-      const split = calloutBodySplit(node as Paragraph, lines);
+      const split = calloutBodySplit(node as Paragraph, lines, source);
       if (split) alone.push(split);
     }
     if (node.type === "paragraph" && !inDefinition && node.position) {
@@ -331,7 +332,7 @@ function detect(
         titleStandsAlone(node as Paragraph, source, parent)
       ) {
         calloutTitles.add(node as Paragraph);
-        const split = calloutBodySplit(node as Paragraph, lines);
+        const split = calloutBodySplit(node as Paragraph, lines, source);
         if (split) alone.push(split);
       }
       const end = node.position.end.line;
@@ -888,8 +889,7 @@ function isCalloutTitle(
   if (parent?.type !== "blockquote" || parent.children[0] !== paragraph) {
     return false;
   }
-  const lead = paragraph.children[0];
-  return lead?.type === "text" && CALLOUT_MARKER.test(lead.value);
+  return leadMarker(paragraph) !== null;
 }
 
 /**
@@ -985,7 +985,61 @@ function containerPrefix(
 }
 
 /** A blank quote line after a callout's title, when the line under it is quoted like it. */
-function calloutBodySplit(title: Paragraph, lines: Lines): Edit | undefined {
+/**
+ * Where a paragraph's text on its second line starts in the source, as micromark read it: the
+ * first text, at any depth, holding a line ending, where what follows that ending runs to the
+ * node's end and is spelled so in the source (no escape or reference to misplace it).
+ */
+function lineTwoStart(node: Node, source: string): number | undefined {
+  const value = (node as { value?: unknown }).value;
+  if (node.type === "text" && typeof value === "string") {
+    const at = value.search(/[\r\n]/u);
+    if (at === -1) return undefined;
+    const rest = value.slice(at + (value.startsWith("\r\n", at) ? 2 : 1));
+    const end = node.position?.end.offset;
+    if (rest === "" || /[\r\n]/u.test(rest) || end === undefined)
+      return undefined;
+    return source.slice(end - rest.length, end) === rest
+      ? end - rest.length
+      : undefined;
+  }
+  for (const child of (node as Parent).children ?? []) {
+    if (lineTwoStart(child, source) !== undefined) {
+      return lineTwoStart(child, source);
+    }
+    if (holdsLineEnd(child)) return undefined;
+  }
+  return undefined;
+}
+
+/** The same text's value, for a text with no position (GFM's literal autolinks splice those). */
+function textOnLineTwo(node: Node): string | undefined {
+  const value = (node as { value?: unknown }).value;
+  if (node.type === "text" && typeof value === "string") {
+    const at = value.search(/[\r\n]/u);
+    if (at === -1) return undefined;
+    const rest = value.slice(at + (value.startsWith("\r\n", at) ? 2 : 1));
+    const end = rest.search(/[\r\n]/u);
+    return end === -1 ? rest : rest.slice(0, end);
+  }
+  for (const child of (node as Parent).children ?? []) {
+    const found = textOnLineTwo(child);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function holdsLineEnd(node: Node): boolean {
+  const value = (node as { value?: unknown }).value;
+  if (typeof value === "string" && /[\r\n]/u.test(value)) return true;
+  return ((node as Parent).children ?? []).some(holdsLineEnd);
+}
+
+function calloutBodySplit(
+  title: Paragraph,
+  lines: Lines,
+  source: string,
+): Edit | undefined {
   const position = title.position;
   if (!position || position.start.offset === undefined) return undefined;
   const first = position.start.line;
@@ -995,7 +1049,23 @@ function calloutBodySplit(title: Paragraph, lines: Lines): Edit | undefined {
     position.start.offset - (lines.starts[first - 1] ?? 0),
   );
   const next = lines.text[first] ?? "";
-  const lead = /^[> \t]*/u.exec(next)![0];
+  // The prefix stops where the paragraph's own text for that line starts: a LAZY line's `>` is
+  // text, and counted as markers `> [!a] x` / `····>>` read as quoted twice, so a blank line
+  // went in spelled `····>`, which is more text (a `structure` census family).
+  const contentAt = lineTwoStart(title, source);
+  const lineStart = lines.starts[first];
+  const content = textOnLineTwo(title)?.trimEnd() ?? "";
+  const shown = next.trimEnd();
+  const prefixPart =
+    contentAt !== undefined &&
+    lineStart !== undefined &&
+    contentAt >= lineStart &&
+    contentAt <= lineStart + next.length
+      ? next.slice(0, contentAt - lineStart)
+      : content !== "" && shown.endsWith(content)
+        ? shown.slice(0, shown.length - content.length)
+        : next;
+  const lead = /^[> \t]*/u.exec(prefixPart)![0];
   // Quoted as deeply as the title, or the line is lazy and the body paragraph keeps it.
   const depth = titlePrefix.split(">").length - 1;
   if (lead.split(">").length - 1 < depth) return undefined;

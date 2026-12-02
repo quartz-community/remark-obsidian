@@ -9,6 +9,7 @@ import rehypeStringify from "rehype-stringify";
 import remarkObsidian, { type RemarkObsidianOptions } from "../src/index.js";
 import { visit } from "unist-util-visit";
 import { legacyHighlightQueue } from "../src/lib/syntax/highlight.js";
+import { invariantViolations } from "./parity/fuzz/invariants.js";
 
 function parse(md: string, opts?: RemarkObsidianOptions) {
   return unified().use(remarkParse).use(remarkObsidian, opts).parse(md);
@@ -4111,4 +4112,61 @@ describe("a callout over carriage returns", () => {
       ).toBe("T");
     },
   );
+});
+
+describe("a callout marker against a construct", () => {
+  // `MARKER`'s lookahead matched the end of the lead text, where a construct glued to the marker
+  // begins; Obsidian (and legacy) keep a plain quote, as for `>[!a]x`.
+  it.each([
+    ">[!a]^[x]\n",
+    ">[!a]**b**\n",
+    ">[!a][[w]]\n",
+    ">[!a]`c`\n",
+    ">[!a]$x$\n",
+  ])("keeps %j a plain quote under both presets", (md) => {
+    for (const preset of ["strict", "legacy"] as const) {
+      expect(
+        findNodes(processWithGfm(md, { preset }), "callout"),
+        preset,
+      ).toHaveLength(0);
+    }
+  });
+
+  it.each([">[!a] **b**\n", ">[!a]\t$x$\n", ">[!a]\n**b**\n"])(
+    "still builds %j under both presets",
+    (md) => {
+      for (const preset of ["strict", "legacy"] as const) {
+        expect(
+          findNodes(processWithGfm(md, { preset }), "callout"),
+          preset,
+        ).toHaveLength(1);
+      }
+    },
+  );
+});
+
+describe("a callout title over a lazy line", () => {
+  // A lazy line's `>` is text: stripped as a prefix, the body was empty and the title kept the
+  // line, or a blank line went in spelled `····>`, which is more text.
+  const format = async (md: string) =>
+    String(
+      await unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset: "strict" })
+        .use(remarkStringify)
+        .process(md),
+    );
+  it.each([
+    ">[!a] ^[]\n    >\n",
+    ">    >[!a] ^[]\n    >\n",
+    "> >[!a] a*http://.a\n>  a\n",
+    ">    >[!a] ^[]http://.a\n    >>\n",
+    "> >[!a] ^[\n  >     ]\n",
+    "> >[!a] ^[\n  >     >]\n",
+  ])("keeps %j's tree and words once formatted (strict)", async (md) => {
+    expect(await invariantViolations(md, { preset: "strict" })).toEqual([]);
+    const once = await format(md);
+    expect(await format(once), once).toBe(once);
+  });
 });

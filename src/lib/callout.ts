@@ -2,7 +2,7 @@ import type { Blockquote, Paragraph, Root, RootContent, Text } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
 import type { Callout } from "./types.js";
-import { mapLines, shiftByMap } from "./line-map.js";
+import { type LineMap, mapLines, shiftByMap, splitLines } from "./line-map.js";
 
 /**
  * `[!type]`, an optional fold marker, then the end of the marker.
@@ -31,6 +31,30 @@ export const MARKER = /^\[!([^\]\r\n]+)\]([-+]?)(?=[ \t\r\n]|$)[ \t]?/;
  * inside a list item, and anchoring on `>` alone missed it.
  */
 const QUOTE_MARKER = /^[ \t]{0,3}>/u;
+
+/**
+ * The callout marker opening a paragraph, or `null`. `MARKER`'s lookahead also matches the END of
+ * the lead text, which is where a construct straight after the marker begins: `>[!a]^[x]`,
+ * `>[!a]**b**`, `>[!a][[w]]` and `>[!a]$x$` made callouts under `strict`, where `legacy` --
+ * Obsidian's reader -- keeps a plain quote, as for `>[!a]x`. So a marker ending its text must be
+ * followed by a break or nothing.
+ */
+export function leadMarker(paragraph: Paragraph): RegExpExecArray | null {
+  const lead = paragraph.children[0];
+  if (lead?.type !== "text") return null;
+  const match = MARKER.exec(lead.value);
+  if (!match) return null;
+  const next = paragraph.children[1];
+  if (
+    match[0].length === lead.value.length &&
+    !/[ \t]$/u.test(match[0]) &&
+    next &&
+    next.type !== "break"
+  ) {
+    return null;
+  }
+  return match;
+}
 const LIST_MARKER = /^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/u;
 /**
  * A footnote label too: `[^1]: > [!note] T` is a callout inside the definition, which Obsidian
@@ -86,6 +110,18 @@ export function markerLine(
       ? quoteOffset
       : start;
   return source.slice(from, end === -1 ? undefined : end);
+}
+
+/** A line map with each line's leading whitespace removed, its starts moved past it. */
+function unindented(map: LineMap): LineMap {
+  const { lines, endings } = splitLines(map.text);
+  const starts: number[] = [];
+  const text = lines.map((line, index) => {
+    const indent = /^[ \t]*/u.exec(line)![0].length;
+    starts.push((map.starts[index] ?? 0) + indent);
+    return line.slice(indent) + endings[index]!;
+  });
+  return { text: text.join(""), starts, lines: map.lines };
 }
 
 interface ParentNode extends Node {
@@ -270,7 +306,7 @@ export function calloutTransform(
     const lead = paragraph.children[0];
     if (!lead || lead.type !== "text") return;
 
-    const match = MARKER.exec((lead as Text).value);
+    const match = leadMarker(paragraph);
     if (!match) return;
     if (match[1]!.trim() === "") return;
 
@@ -327,6 +363,44 @@ export function calloutTransform(
      * Reparsed with the quote prefixes stripped, through `mapLines`, so a body
      * inside the callout is placed back on the lines it came from.
      */
+    /**
+     * The paragraph's text on the line after the one ending at `lineEnd`, as micromark read it:
+     * container prefixes and a continuation line's indent already gone.
+     */
+    function textAfterLineEnd(lineEnd: number): string | undefined {
+      for (const child of paragraph.children as Node[]) {
+        const span = (child as Positioned).position;
+        if (child.type !== "text" || span?.end.offset === undefined) continue;
+        if (span.end.offset <= lineEnd) continue;
+        const value = (child as Text).value;
+        if ((span.start.offset ?? 0) > lineEnd) return value;
+        const cut = lineEndFrom(value, 0);
+        return cut === -1 ? undefined : value.slice(pastLineEnd(value, cut));
+      }
+      return undefined;
+    }
+
+    /**
+     * Where the body starts on the line beginning at `next`: past its container prefix, unless
+     * stripping `>` markers ate the paragraph's own text. A LAZY line holds no markers, so its
+     * `>` is text: the title of `>[!a]^[]` / `····>` kept the line, its body empty once
+     * `····>` was stripped (a `structure` census family). The text micromark read for that line
+     * ends the line, so it says where the body starts.
+     */
+    function bodyStartOn(next: number, lineEnd: number): number {
+      const prefixed =
+        next + (LINE_PREFIX.exec(source.slice(next))?.[0].length ?? 0);
+      const text = textAfterLineEnd(lineEnd);
+      if (text === undefined) return prefixed;
+      const textEnd = lineEndFrom(text, 0);
+      const first = (textEnd === -1 ? text : text.slice(0, textEnd)).trimEnd();
+      if (first === "") return prefixed;
+      const end = lineEndFrom(source, next);
+      const line = source.slice(next, end === -1 ? undefined : end).trimEnd();
+      if (!line.endsWith(first)) return prefixed;
+      return Math.min(prefixed, next + line.length - first.length);
+    }
+
     function bodyUnderTitleLine(): Node[] {
       const from = (leadText as unknown as Positioned).position?.start?.offset;
       const to = (paragraph as unknown as Positioned).position?.end?.offset;
@@ -334,9 +408,7 @@ export function calloutTransform(
       const breakAt = lineEndFrom(source, from);
       if (breakAt === -1 || breakAt >= to) return [];
 
-      const next = pastLineEnd(source, breakAt);
-      const bodyFrom =
-        next + (LINE_PREFIX.exec(source.slice(next))?.[0].length ?? 0);
+      const bodyFrom = bodyStartOn(pastLineEnd(source, breakAt), breakAt);
       if (bodyFrom >= to) return [];
 
       const map = mapLines(
@@ -431,9 +503,10 @@ export function calloutTransform(
       if (breakAtSource === -1 || breakAtSource >= to) return undefined;
 
       const titleLine = source.slice(from, breakAtSource);
-      const nextLine = pastLineEnd(source, breakAtSource);
-      const bodyFrom =
-        nextLine + (LINE_PREFIX.exec(source.slice(nextLine))?.[0].length ?? 0);
+      const bodyFrom = bodyStartOn(
+        pastLineEnd(source, breakAtSource),
+        breakAtSource,
+      );
       if (bodyFrom >= to) return undefined;
 
       const titleBlock = reparse(titleLine).children[0];
@@ -538,15 +611,19 @@ export function calloutTransform(
           // heading. Then the rest of the node, on the lines below, is read inline on
           // its own -- the formula's closing half, once its opener is title text --
           // ahead of the children after it.
-          const map = mapLines(
-            source,
-            bodyFrom,
-            span.end.offset,
-            lineNumberAt(source, bodyFrom),
+          // Each line's leading whitespace goes first: these are paragraph lines, whose
+          // indent micromark drops, and read alone `····]` was indented code, so the title of
+          // `> >[!a] ^[` / `··>·····]` kept the formula-like node over its lazy line.
+          const map = unindented(
+            mapLines(
+              source,
+              bodyFrom,
+              span.end.offset,
+              lineNumberAt(source, bodyFrom),
+            ),
           );
-          const tail = reparse(map.text).children[0];
-          if (tail?.type !== "paragraph") return undefined;
-          for (const node of tail.children) shiftByMap(node, map, 0);
+          const tail = inlineTail(map);
+          if (!tail) return undefined;
           title.push(titleText);
           body.push(...(tail.children as Node[]));
         }
@@ -554,6 +631,69 @@ export function calloutTransform(
       return body.length > 0
         ? { title: title.filter(nonEmpty), body }
         : undefined;
+    }
+
+    /**
+     * The children cut at the first line ending in a text, for a title with no positions to cut
+     * by: GFM's literal autolinks, run again over rebuilt text, splice in unplaced nodes, and the
+     * title of `> >[!a] a*http://.a` / `>  a` kept its lazy line (a `structure` census family).
+     * Only where nothing but text holds a line ending before it.
+     */
+    function splitByValue(): { title: Node[]; body: Node[] } | undefined {
+      if ((leadText as Positioned).position) return undefined;
+      const children = paragraph.children as Node[];
+      for (let index = 0; index < children.length; index++) {
+        const child = children[index]!;
+        if (child.type !== "text") {
+          if (/[\r\n]/u.test(collect([child]))) return undefined;
+          continue;
+        }
+        const value = (child as Text).value;
+        const cut = lineEndFrom(value, 0);
+        if (cut === -1) continue;
+        const title = children.slice(0, index);
+        if (cut > 0)
+          title.push({ type: "text", value: value.slice(0, cut) } as Text);
+        const rest = value.slice(pastLineEnd(value, cut));
+        const body = [
+          ...(rest === "" ? [] : [{ type: "text", value: rest } as Text]),
+          ...children.slice(index + 1),
+        ];
+        return body.length > 0 ? { title, body } : undefined;
+      }
+      return undefined;
+    }
+
+    /**
+     * The tail read inline: a node's rest on its own lines, which no block start may claim. Read
+     * as written, `>]` (`> >[!a] ^[` / `··>·····>]`) was a quote and the split gave up, so the
+     * title kept the line. A character ahead of it makes a paragraph, removed afterwards.
+     */
+    function inlineTail(map: LineMap): Paragraph | undefined {
+      const plain = reparse(map.text).children[0];
+      if (plain?.type === "paragraph") {
+        for (const node of plain.children) shiftByMap(node, map, 0);
+        return plain;
+      }
+      const read = reparse(`a${map.text}`).children[0];
+      if (read?.type !== "paragraph") return undefined;
+      const lead = read.children[0];
+      if (lead?.type !== "text" || !lead.value.startsWith("a"))
+        return undefined;
+      // Offsets from the character's own, one before the tail's first line.
+      const shifted: LineMap = {
+        ...map,
+        starts: [(map.starts[0] ?? 0) - 1, ...map.starts.slice(1)],
+      };
+      for (const node of read.children) shiftByMap(node, shifted, 0);
+      lead.value = lead.value.slice(1);
+      const start = lead.position?.start;
+      if (start?.offset !== undefined) {
+        start.offset += 1;
+        start.column += 1;
+      }
+      if (lead.value === "") read.children.shift();
+      return read;
     }
 
     let titleNodes: Node[];
@@ -616,7 +756,8 @@ export function calloutTransform(
       }
     } else {
       const breakAt = paragraph.children.findIndex((c) => c.type === "break");
-      const split = breakAt === -1 ? splitAcrossConstruct() : undefined;
+      const split =
+        breakAt === -1 ? (splitAcrossConstruct() ?? splitByValue()) : undefined;
       titleNodes =
         split?.title ??
         (breakAt === -1
