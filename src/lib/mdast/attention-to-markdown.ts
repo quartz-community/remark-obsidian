@@ -129,9 +129,12 @@ function underscoreUnsafe(node: Emphasis | Strong, strict: boolean): boolean {
   return before?.type === "tag";
 }
 
-/** Whether `node` is text ending in `_`, which `_` cannot close after, as `*` cannot after `*`. */
+/**
+ * Whether `node` is text ending in `_`, which `_` cannot close after, as `*` cannot after `*`. Or
+ * in `#`, which takes a closing `_` into a tag (`**a*#*` written `_*a*#_`: mutant census seeds).
+ */
 function endsInUnderscore(node: PhrasingContent | undefined): boolean {
-  return node?.type === "text" && node.value.endsWith("_");
+  return node?.type === "text" && /[#_]$/u.test(node.value);
 }
 
 /** Whether a verbatim construct under `node` holds `marker`, which no escape can protect. */
@@ -327,6 +330,20 @@ export function attentionToMarkdown(options: {
         // `*[^*]*`: about 25 mutant and grammar census seeds). A formula, code or a wikilink is
         // a construct to micromark, whose `*` pairs with nothing.
         if (labelHolds(node, "*") && !underscoreUnsafe(node, true)) {
+          return { ...result, markers: ["_", "*"] };
+        }
+        // Attention opening or closing attention offered `*` takes `_`, or the runs merge:
+        // `*_a__*`, whose outer emphasis cannot take `_`, was written `**a*\_*` (mutant census
+        // seeds).
+        const outer = nearestAttention(node);
+        const around = (outer as { children?: Node[] } | undefined)?.children;
+        if (
+          node.type === "emphasis" &&
+          outer?.type === "emphasis" &&
+          firstMarker.get(outer) === "*" &&
+          (around?.[0] === node || around?.at(-1) === node) &&
+          !underscoreUnsafe(node, true)
+        ) {
           return { ...result, markers: ["_", "*"] };
         }
         return result;

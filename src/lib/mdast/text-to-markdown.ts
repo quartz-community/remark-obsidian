@@ -1,3 +1,4 @@
+import { isTagCharacter } from "../tag-char.js";
 import type { Node } from "unist";
 import { defaultHandlers, type Options } from "mdast-util-to-markdown";
 import { colourMarkerLength } from "../colour-marker.js";
@@ -142,6 +143,7 @@ export function textToMarkdown(
         if (
           !legacy &&
           nextLink?.type === "footnote" &&
+          !/[\r\n]/u.test(toPlain(nextLink)) &&
           /(?:^|[^[])\[$/u.test((node as { value: string }).value) &&
           /(?<!\\)(?:\\\\)*\\\[$/u.test(written)
         ) {
@@ -181,6 +183,26 @@ export function textToMarkdown(
           /(?:^|[^=])=$/u.test((node as { value: string }).value);
         if (highlights && !ownAddress) {
           written = guardEqualsRuns(written, beforeHighlight);
+        }
+        // `%` runs, as `=` runs: the writer escapes a `%` before `%` but drops the escape on the
+        // next, so `%%%a%%` (text) came back `\%%%a\%%`, whose `%%` opened a comment (mutant
+        // census seeds, both presets). Only where comments are read.
+        if (
+          !ownAddress &&
+          state.unsafe.some(
+            (pattern) => pattern.character === "%" && pattern.after === "%",
+          )
+        ) {
+          // Only in a text holding two `%%`, the second of which can close what the first opens.
+          const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+          const pairs = (node as { value: string }).value.match(/%%/gu) ?? [];
+          if (pairs.length >= 2) {
+            written = units
+              .map((unit, index) =>
+                unit === "%" && units[index + 1] === "%" ? "\\%" : unit,
+              )
+              .join("");
+          }
         }
         // A `~~~` starting a line opens a fence once the line's indent is gone, and so does
         // strikethrough whose text starts with `~` (`~~` + `~~del` at a line start): ~155 seeds
@@ -231,6 +253,14 @@ export function textToMarkdown(
         // `#tag_under` as one word (about 12 seeds of the million-seed census).
         if (previous?.type === "tag" && /^[_/-]/u.test(written)) {
           written = `\\${written}`;
+        } else if (previous?.type === "tag") {
+          // Any other tag character continues it too, and a letter takes no escape: the text was
+          // a reference (`#a&ap;` read `#a` and `≈`, written `#a≈`: mutant census seeds).
+          const first = String.fromCodePoint(written.codePointAt(0) ?? 32);
+          if (first !== "\\" && first !== "&" && isTagCharacter(first)) {
+            const rest = written.slice(first.length);
+            written = `&#x${first.codePointAt(0)!.toString(16).toUpperCase()};${legacy ? guardAmpersands(rest, true) : rest}`;
+          }
         }
         // A `^` before anything written with a leading `[` would open an inline footnote over
         // it: `^[^blk]`, and `^[[[target\]]]` with a wikilink (found by `fuzz/invariant-sweep.ts`).
@@ -251,7 +281,9 @@ export function textToMarkdown(
         // 1,900 of the bounded enumeration's minimal forms, both presets).
         if (
           /^#(?=\S)/u.test(written) &&
-          /^[!-/:-@[-`{-~]$/u.test(info.before)
+          // Its last character: an inline footnote hands over all of `^[` (`^[\#a]` came back
+          // `^[#a]`, a tag: mutant census seeds).
+          /[!-/:-@[-`{-~]$/u.test(info.before)
         ) {
           written = escapeHashRuns(`\\${written}`, tags);
         }
@@ -290,6 +322,28 @@ export function textToMarkdown(
             ? EDGE_TAB
             : EDGE_SPACE;
         }
+        // And trailing whitespace closing emphasis or strong before a line break and a tag:
+        // encoded, the closer's flanking made the encoder spell the line ending `&#xA;` too,
+        // which a tag cannot follow (`*a *` / `#a`: mutant census seeds). remark-parse 8 closes
+        // `*a *` as written.
+        const parentNext = parent ? nextOfParent(parent as never) : [];
+        if (
+          legacy &&
+          (parent?.type === "emphasis" || parent?.type === "strong") &&
+          parent.children.at(-1) === node &&
+          /\S[ \t]$/u.test(written) &&
+          parentNext[0]?.type === "break" &&
+          (parentNext[1]?.type === "tag" ||
+            // Or an `&` the reference would arm (`_a _` / `&-` read `\n\n-`).
+            (parentNext[1]?.type === "text" &&
+              (
+                (parentNext[1] as unknown as { value?: string }).value ?? ""
+              ).startsWith("&")))
+        ) {
+          return written.endsWith("\t")
+            ? `${written.slice(0, -1)}${EDGE_TAB}`
+            : `${written.slice(0, -1)}${EDGE_SPACE}`;
+        }
         // The pair may also close in a later text, across line breaks: `[^1` / `1]#tag` holds
         // `[^1`, a break, `1]` and the tag (found by the million-seed census).
         const closesLater = pairClosesBeforeTag(
@@ -304,7 +358,13 @@ export function textToMarkdown(
         }
         if (next?.type === "tag" && written.endsWith("]")) {
           const opener = written.lastIndexOf("\\[");
-          if (opener !== -1 && !written.slice(opener + 2, -1).includes("]")) {
+          // Not an empty pair, which holds no tag (`[]#a` is text, `[\]#a` a tag: mutant census
+          // seeds).
+          if (
+            opener !== -1 &&
+            opener + 3 < written.length &&
+            !written.slice(opener + 2, -1).includes("]")
+          ) {
             const caret =
               written[opener - 1] === "^" && written[opener - 2] !== "\\";
             written = caret
@@ -400,7 +460,13 @@ function guardBlankLines(
       if (index === lines.length - 1 && after !== "\n" && after !== "") {
         return line;
       }
-      if (!/^\s+$/u.test(line) || /^[ \t]+$/u.test(line)) return line;
+      // A no-break space opening a line before what a delimiter row starts with: remark-parse 8
+      // trims it there, and once the row above has its `|` escaped, `\| a` / `⍽-|` read as a
+      // table (about 20 mutant census seeds). Encoded, the line stays text.
+      const delimiter = /^[ \t]*\u00A0[ \t\u00A0]*[-:|]/u.test(line);
+      if (!delimiter && (!/^\s+$/u.test(line) || /^[ \t]+$/u.test(line))) {
+        return line;
+      }
       const at = line.search(/[^ \t]/u);
       const code = line.codePointAt(at)!;
       return `${line.slice(0, at)}&#x${code.toString(16).toUpperCase()};${line.slice(at + String.fromCodePoint(code).length)}`;
@@ -569,4 +635,25 @@ function escapeHashRuns(written: string, tags: boolean): string {
     );
   }
   return written;
+}
+
+/** The two siblings after `node`, by the parents the attention writer records at the root. */
+function nextOfParent(node: Node): Array<Node | undefined> {
+  const siblings = (parentOf.get(node) as { children?: Node[] } | undefined)
+    ?.children;
+  if (!siblings) return [];
+  const at = siblings.indexOf(node);
+  return [siblings[at + 1], siblings[at + 2]];
+}
+
+/** Every text value below `node`, joined. */
+function toPlain(node: { value?: string; children?: unknown[] }): string {
+  return (
+    (node.value ?? "") +
+    (node.children ?? [])
+      .map((child) =>
+        toPlain(child as { value?: string; children?: unknown[] }),
+      )
+      .join("")
+  );
 }

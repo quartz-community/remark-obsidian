@@ -42,10 +42,15 @@ export function removeTagEnds(written: string): string {
 export const EDGE_SPACE = "\u2E7E";
 export const EDGE_TAB = "\u2E7D";
 
-/** The written document with every edge stand-in between a marker and a `#` restored. */
+/**
+ * The written document with every edge stand-in between a marker and a `#` restored, and every
+ * one before a closing marker: trailing whitespace closing attention before a line break and a
+ * tag (`*a *` / `#a`, `textToMarkdown`).
+ */
 export function restoreEdgeSpaces(written: string): string {
-  return written.replace(/(?<=[*_])[\u2E7D\u2E7E](?=#)/gu, (match: string) =>
-    match === EDGE_TAB ? "\t" : " ",
+  return written.replace(
+    /(?<=[*_])[\u2E7D\u2E7E](?=#)|[\u2E7D\u2E7E](?=[*_]+\r?\n)/gu,
+    (match: string) => (match === EDGE_TAB ? "\t" : " "),
   );
 }
 

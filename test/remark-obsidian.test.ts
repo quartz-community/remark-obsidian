@@ -4468,6 +4468,24 @@ describe("census families, round 4", () => {
     ["legacy", "[`[[]`]]()\n"],
     // A quote opening with a quote that opens an empty item, under a paragraph.
     ["strict", "+ a\n\t>\n\t>>2)\n"],
+    // Delimiter-row lines: a no-break space before `-|`, and `:` then a space and `-`.
+    ["legacy", "| a\n\u00A0-|\n"],
+    ["legacy", "| a\n: -|\n"],
+    // Tags: content ending in `#` before a closing `_`, a tag character after a tag, an empty
+    // bracket pair before one, and a `#` opening an inline footnote.
+    ["strict", "**a*#*\n"],
+    ["legacy", "#a&ap;\n"],
+    ["strict", "#a&ap;\n"],
+    ["legacy", "[\\]#a\n"],
+    ["legacy", "^[\\#a]\n"],
+    // Inner emphasis at the edge of emphasis written `*` (strict); trailing whitespace closing
+    // emphasis before a line break and a tag or an `&` (legacy).
+    ["strict", "~*_a__*\n"],
+    ["legacy", "*a *\n#a\n"],
+    ["legacy", "_a _\n&-\n"],
+    // `%` runs before a closer in the same text.
+    ["legacy", "%\\%%a%%\n"],
+    ["strict", "%\\%%a%%\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });

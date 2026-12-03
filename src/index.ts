@@ -696,8 +696,9 @@ export default function remarkObsidian(
       unsafe: [
         // A line opening `:` then `|` is a delimiter row to remark-parse 8, whose cells may be
         // `:` alone; GFM's writer escapes a line-start `:` only before `-`, so `| a` / `:|`
-        // (text) came back a table (about 40 mutant census seeds).
-        { atBreak: true, character: ":", after: "[ \\t]*\\|" },
+        // (text) came back a table (about 40 mutant census seeds). So is `:` then spaces and a
+        // `-` run, which GFM's escape misses for the space (`: -|`, mutant census seeds).
+        { atBreak: true, character: ":", after: "[ \\t]*(?:\\||[ \\t]+-)" },
         {
           character: "<",
           // `\[`: a `<` ending a text sees only the next node's first character, and a link
