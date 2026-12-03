@@ -16,11 +16,35 @@ function endsInParagraph(node: {
       at.type !== "list" &&
       at.type !== "listItem" &&
       at.type !== "blockquote" &&
-      at.type !== "callout"
+      at.type !== "callout" &&
+      at.type !== "footnoteDefinition"
     ) {
       return false;
     }
     at = at.children?.at(-1) as typeof at;
+  }
+  return false;
+}
+
+/**
+ * Whether the first line written for `node` holds a list that cannot interrupt a paragraph: an
+ * empty item, or an ordered one not starting at 1, through first lists and items.
+ */
+export function opensUninterruptingList(node: {
+  type: string;
+  children?: unknown[];
+}): boolean {
+  let at: { type: string; children?: unknown[] } | undefined = node;
+  while (at) {
+    if (at.type === "list") {
+      const list = at as { ordered?: boolean | null; start?: number | null };
+      if (list.ordered && (list.start ?? 1) !== 1) return true;
+      const first = at.children?.[0] as typeof at | undefined;
+      if (!first || (first.children?.length ?? 0) === 0) return true;
+    } else if (at.type !== "listItem") {
+      return false;
+    }
+    at = at.children?.[0] as typeof at;
   }
   return false;
 }
@@ -37,11 +61,15 @@ export function quoteBeforeLazyToMarkdown(): Options {
   return {
     // A list or a callout before a paragraph in a tight item takes a blank line instead: the
     // paragraph was the inner item's lazy line (`>- 0. a` / `>` / `>   a`), or the callout
-    // title's. mdast counts the blank line as the inner list's, so the item stays tight.
+    // title's. mdast counts the blank line as the inner list's, so the item stays tight. So
+    // does a footnote definition, whose paragraph took the next one as its lazy line
+    // (`>- [^a]:a` / `>` / `>   a`, about 50 `structure` census seeds).
     join: [
       (left, right, parent) =>
         right.type === "paragraph" &&
-        (left.type === "list" || (left.type as string) === "callout") &&
+        (left.type === "list" ||
+          (left.type as string) === "callout" ||
+          left.type === "footnoteDefinition") &&
         endsInParagraph(left) &&
         "spread" in parent &&
         (parent as { spread?: boolean | null }).spread === false
@@ -57,9 +85,22 @@ export function quoteBeforeLazyToMarkdown(): Options {
           parent !== undefined &&
           "spread" in parent &&
           (parent as { spread?: boolean | null }).spread === false;
+        // And a quote straight AFTER a paragraph in a tight item opens on an empty `>` line where
+        // its first line holds a list that cannot interrupt a paragraph: the quote line itself
+        // interrupts the paragraph, and micromark reads its content as interrupting too, so
+        // `1. a` / `   >` / `   >0.` written `1. a` / `   > 0.` held the text `0.` (about 40
+        // `structure` census seeds).
+        const previous = siblings[siblings.indexOf(node as never) - 1];
+        const opened =
+          tight &&
+          previous?.type === "paragraph" &&
+          node.children[0] !== undefined &&
+          opensUninterruptingList(node.children[0])
+            ? `>\n${written}`
+            : written;
         return tight && next?.type === "paragraph" && endsInParagraph(node)
-          ? `${written}\n>`
-          : written;
+          ? `${opened}\n>`
+          : opened;
       },
     },
   };

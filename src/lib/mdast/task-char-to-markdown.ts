@@ -97,6 +97,18 @@ export function taskCharToMarkdown(
 
           // An empty item is its marker alone; the box needs the space after it.
           if (head === undefined) return `${value.trimEnd()} ${checkbox}`;
+          // An empty paragraph under the box: `strict` reads `- [ ]⍽` (a no-break space after
+          // the box) as a task over nothing, where `- [ ] ` is the text `[ ]`, so the no-break
+          // space goes back. Written as the marker alone, the box was lost (about 20 mutant
+          // census seeds).
+          if (
+            head.type === "paragraph" &&
+            head.children.length === 0 &&
+            node.children.length === 1 &&
+            /^(?:[*+-]|\d+[.)])$/u.test(value.trim())
+          ) {
+            return `${value.trim()} [${taskChar}] `;
+          }
 
           // Inject checkbox after the bullet marker on the first line. `N)` too: the writer
           // alternates to it for an ordered list straight after another, and `1.` / `2) [a] a`

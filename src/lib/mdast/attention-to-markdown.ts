@@ -156,6 +156,39 @@ function rawHolds(node: Node, marker: string): boolean {
   return false;
 }
 
+/**
+ * Whether `node` is written with `*` whatever it holds (below): it ends in a tag, it is a strong
+ * around emphasis alone, or emphasis around emphasis around strong. Attention before it cannot
+ * leave it `_`: `_a_***a***` was written `*a****a***`.
+ */
+function pinnedToStar(node: Node): boolean {
+  const children = (node as { children?: Node[] }).children ?? [];
+  const only = children.length === 1 ? children[0] : undefined;
+  if (lastLeaf(node as Emphasis)?.type === "tag") return true;
+  if (node.type === "strong" && only?.type === "emphasis") return true;
+  const inner = (only as { children?: Node[] } | undefined)?.children;
+  return (
+    node.type === "emphasis" &&
+    only?.type === "emphasis" &&
+    inner?.length === 1 &&
+    inner[0]?.type === "strong"
+  );
+}
+
+/** Whether a footnote reference under `node` has a label holding `marker`. */
+function labelHolds(node: Node, marker: string): boolean {
+  for (const child of (node as { children?: Node[] }).children ?? []) {
+    if (child.type === "footnoteReference") {
+      if (((child as { label?: string }).label ?? "").includes(marker)) {
+        return true;
+      }
+      continue;
+    }
+    if (labelHolds(child, marker)) return true;
+  }
+  return false;
+}
+
 function holdsStar(node: Node): boolean {
   for (const child of (node as { children?: Node[] }).children ?? []) {
     if (child.type === "emphasis" || child.type === "strong") return true;
@@ -209,6 +242,16 @@ export function attentionToMarkdown(options: {
     while (up && !isAttention(up)) up = parentOf.get(up);
     return up;
   };
+  /** The marker each attention node was offered first, as it is written (left to right). */
+  const firstMarker = new WeakMap<Node, string>();
+  /** Whether attention would be offered `_` first for what it holds (below). */
+  const wantsUnderscore = (node: Node | undefined): boolean =>
+    node !== undefined &&
+    isAttention(node) &&
+    !pinnedToStar(node) &&
+    ((node.type === "emphasis" &&
+      endsInStar((node as Emphasis).children.at(-1))) ||
+      (holdsStar(node) && !underscoreUnsafe(node as Emphasis, false)));
   /** Attention straight before more attention, marked when the root is written. */
   const beforeAttention = new WeakSet<Node>();
   const isAttention = (node: Node | undefined): boolean =>
@@ -226,6 +269,11 @@ export function attentionToMarkdown(options: {
     const own = handle as unknown as { peek: unknown; attention: Attention };
     own.peek = (base as unknown as { peek: unknown }).peek;
     own.attention = (node, state) => {
+      const chosen = choose(node, state);
+      firstMarker.set(node, chosen.markers?.[0] ?? "*");
+      return chosen;
+    };
+    const choose: Attention = (node, state) => {
       const result = (base as unknown as { attention: Attention }).attention(
         node,
         state,
@@ -261,6 +309,13 @@ export function attentionToMarkdown(options: {
         ) {
           return { ...result, markers: ["_", "*"] };
         }
+        // And attention around a footnote reference whose label holds a `*`: a pass reads
+        // `bareFootnoteRefs` labels after micromark, which paired the `*` (`_[^*]_` written
+        // `*[^*]*`: about 25 mutant and grammar census seeds). A formula, code or a wikilink is
+        // a construct to micromark, whose `*` pairs with nothing.
+        if (labelHolds(node, "*") && !underscoreUnsafe(node, true)) {
+          return { ...result, markers: ["_", "*"] };
+        }
         return result;
       }
       const only = node.children.length === 1 ? node.children[0] : undefined;
@@ -293,7 +348,23 @@ export function attentionToMarkdown(options: {
         // Not when something verbatim inside holds a `_` too: `_` would close on it as
         // `*` would on a `*` (`*em` / `![[_under_]]` / `_under_. *`).
         (holdsStar(node) && !underscoreUnsafe(node, false)) ||
-        (beforeAttention.has(node) && !opensWithAttention(nextOf(node)))
+        // Not when the next one needs `_` itself: `*a*_*_` was written `_a_*\**`, which
+        // read `***` (grammar census seeds).
+        (beforeAttention.has(node) &&
+          !opensWithAttention(nextOf(node)) &&
+          !wantsUnderscore(nextOf(node)))
+      ) {
+        return { ...result, markers: ["_", "*"] };
+      }
+      // Attention straight after attention offered `*` takes `_`, or the runs merge:
+      // `**#a**_a_` came back `**#a***a*` (the tag pins `*`), and `**_a_**_a_` `***a****a*`.
+      const before = (parentOf.get(node) as { children?: Node[] } | undefined)
+        ?.children;
+      const previous = before?.[before.indexOf(node) - 1];
+      if (
+        isAttention(previous) &&
+        firstMarker.get(previous!) === "*" &&
+        !underscoreUnsafe(node, false)
       ) {
         return { ...result, markers: ["_", "*"] };
       }

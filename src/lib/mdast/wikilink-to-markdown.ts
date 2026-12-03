@@ -45,15 +45,21 @@ export function wikilinkToMarkdown(): Options {
         // construct: the next pass reads plain text and escapes it to `\[\[]]`, which
         // grows again every time. Five corpus documents never converged on this, and the
         // space is also what the author actually wrote.
+        // So does an empty target before an alias: `[[|a]]` is a link to `|a`, where `[[ |a]]`,
+        // `[[#|a]]` and `[[\|a]]` all hold an empty target and the alias `a` (about 70 mutant
+        // census seeds, both presets).
         const body =
-          path === "" && heading === "" && alias === ""
-            ? " "
+          path === "" && heading === ""
+            ? ` ${alias}`
             : `${path}${heading}${alias}`;
         // A body ending in `]` closed at that `]` and the next: `[[a] ]]` (target `a]`, trailing
         // whitespace trimmed) was written `[[a]]]`, a link to `a` and a `]` (about 100 mutant
         // census seeds). The space is trimmed again on reading. A lone `]` needs none: the empty
         // target at the first `]]` is no wikilink, so `[[]]]` already reads as written.
-        const written = `${prefix}[[${body}${body.length > 1 && body.endsWith("]") ? " " : ""}]]`;
+        // And one starting with `]` keeps the space before it: `[[] a]]` opening a list item is a
+        // task box of `[` to `legacy` (`- [[ ] a]]`, mutant census seeds).
+        const lead = /^\](?!\])/u.test(body) && body.length > 1 ? " " : "";
+        const written = `${prefix}[[${lead}${body}${body.length > 1 && body.endsWith("]") ? " " : ""}]]`;
 
         // A table cell ends at the first unescaped pipe, and this handler
         // builds its own string rather than going through `state.safe`, so

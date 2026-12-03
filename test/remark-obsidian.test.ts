@@ -4343,6 +4343,50 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", "<a@.a>a\n"],
     // A `]` closing an earlier text's `[` before a tag stays bare.
     ["legacy", "[\n]#a~~]~~\n"],
+    // An empty wikilink target before an alias keeps its space.
+    ["strict", "[[ |a]]\n"],
+    ["legacy", "[[\\|a]]\n"],
+    ["legacy", "[[#|a]]\n"],
+    // A text's last `=` before a highlight stays escaped.
+    ["strict", "a\\===a==\n"],
+    ["legacy", "a\\===a==\n"],
+    // A `$` whose escape the writer drops before another escape.
+    ["strict", "\\$_$a$\n"],
+    ["legacy", "\\$_$a$\n"],
+    // A footnote definition before a paragraph in a tight item.
+    ["strict", ">>- [^a]:a\n>>\n>>   a\n"],
+    // A list that cannot interrupt a paragraph, first in a quote after one or under a title.
+    ["strict", "1. a\n   >\n   >0.\n"],
+    ["strict", "- a\n  >\n  >-\n"],
+    ["strict", ">[!a]\n>\n>* 2)\n"],
+    // A comment closer whose tail is whitespace alone.
+    ["strict", "%%\n%% \n"],
+    // A line opening `:` then `|`, a delimiter row to remark-parse 8.
+    ["legacy", "| a\n:|\n"],
+    // Nested attention after a tag.
+    ["strict", "#aa***a***\n"],
+    // Adjacent attention.
+    ["legacy", "*a*_*_\n"],
+    ["legacy", "**#a**_a_\n"],
+    ["legacy", "**_a_**_a_\n"],
+    ["legacy", "_a_***a***\n"],
+    // A highlight whose body holds escaped `*`, inside strong.
+    ["strict", "**==**a==**\n"],
+    ["strict", "**==a *==**\n"],
+    // A task box over an empty paragraph, from a no-break space after it.
+    ["strict", "- [ ]\u00A0\n"],
+    // An empty inline note after a text ending in `[`.
+    ["strict", "[^[ ]\n"],
+    // A `<` that opens remark-parse 8's autolink once written.
+    ["legacy", "[<<:@a>]\n"],
+    ["legacy", "[<*://>]\n"],
+    // A wikilink body starting with one `]`.
+    ["legacy", "- [[ ] a]]\n"],
+    // A footnote label holding `*` inside emphasis, with bare references.
+    ["quartz-strict", "_[^*]_\n"],
+    // Link text holding an escaped backtick keeps its brackets balanced.
+    ["legacy", "[[[[]]]`]()\n"],
+    ["legacy", "[`[[[]]]]()\n"],
     // A definition interrupting a one-line callout title holds its empty list item.
     ["strict", ">[!a]\n>\n>[^a]:0.\n"],
     // A comment closer behind indentation, with a tail.

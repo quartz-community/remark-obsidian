@@ -3,6 +3,7 @@ import { defaultHandlers, type Options } from "mdast-util-to-markdown";
 import { colourMarkerLength } from "../colour-marker.js";
 import { parentOf } from "./attention-to-markdown.js";
 import { EDGE_SPACE, EDGE_TAB } from "./tag-to-markdown.js";
+import { rp8AutoLink } from "./autolink-literal-to-markdown.js";
 
 /**
  * The text writer, registered whatever is on: its backslash repair applies to every document,
@@ -76,7 +77,52 @@ export function textToMarkdown(
           parent?.type === "link" &&
           parent.children.length === 1 &&
           (parent.url === node.value || parent.url === `mailto:${node.value}`);
-        if (highlights && !ownAddress) written = guardEqualsRuns(written);
+        // Every `$` in text is escaped while single-dollar math is on (`mdast-util-math`'s phrasing
+        // rule), but the writer drops that escape when the next character is escaped too:
+        // `\$_$a$` came back `$\_$a$`, a formula (mutant census seeds, both presets).
+        if (
+          !ownAddress &&
+          state.unsafe.some(
+            (pattern) =>
+              pattern.character === "$" &&
+              pattern.inConstruct === "phrasing" &&
+              pattern.after === undefined &&
+              pattern.before === undefined,
+          )
+        ) {
+          const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+          const closerAfter =
+            info.after === "$" ||
+            siblingsOf[siblingsOf.indexOf(node as never) + 1]?.type ===
+              "inlineMath";
+          written = units
+            .map((unit, index) =>
+              unit === "$" &&
+              units[index + 1]?.startsWith("\\") &&
+              (closerAfter || units.indexOf("$", index + 1) !== -1)
+                ? "\\$"
+                : unit,
+            )
+            .join("");
+        }
+        // `legacy`: a `<` that opens remark-parse 8's autolink in the WRITTEN text. Its unsafe
+        // rule sees the value, but the writer skips that escape when the next character is
+        // escaped anyway, and the reader takes backslashes raw: `[<*://>]` came back `\[<\*://>]`,
+        // a link to `\*://` (mutant census seeds).
+        if (legacy && !ownAddress) written = guardAutoLinkOpeners(written);
+        // A text ending in `=` before a highlight runs into its opening `==` (`a\===a==`, about
+        // 45 mutant census seeds, both presets): the highlight's `==` counts as what follows.
+        // Only a single `=`, and only before a highlight whose content does not open with `=`:
+        // `a =` before `==` + `=mark` + `==` reads back as written.
+        const following = siblingsOf[siblingsOf.indexOf(node as never) + 1] as
+          { type: string; children?: Array<{ value?: string }> } | undefined;
+        const beforeHighlight =
+          following?.type === "highlight" &&
+          !(following.children?.[0]?.value ?? "").startsWith("=") &&
+          /(?:^|[^=])=$/u.test((node as { value: string }).value);
+        if (highlights && !ownAddress) {
+          written = guardEqualsRuns(written, beforeHighlight);
+        }
         // A `~~~` starting a line opens a fence once the line's indent is gone, and so does
         // strikethrough whose text starts with `~` (`~~` + `~~del` at a line start): ~155 seeds
         // of the million-seed census, `wor` / `········~~~~d` (legacy).
@@ -233,6 +279,23 @@ export function textToMarkdown(
   };
 }
 
+/** Every unescaped `<` in `written` that remark-parse 8's `autoLink` reader would open, escaped. */
+function guardAutoLinkOpeners(written: string): string {
+  if (!written.includes("<")) return written;
+  let result = "";
+  let from = 0;
+  for (let index = 0; index < written.length; index++) {
+    if (written[index] !== "<" || escapedAt(written, index)) continue;
+    let end = index + 1;
+    while (end < written.length && !/[\s<>]/u.test(written[end]!)) end++;
+    if (written[end] !== ">") continue;
+    if (rp8AutoLink(written.slice(index, end + 1)) === undefined) continue;
+    result += `${written.slice(from, index)}\\`;
+    from = index;
+  }
+  return result + written.slice(from);
+}
+
 /** Whether the character at `index` follows an odd run of backslashes. */
 function escapedAt(written: string, index: number): boolean {
   let slashes = 0;
@@ -314,14 +377,16 @@ function guardAmpersands(written: string): string {
  * million-seed census, under both presets). Every `=` with another `=` and then a non-space
  * after it is escaped; the last pair of a run, before whitespace or the end, opens nothing.
  */
-function guardEqualsRuns(written: string): string {
-  const units = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
-  for (let index = 0; index < units.length; index++) {
+function guardEqualsRuns(written: string, beforeHighlight = false): string {
+  const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  const length = units.length;
+  if (beforeHighlight) units.push("=", "=", "x");
+  for (let index = 0; index < length; index++) {
     if (units[index] !== "=" || units[index + 1] !== "=") continue;
     const after = units[index + 2];
     if (after !== undefined && !/^\s$/u.test(after)) units[index] = "\\=";
   }
-  return units.join("");
+  return units.slice(0, length).join("");
 }
 
 /**

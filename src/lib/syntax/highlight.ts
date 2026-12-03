@@ -342,7 +342,10 @@ function emphasisClosesInside(self: TokenizeContext, body: string): boolean {
   const outer = stack.length;
   if (outer === 0) return false;
   try {
-    for (const match of body.matchAll(/\*+|_+/gu)) {
+    // An escaped `*` or `_` is no run (`**==a\*==**` declined, so formatting the strong
+    // around a highlight of `a*` lost the highlight; mutant and grammar census seeds).
+    for (const match of body.matchAll(/\\[\s\S]|\*+|_+/gu)) {
+      if (match[0][0] === "\\") continue;
       const start = match.index;
       const end = start + match[0].length;
       const run = flank(

@@ -57,10 +57,21 @@ export function restoreEdgeSpaces(written: string): string {
  */
 function opensWithStrike(node: { type: string } | undefined): boolean {
   let at = node as
-    { type: string; children?: Array<{ type: string }> } | undefined;
-  while (at?.type === "emphasis" || at?.type === "strong")
+    | { type: string; value?: string; children?: Array<{ type: string }> }
+    | undefined;
+  let depth = 0;
+  while (at?.type === "emphasis" || at?.type === "strong") {
     at = at.children?.[0];
-  return at?.type === "delete";
+    depth++;
+  }
+  if (at?.type === "delete") return true;
+  // Nested attention whose run ends at a letter or digit (`#aa***a***`): the whole run is
+  // left-flanking, so `strict` opens it after the tag as written, but the encoder judges the
+  // outer marker alone, followed by the inner one, and spent itself on the tag's last letter
+  // (`#a&#x61;***a***`, about 40 grammar and mutant census seeds).
+  return (
+    depth > 1 && at?.type === "text" && /^[\p{L}\p{N}]/u.test(at.value ?? "")
+  );
 }
 
 export function tagToMarkdown(

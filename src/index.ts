@@ -678,11 +678,15 @@ export default function remarkObsidian(
   if (preset === "legacy") {
     data.toMarkdownExtensions.push({
       unsafe: [
+        // A line opening `:` then `|` is a delimiter row to remark-parse 8, whose cells may be
+        // `:` alone; GFM's writer escapes a line-start `:` only before `-`, so `| a` / `:|`
+        // (text) came back a table (about 40 mutant census seeds).
+        { atBreak: true, character: ":", after: "[ \\t]*\\|" },
         {
           character: "<",
           // `\[`: a `<` ending a text sees only the next node's first character, and a link
           // written `[...](...)` after it (`\<http://a.>`) is read `<[http://a.>`, an autolink.
-          after: "(?:[^\\s>@]+?(?:@[^\\s>]+|://[^\\s>]*)>|\\[)",
+          after: "(?=[^\\s>@]+?(?:@[^\\s>]+|://[^\\s>]*)>|\\[)",
           inConstruct: "phrasing",
         },
       ],
@@ -700,7 +704,9 @@ export default function remarkObsidian(
   if (opts.inlineFootnotes) {
     data.micromarkExtensions.push(inlineFootnoteSyntax());
     data.fromMarkdownExtensions.push(inlineFootnoteFromMarkdown());
-    data.toMarkdownExtensions.push(inlineFootnoteToMarkdown());
+    data.toMarkdownExtensions.push(
+      inlineFootnoteToMarkdown({ strict: preset === "strict" }),
+    );
   }
   // A footnote label holds `[` and a backslash escapes nothing in it, under both presets and
   // whether inline notes are on or not: the default handler escapes a `[` or `\` in one, and
@@ -729,7 +735,9 @@ export default function remarkObsidian(
   // Callouts are a transform, not a syntax extension, so this is the only
   // half there is -- without it any tree holding one cannot be serialised.
   if (opts.callouts) {
-    data.toMarkdownExtensions.push(calloutToMarkdown());
+    data.toMarkdownExtensions.push(
+      calloutToMarkdown({ strict: preset === "strict" }),
+    );
   }
   if (opts.highlights) {
     data.micromarkExtensions.push(highlightSyntax());
