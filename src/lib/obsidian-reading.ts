@@ -126,7 +126,7 @@ function neutralized(source: string, edits: readonly Edit[]): string {
   let text = source;
   for (const edit of edits) {
     if (edit.kind !== "neutralize") continue;
-    const placeholder = PLACEHOLDERS[source[edit.offset]!];
+    const placeholder = edit.as ?? PLACEHOLDERS[source[edit.offset]!];
     if (placeholder === undefined) continue;
     text =
       text.slice(0, edit.offset) + placeholder + text.slice(edit.offset + 1);
@@ -145,13 +145,18 @@ const PLACEHOLDERS: Readonly<Record<string, string>> = {
   $: "\uE004",
   "^": "\uE005",
 };
-const RESTORE = new Map(
-  Object.entries(PLACEHOLDERS).map(([char, placeholder]) => [
-    placeholder,
-    char,
-  ]),
-);
-const PLACEHOLDER_IN = /[\uE000-\uE005]/u;
+/**
+ * A last-line `$$`'s dollars (`lastLineMathOpener`): no block, but still able to close an inline
+ * formula opened above, which `math-text.ts` lets this placeholder do (never open one).
+ */
+export const CLOSING_DOLLAR = "\uE006";
+const RESTORE = new Map([
+  ...Object.entries(PLACEHOLDERS).map(
+    ([char, placeholder]) => [placeholder, char] as const,
+  ),
+  [CLOSING_DOLLAR, "$"] as const,
+]);
+const PLACEHOLDER_IN = /[\uE000-\uE006]/u;
 
 /** Restore the placeholders in the text of a node's `data.hChildren` hast hint. */
 function restoreHints(nodes: readonly unknown[]): void {
@@ -170,7 +175,7 @@ function restoreHints(nodes: readonly unknown[]): void {
     if (Array.isArray(hast.children)) restoreHints(hast.children);
   }
 }
-const PLACEHOLDER_ALL = /[\uE000-\uE005]/gu;
+const PLACEHOLDER_ALL = /[\uE000-\uE006]/gu;
 
 interface ReadingOptions {
   readonly callouts: boolean;
@@ -180,7 +185,12 @@ interface ReadingOptions {
 }
 
 type Edit =
-  | { readonly kind: "neutralize"; readonly offset: number }
+  | {
+      readonly kind: "neutralize";
+      readonly offset: number;
+      /** A placeholder other than the character's own (`CLOSING_DOLLAR`). */
+      readonly as?: string;
+    }
   | { readonly kind: "split"; readonly offset: number; readonly text: string }
   | { readonly kind: "prefix"; readonly offset: number; readonly text: string }
   | {
@@ -365,7 +375,6 @@ function detect(
         late.push(...lazy);
         if (lazy.length > 0) keepsLazyLines.add(node);
       }
-      if (node.type === "math") edits.push(...containedMathOpener(node, lines));
     }
     // After rule 7, whose lazy lines give the opener a line after it (`> $$` / `lazy`), and not
     // for the `$$` closing a span a paragraph line opened (`> tail $$` / `> x` / `> $$`).
@@ -380,7 +389,13 @@ function detect(
       !closesSpanAbove(node, parent, index)
     ) {
       edits.push(
-        ...lastLineMathOpener(node, parent, lines, nextItemLine.get(parent)),
+        ...lastLineMathOpener(
+          node,
+          parent,
+          lines,
+          nextItemLine.get(parent),
+          index,
+        ),
       );
     }
     if (node.type === "list") {
@@ -615,7 +630,9 @@ function keptLazyLines(
   const marker = node.type === "math" ? "$$" : "%%";
   if (
     node.type === "math"
-      ? opener.trim() !== marker
+      ? // Text after the `$$` too: `> $$a` / `lazy` is a block holding `a` and `lazy` (1.15.0,
+        // live).
+        !/^\$\$[^$\r\n]*$/u.test(opener.trim())
       : !COMMENT_OPENER.test(opener)
   ) {
     return [];
@@ -683,29 +700,6 @@ function visitText(node: Node, onText: (value: string) => void): void {
 }
 
 /**
- * An unclosed `$$` with text after it on its own line is no math inside a quote or list item:
- * `- $$y` and `> $$y^2` are text. At root it is, to the end of the note.
- */
-function containedMathOpener(node: Node, lines: Lines): Edit[] {
-  const position = node.position;
-  if (!position || position.start.offset === undefined) return [];
-  const first = position.start.line;
-  const start = position.start.offset - (lines.starts[first - 1] ?? 0);
-  const opener = (lines.text[first - 1] ?? "").slice(start);
-  if (!opener.startsWith("$$") || opener.slice(2).trim() === "") return [];
-  for (let line = first; line <= position.end.line; line += 1) {
-    const text = (
-      line === first ? opener.slice(2) : (lines.text[line - 1] ?? "")
-    ).trimEnd();
-    if (text.endsWith("$$")) return [];
-  }
-  return [
-    { kind: "neutralize", offset: position.start.offset },
-    { kind: "neutralize", offset: position.start.offset + 1 },
-  ];
-}
-
-/**
  * A bare `$$` on its container's last line opens no math, because LaTeX's block needs a line
  * after its opener: `>$$`, `> $$`, `- $$`, `> - $$`, a callout's `> $$` and `$$` ending a note
  * with no line ending are text, and `> a` / `> $$` and `- a` / `··$$` continue the paragraph
@@ -721,13 +715,17 @@ function lastLineMathOpener(
   parent: Parent,
   lines: Lines,
   nextItem: number | undefined,
+  index: number,
 ): Edit[] {
   const position = node.position;
   if (!position || position.start.offset === undefined) return [];
   const line = position.start.line;
   if (endLine(position.end) !== line) return [];
   const start = position.start.offset - (lines.starts[line - 1] ?? 0);
-  if (!/^\$\$[ \t]*$/u.test((lines.text[line - 1] ?? "").slice(start))) {
+  // Text after the `$$` too: `$` / `$$a` closes the formula on its first `$` and leaves `$a` as
+  // text, as `legacy` reads it (1.15.0, live), where micromark opened a block holding `a`. Not
+  // with another `$` on the line, which is unprobed.
+  if (!/^\$\$[^$\r\n]*$/u.test((lines.text[line - 1] ?? "").slice(start))) {
     return [];
   }
   // The note's last line, past which no line ending stands, or the container's.
@@ -738,9 +736,19 @@ function lastLineMathOpener(
         Math.min(endLine(parent.position.end), (nextItem ?? Infinity) - 1) ===
           line;
   if (!last) return [];
+  // Still able to close a formula opened above: `$` / `··$$` holds `\n··$` in Obsidian, and
+  // `+ $` / `··$$` holds `\n` (1.15.0, live). Not where the block above holds an unpaired `$$`
+  // in its source: Obsidian closes that display span on it (`2) * $$` / `···x $y$` / `···$$`),
+  // which the stand-in would instead pair with a `$` inside.
+  const before = parent.children[index - 1]?.position;
+  const above = before
+    ? lines.text.slice(before.start.line - 1, endLine(before.end)).join("\n")
+    : "";
+  const as =
+    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 ? undefined : CLOSING_DOLLAR;
   return [
-    { kind: "neutralize", offset: position.start.offset },
-    { kind: "neutralize", offset: position.start.offset + 1 },
+    { kind: "neutralize", offset: position.start.offset, as },
+    { kind: "neutralize", offset: position.start.offset + 1, as },
   ];
 }
 
@@ -1261,8 +1269,14 @@ function applyEdits(
   let text = "";
   let cursor = 0;
   let line = 1;
+  // Lines as micromark counts them, `\r` and `\r\n` too (one for the pair, even across parts).
   const append = (part: string): void => {
-    for (const char of part) if (char === "\n") line += 1;
+    for (let at = 0; at < part.length; at += 1) {
+      const previous = at === 0 ? text.at(-1) : part[at - 1];
+      if (part[at] === "\r" || (part[at] === "\n" && previous !== "\r")) {
+        line += 1;
+      }
+    }
     text += part;
   };
   const insertions: Array<{ at: number; length: number; before: number }> = [];
@@ -1294,7 +1308,9 @@ function applyEdits(
       });
       append(edit.text);
     } else if (edit.kind === "neutralize") {
-      append(PLACEHOLDERS[source[edit.offset]!] ?? source[edit.offset]!);
+      append(
+        edit.as ?? PLACEHOLDERS[source[edit.offset]!] ?? source[edit.offset]!,
+      );
       cursor += 1;
     } else {
       const blank = `${edit.text}\n`;
@@ -1414,11 +1430,13 @@ function mapBack(tree: Root, edited: Edited, lines: Lines): void {
   }
 }
 
-/** Zero-based line of an offset. */
+/** Zero-based line of an offset, counting `\r`, `\n` and `\r\n` as micromark does. */
 function lineOfOffset(text: string, offset: number): number {
   let line = 0;
   for (let at = 0; at < offset; at += 1) {
-    if (text[at] === "\n") line += 1;
+    if (text[at] === "\r" || (text[at] === "\n" && text[at - 1] !== "\r")) {
+      line += 1;
+    }
   }
   return line;
 }

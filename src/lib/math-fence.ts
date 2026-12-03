@@ -58,7 +58,10 @@ export function mathFenceTransform(tree: Root, source: string): void {
       (tree.data as { lineOffsets?: Record<number, number> } | undefined)
         ?.lineOffsets ?? {};
     const raw = source.slice(from, to);
-    const sliced = raw.split("\n");
+    // At every line ending micromark counts, `\r` and `\r\n` too: split on `\n` alone, a `\r`
+    // document's block kept its prefixes and closing fence in the value (`$$` / `2` / `$$` read
+    // `\r2\r$$`). Joined with `\n` below, as `legacy` reads it.
+    const sliced = raw.split(/\r\n|\r|\n/u);
     // A trailing newline inside the span is not an empty final body line: the
     // real tokenizer walks indices and stops, where splitting leaves an empty
     // string that showed up as `$$x^2` -> `"x^2\n"`.

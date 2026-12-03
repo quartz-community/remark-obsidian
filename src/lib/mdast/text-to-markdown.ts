@@ -116,6 +116,21 @@ export function textToMarkdown(
                 : unit,
             )
             .join("");
+          // After a footnote reference whose label holds an unpaired `$`, the text's first `$`
+          // pairs with it, as the source spelled it: micromark reads `$[]$` in `[^$[]$$a$` as a
+          // formula and the reference pass rebuilds the label from it. Escaped, `[^$[]\$$a$`
+          // paired nothing and lost the formula after it (about 45 census seeds, strict with
+          // `bareFootnoteRefs`).
+          const before = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
+            { type: string; label?: string } | undefined;
+          if (
+            !legacy &&
+            before?.type === "footnoteReference" &&
+            ((before.label ?? "").match(/\$/gu)?.length ?? 0) % 2 === 1 &&
+            written.startsWith("\\$")
+          ) {
+            written = written.slice(1);
+          }
         }
         // `legacy`: a `<` that opens remark-parse 8's autolink in the WRITTEN text. Its unsafe
         // rule sees the value, but the writer skips that escape when the next character is

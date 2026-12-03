@@ -4523,3 +4523,56 @@ describe("a tab before a closing $ (strict)", () => {
     },
   );
 });
+
+describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
+  // Each answer asked of Obsidian 1.15.0 live (`obsidian-live`).
+  const read = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" });
+    const found: string[] = [];
+    const walk = (node: { type: string; value?: string; children?: [] }) => {
+      if (node.type === "math" || node.type === "inlineMath") {
+        found.push(`${node.type}:${JSON.stringify(node.value)}`);
+      }
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(processor.runSync(processor.parse(md), md) as never);
+    return found;
+  };
+  it.each([
+    // A last-line `$$` holds no block but closes a formula opened above.
+    ["$\n  $$", ['inlineMath:"\\n  $"']],
+    ["+ $\n  $$", ['inlineMath:"\\n"']],
+    // The columns an item's indent leaves of a tab are no part of the value.
+    ["+ $\n\t$", ['inlineMath:"\\n"']],
+    ["+ $\n\t  $$", ['inlineMath:"\\n  $"']],
+    // `$$` and text on the last line: no block either.
+    ["$\n$$a", ['inlineMath:"\\n"']],
+    ["$$a", []],
+    ["> $$a", []],
+    // ...but a block wherever a line follows, a lazy one too.
+    ["> $$a\n> more", ['math:"a\\nmore"']],
+    ["> $$a\nlazy", ['math:"a\\nlazy"']],
+    ["- $$a\n  more", ['math:"a\\nmore"']],
+    [">$\n>$$a\n$", ['math:"a\\n$"']],
+    // Every line ending micromark counts.
+    ["$$\r2\r$$", ['math:"2"']],
+    [">$$2\r=", ['math:"2\\n="']],
+  ] as const)("reads %j as %j", (md, math) => {
+    expect(read(md)).toEqual(math);
+  });
+
+  it.each([
+    ["strict", "+ $\n\t$\n"],
+    ["strict", "+ $\n\t  $$\n"],
+    ["strict", "$\n  $$\n"],
+    ["strict", ">$\n>$$a\n$\n"],
+    ["strict", ">$$2\r="],
+    ["quartz-strict", "[^$[]$$a$\n"],
+    ["quartz-strict", "[^$[$$]$$a$\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});

@@ -36,6 +36,22 @@ import type {
 import { codes, types } from "micromark-util-symbol";
 
 const DOLLAR = codes.dollarSign;
+/**
+ * The reading pass's stand-in for a last-line `$$`'s dollars (`CLOSING_DOLLAR` in
+ * `obsidian-reading.ts`): no block, but it closes a formula opened above as a `$` does (`$` /
+ * `··$$` holds `\n··$` in Obsidian 1.15.0, live). It never opens one, and closes only a
+ * single-dollar formula.
+ */
+const CLOSING_DOLLAR = 0xe006;
+
+/**
+ * Whether `code` can close a formula opened with `size` dollars: a `$`, or the reading pass's
+ * closing stand-in for a single-dollar one. A `$$` span it closed was display math in Obsidian
+ * (`>2) ]$$` / `$` / `>     $$`), which `mathMidlineTransform` territory reads otherwise.
+ */
+function closes(code: Code, size: number): boolean {
+  return code === DOLLAR || (code === CLOSING_DOLLAR && size === 1);
+}
 const BACKSLASH = codes.backslash;
 
 function isDigit(code: Code): boolean {
@@ -189,7 +205,7 @@ function tokenizeMathText(
       return nok(code);
     }
 
-    if (code === DOLLAR) {
+    if (closes(code, sizeOpen)) {
       // A single-dollar span may not close straight after a space or tab -- and a
       // dollar that cannot close is *content*, not the end of the attempt. The scan
       // goes on to look for a closer that can: `$$$], $x^2$` is one span holding
@@ -226,14 +242,13 @@ function tokenizeMathText(
     }
     // micromark spells a tab as the tab and then virtual spaces to the next stop: they carry
     // whatever came before, set after a tab and clear at a line's start, where they are what a
-    // container's indent left of a tab (`+ $a` / `⇥$` is math in Obsidian). They stay in the
-    // value, as before: Obsidian's value drops them (`+ $` / `⇥$` holds `\n`), but without them
-    // `+ $` / `⇥··$$` holds `\n··$`, whose `··$$` line opens a `$$` block once written, where a
-    // neutralized last-line `$$` cannot yet close a formula opened above it (AGENTS.md).
+    // container's indent left of a tab (`+ $a` / `⇥$` is math in Obsidian). And they are no
+    // part of the value: Obsidian's `+ $` / `⇥$` holds `\n` (1.15.0, live), and after a tab
+    // they serialize to nothing anyway. `linePrefix` ends a data run, as a line ending does.
     if (code === codes.virtualSpace) {
-      effects.enter(types.whitespace);
+      effects.enter(types.linePrefix);
       effects.consume(code);
-      effects.exit(types.whitespace);
+      effects.exit(types.linePrefix);
       return between;
     }
 
@@ -260,7 +275,7 @@ function tokenizeMathText(
       code === codes.space ||
       code === codes.horizontalTab ||
       code === codes.virtualSpace ||
-      code === DOLLAR ||
+      closes(code, sizeOpen) ||
       isLineEnding(code)
     ) {
       effects.exit("mathTextData");
@@ -281,7 +296,7 @@ function tokenizeMathText(
   }
 
   function sequenceClose(code: Code): State | undefined {
-    if (code === DOLLAR && sizeClose < sizeOpen) {
+    if (closes(code, sizeOpen) && sizeClose < sizeOpen) {
       effects.consume(code);
       sizeClose++;
       return sequenceClose;
@@ -299,8 +314,9 @@ function tokenizeMathText(
 }
 
 /**
- * Upstream's resolver, unchanged: strips one layer of padding when the span both
- * opens and closes with whitespace, then merges adjacent space and data events.
+ * Upstream's resolver: strips one layer of padding when the span both opens and closes with
+ * whitespace, then merges adjacent space and data events. A virtual space (`linePrefix`) ends a
+ * run as a line ending does, and stays out of the value.
  */
 function resolveMathText(events: Event[]): Event[] {
   let tailExitIndex = events.length - 4;
@@ -334,13 +350,15 @@ function resolveMathText(events: Event[]): Event[] {
     if (enter === undefined) {
       if (
         index !== tailExitIndex &&
-        events[index]?.[1].type !== types.lineEnding
+        events[index]?.[1].type !== types.lineEnding &&
+        events[index]?.[1].type !== types.linePrefix
       ) {
         enter = index;
       }
     } else if (
       index === tailExitIndex ||
-      events[index]?.[1].type === types.lineEnding
+      events[index]?.[1].type === types.lineEnding ||
+      events[index]?.[1].type === types.linePrefix
     ) {
       events[enter]![1].type = "mathTextData";
 
