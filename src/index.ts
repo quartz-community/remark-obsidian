@@ -93,7 +93,6 @@ import { textToMarkdown } from "./lib/mdast/text-to-markdown.js";
 import { math as mathSyntax } from "micromark-extension-math";
 import { mathTextSyntax } from "./lib/syntax/math-text.js";
 import { mathFromMarkdown, mathToMarkdown } from "mdast-util-math";
-import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatter as frontmatterSyntax } from "micromark-extension-frontmatter";
 import {
   frontmatterFromMarkdown,
@@ -337,7 +336,10 @@ const defaultOptions: RemarkObsidianFlags = {
  * all, so the formula became text on the first format. A node `mathDisplayTransform` marked
  * display is written with the double-dollar writer instead.
  */
-function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
+function displayAwareMathToMarkdown(
+  strict: boolean,
+  parse: (markdown: string) => Root,
+): ToMarkdownOptions {
   const single = mathToMarkdown();
   const double = mathToMarkdown({ singleDollarTextMath: false });
   const inline = single.handlers!.inlineMath!;
@@ -507,6 +509,7 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
           near(info.after.slice(0, 1)),
           strict,
           written,
+          parse,
         ) ?? written;
     }
     // Only a formula over lines: one on a single line closes on it, so its `$$` opens no
@@ -537,9 +540,9 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
 /**
  * The first spelling of a one-line formula holding `$` that the preset's reader reads back as
  * that formula between `before` and `after` (a character each, or empty), or `undefined`:
- * remark-parse 8 under `legacy`; under `strict` micromark with the math constructs the preset
- * registers, and only the formula's own fence, which is what marks display math there. The
- * writer's own spelling is asked first.
+ * the processor's own parser (remark-parse 8 under `legacy`, micromark with every registered
+ * extension under `strict`, where only the formula's own fence is tried, which is what marks
+ * display math there). The writer's own spelling is asked first.
  */
 function mathSpelling(
   value: string,
@@ -548,6 +551,7 @@ function mathSpelling(
   after: string,
   strict: boolean,
   written: string,
+  parse: (markdown: string) => Root,
 ): string | undefined {
   const all = [`$${value}$`, `$$${value}$$`, `$$ ${value} $$`, `$ ${value} $`];
   // What the writer chose first, kept wherever it reads back.
@@ -559,12 +563,7 @@ function mathSpelling(
   ];
   for (const candidate of candidates) {
     const text = `${before}${candidate}${after}`;
-    const tree = strict
-      ? fromMarkdown(text, {
-          extensions: [{ ...mathSyntax(), text: { 36: mathTextSyntax() } }],
-          mdastExtensions: [mathFromMarkdown()],
-        })
-      : parseLegacy8(text, legacyDefaults);
+    const tree = parse(text);
     const paragraph = tree.children[0];
     if (tree.children.length !== 1 || paragraph?.type !== "paragraph") {
       continue;
@@ -857,7 +856,12 @@ export default function remarkObsidian(
     data.micromarkExtensions.push({ ...base, text: { 36: mathTextSyntax() } });
     data.fromMarkdownExtensions.push(mathFromMarkdown());
     data.toMarkdownExtensions.push(
-      displayAwareMathToMarkdown(preset === "strict"),
+      // The processor's own parser: remark-parse 8 under `legacy` (`this.parser`), micromark with
+      // every registered extension under `strict`. No transform runs, which a formula's own
+      // reading does not need.
+      displayAwareMathToMarkdown(preset === "strict", (markdown) =>
+        self.parse(markdown),
+      ),
     );
   }
 
