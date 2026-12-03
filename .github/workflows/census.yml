@@ -1,60 +1,93 @@
 name: Invariant census
 
-# The invariant fuzz over seeds 0-999,999, held to a committed baseline: any seed that fails and
-# is not in `test/parity/goldens/census-baseline.json` fails the run. The per-push gate covers
-# 600 seeds and the nightly sweep 5,000 random ones; this is the check that caught 691 and then
-# 104 regressions no other gate saw (AGENTS.md, "Fuzzing").
+# The invariant fuzz held to committed baselines: any seed that fails a violation its baseline
+# does not record fails the run. The per-push gate covers 600 seeds and the nightly sweep 5,000
+# random ones; this is the check that caught 691 and then 104 regressions no other gate saw
+# (AGENTS.md, "Fuzzing").
 #
-# Eight jobs of 125,000 seeds each, since one 4-core runner would take about three hours.
-# Each compares only its own range against the baseline. After a round of fixes, refresh the
-# baseline locally with the full range (about 43 minutes on 16 cores):
+# Three seed spaces, each with its own baseline and range:
+#   grammar    seeds 0-999,999  goldens/census-baseline.json            (`generate.ts`)
+#   mutant     seeds 0-999,999  goldens/census-mutant-baseline.json     (`mutate.ts`)
+#   structure  seeds 0-99,999   goldens/census-structure-baseline.json  (`structure.ts`)
 #
-#   npx tsx --conditions=development test/parity/fuzz/census.ts 0 1000000 --out <dir> \
-#     --baseline test/parity/goldens/census-baseline.json \
-#     --update-baseline test/parity/goldens/census-baseline.json
+# Fanned out over 30 jobs, weighted by measured cost (grammar and mutant about 13 core-hours
+# each, structure about 3.4): about 25 minutes, against about 110 on a 16-core workstation. The
+# free plan runs 20 jobs at once, so the last ten queue. A merge job then reads every shard as
+# one run (`census.ts --merge`): one report per seed space, clusters included, and a candidate
+# baseline, which is written only when no seed is new.
 #
-# which refuses to write while any seed is new, so the baseline only ever records progress.
-# After a change to the invariants themselves, `--reset-baseline` writes it regardless; read the
-# new seeds by violation first (AGENTS.md, "Formatting keeps the tree").
+# Run it on a branch before merging a round of fixes:
 #
-# Two seed spaces, each with its own baseline: `grammar` (`generate.ts`) against
-# `census-baseline.json`, and `mutant` (`mutate.ts`, the grammar's documents with one to three
-# character edits, which reach adjacencies the grammar never writes) against
-# `census-mutant-baseline.json`. Refresh the second with `--generator mutant` and its own file.
+#   gh workflow run census.yml --ref <branch>
+#   gh run download <run-id> -n census-merged -D <dir>   # reports and candidate baselines
 #
-# A third, `structure` (`structure.ts`, container trees six deep), runs seeds 0-99,999 only,
-# against `census-structure-baseline.json`: about 0.4% of its seeds fail, against the grammar's
-# 0.04%, and its documents are three times as long. Eight jobs of 12,500. Widen it as the
-# families it exposes close.
+# Not on push: thirty jobs hold every runner the organisation has for the run, and CI on other
+# pull requests would queue behind them. A newer run on the same ref cancels an older one.
 
 on:
   schedule:
     - cron: "0 3 * * 0"
   workflow_dispatch:
+    inputs:
+      generators:
+        description: "Seed spaces to run, comma-separated"
+        default: "grammar,mutant,structure"
+      shards:
+        description: "Jobs to spread them over"
+        default: "30"
 
 permissions:
   contents: read
 
+concurrency:
+  group: census-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  census:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      generators: ${{ steps.plan.outputs.generators }}
+    steps:
+      - id: plan
+        env:
+          GENERATORS: ${{ inputs.generators || 'grammar,mutant,structure' }}
+          SHARDS: ${{ inputs.shards || '30' }}
+        run: |
+          node - <<'EOF' >> "$GITHUB_OUTPUT"
+          // Range and measured cost per seed space (core-hours over its whole range).
+          const SPACES = {
+            grammar: { count: 1000000, cost: 13 },
+            mutant: { count: 1000000, cost: 13 },
+            structure: { count: 100000, cost: 3.4 },
+          };
+          const chosen = process.env.GENERATORS.split(",").map((g) => g.trim()).filter(Boolean);
+          for (const g of chosen) if (!SPACES[g]) throw new Error(`unknown generator ${g}`);
+          const total = Number(process.env.SHARDS);
+          const cost = chosen.reduce((sum, g) => sum + SPACES[g].cost, 0);
+          const shards = [];
+          for (const g of chosen) {
+            const { count } = SPACES[g];
+            const n = Math.max(1, Math.round((total * SPACES[g].cost) / cost));
+            const size = Math.ceil(count / n);
+            for (let i = 0; i * size < count; i++) {
+              shards.push({ generator: g, index: i, from: i * size, count: Math.min(size, count - i * size) });
+            }
+          }
+          console.log(`shards=${JSON.stringify(shards)}`);
+          console.log(`generators=${JSON.stringify(chosen)}`);
+          EOF
+
+  census:
+    needs: plan
+    name: census (${{ matrix.shard.generator }} ${{ matrix.shard.index }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        generator: [grammar, mutant]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
-        size: [125000]
-        include:
-          - { generator: structure, shard: 0, size: 12500 }
-          - { generator: structure, shard: 1, size: 12500 }
-          - { generator: structure, shard: 2, size: 12500 }
-          - { generator: structure, shard: 3, size: 12500 }
-          - { generator: structure, shard: 4, size: 12500 }
-          - { generator: structure, shard: 5, size: 12500 }
-          - { generator: structure, shard: 6, size: 12500 }
-          - { generator: structure, shard: 7, size: 12500 }
-
+        shard: ${{ fromJson(needs.plan.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -65,27 +98,77 @@ jobs:
 
       - run: npm ci
 
+      # New seeds are judged by the merge job, over the whole range; a shard only sweeps and
+      # shrinks. Its exit status is kept for the log, not the job.
       - name: Census
         run: |
-          from=$(( ${{ matrix.shard }} * ${{ matrix.size }} ))
-          if [ "${{ matrix.generator }}" = grammar ]; then
-            baseline=test/parity/goldens/census-baseline.json
-          else
-            baseline=test/parity/goldens/census-${{ matrix.generator }}-baseline.json
-          fi
-          npx tsx --conditions=development test/parity/fuzz/census.ts "$from" ${{ matrix.size }} \
-            --generator ${{ matrix.generator }} --out census --baseline "$baseline"
+          npx tsx --conditions=development test/parity/fuzz/census.ts \
+            ${{ matrix.shard.from }} ${{ matrix.shard.count }} \
+            --generator ${{ matrix.shard.generator }} --out census || echo "census exited $?"
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
-      - name: Report
-        if: always()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: census-${{ matrix.shard.generator }}-${{ matrix.shard.index }}
+          path: |
+            census/findings.json
+            census/shrunk.json
+          if-no-files-found: error
+          retention-days: 7
+
+  merge:
+    needs: [plan, census]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          cache: npm
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: census-*
+          path: shards
+
+      - name: Merge
+        env:
+          GENERATORS: ${{ join(fromJson(needs.plan.outputs.generators), ' ') }}
         run: |
-          if [ -f census/report.md ]; then cat census/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          status=0
+          for generator in $GENERATORS; do
+            case "$generator" in
+              grammar) count=1000000; baseline=test/parity/goldens/census-baseline.json ;;
+              mutant) count=1000000; baseline=test/parity/goldens/census-mutant-baseline.json ;;
+              structure) count=100000; baseline=test/parity/goldens/census-structure-baseline.json ;;
+            esac
+            dirs=$(ls -d shards/census-"$generator"-* | sort -V | paste -sd, -)
+            expected=$(echo '${{ needs.plan.outputs.shards }}' | node -e \
+              "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).filter(x=>x.generator==='$generator').length))")
+            found=$(echo "$dirs" | tr ',' '\n' | grep -c .)
+            mkdir -p merged/"$generator"
+            if [ "$found" -ne "$expected" ]; then
+              echo "### $generator: $found of $expected shards reported, not merged" >> "$GITHUB_STEP_SUMMARY"
+              status=1
+              continue
+            fi
+            npx tsx --conditions=development test/parity/fuzz/census.ts 0 "$count" \
+              --generator "$generator" --merge "$dirs" --out merged/"$generator" \
+              --baseline "$baseline" \
+              --update-baseline merged/"$generator"/candidate-baseline.json || status=1
+            cat merged/"$generator"/report.md >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit "$status"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: census-${{ matrix.generator }}-${{ matrix.shard }}
-          path: census/
+          name: census-merged
+          path: merged/
           if-no-files-found: ignore
+          retention-days: 30
