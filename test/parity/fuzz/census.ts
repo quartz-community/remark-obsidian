@@ -22,7 +22,11 @@ import { candidates, familyOf, finerCandidates, generalize } from "./shrink.js";
  *
  *   npx tsx --conditions=development test/parity/fuzz/census.ts <from> <count> --out <dir> \
  *     [--workers <n>] [--generator grammar|mutant|structure] [--baseline <dir|file>] \
- *     [--update-baseline <file>] [--reset-baseline <file>]
+ *     [--update-baseline <file>] [--reset-baseline <file>] [--merge <dir,dir,...>]
+ *
+ * `--merge` reads the output directories of runs over parts of `<from>`/`<count>` (CI's shards,
+ * `census.yml`) as one run: their findings and shrunk forms are grouped, reported and held to the
+ * baseline as if one process had swept the whole range. Each run keeps `shrunk.json` for this.
  *
  * Where `invariant-sweep.ts` reports one document per violation, this sizes the problem: every
  * failing (seed, violation family) is shrunk once, under the first configuration it fails, and
@@ -251,6 +255,7 @@ async function main() {
     return at === -1 ? undefined : args.splice(at, 2)[1];
   };
   const out = option("--out");
+  const merge = option("--merge");
   const baseline = option("--baseline");
   const reset = option("--reset-baseline");
   const updateBaseline = option("--update-baseline") ?? reset;
@@ -268,7 +273,7 @@ async function main() {
     !GENERATORS[generator]
   ) {
     process.stderr.write(
-      "usage: census <from> <count> --out <dir> [--workers <n>] [--generator grammar|mutant|structure] [--baseline <dir|file>] [--update-baseline <file>] [--reset-baseline <file>]\n",
+      "usage: census <from> <count> --out <dir> [--workers <n>] [--generator grammar|mutant|structure] [--baseline <dir|file>] [--update-baseline <file>] [--reset-baseline <file>] [--merge <dir,dir,...>]\n",
     );
     process.exit(2);
   }
@@ -279,71 +284,100 @@ async function main() {
       `[${Math.round((Date.now() - started) / 1000)}s] ${line}\n`,
     );
 
-  // 1. Sweep, sharded by seed range.
-  const size = Math.ceil(count / workers);
-  log(
-    `sweeping ${count} ${generator} seeds from ${from} on ${workers} workers`,
-  );
-  await fanOut((worker) => {
-    const start = from + worker * size;
-    const length = Math.max(0, Math.min(size, from + count - start));
-    return [
-      "--sweep-shard",
-      String(start),
-      String(length),
-      path.join(out, `sweep-${worker}.json`),
-      generator,
-    ];
-  }, workers);
   const findings: Finding[] = [];
-  for (let worker = 0; worker < workers; worker++) {
-    const file = path.join(out, `sweep-${worker}.json`);
-    findings.push(...(JSON.parse(fs.readFileSync(file, "utf8")) as Finding[]));
-    fs.rmSync(file);
-  }
-  fs.writeFileSync(path.join(out, "findings.json"), JSON.stringify(findings));
-  const seeds = new Set(findings.map((finding) => finding.seed));
-  log(`${findings.length} failing pairs, ${seeds.size} seeds`);
-
-  // 2. Shrink each (seed, violation family) once, under its first failing configuration.
-  const byKey = new Map<string, { configs: string[] } & Omit<Job, "config">>();
-  for (const finding of findings) {
-    for (const kind of new Set(finding.kinds.map(familyOf))) {
-      const key = `${finding.seed}\u0000${kind}`;
-      const entry = byKey.get(key) ?? {
-        seed: finding.seed,
-        kind,
-        configs: [],
-      };
-      entry.configs.push(finding.config);
-      byKey.set(key, entry);
-    }
-  }
-  const jobs: Job[] = [...byKey.values()].map((entry) => ({
-    ...entry,
-    config: ORDER.find((config) => entry.configs.includes(config))!,
-  }));
-  const jobsPath = path.join(out, "jobs.json");
-  fs.writeFileSync(jobsPath, JSON.stringify(jobs));
-  log(`shrinking ${jobs.length} findings`);
-  await fanOut(
-    (worker) => [
-      "--shrink-shard",
-      jobsPath,
-      String(worker),
-      String(workers),
-      path.join(out, `shrink-${worker}.json`),
-      generator,
-    ],
-    workers,
-  );
   const shrunk: Shrunk[] = [];
-  for (let worker = 0; worker < workers; worker++) {
-    const file = path.join(out, `shrink-${worker}.json`);
-    shrunk.push(...(JSON.parse(fs.readFileSync(file, "utf8")) as Shrunk[]));
-    fs.rmSync(file);
+  const seedsOf = (list: Finding[]) => new Set(list.map((f) => f.seed));
+  if (merge) {
+    // Several runs' directories (shards of one range, as CI runs them), read as one run: their
+    // findings and shrunk forms, grouped, reported and held to the baseline over <from>/<count>.
+    for (const dir of merge.split(",")) {
+      findings.push(
+        ...(JSON.parse(
+          fs.readFileSync(path.join(dir, "findings.json"), "utf8"),
+        ) as Finding[]),
+      );
+      shrunk.push(
+        ...(JSON.parse(
+          fs.readFileSync(path.join(dir, "shrunk.json"), "utf8"),
+        ) as Shrunk[]),
+      );
+    }
+    fs.writeFileSync(path.join(out, "findings.json"), JSON.stringify(findings));
+    log(
+      `merged ${merge.split(",").length} runs: ${findings.length} failing pairs`,
+    );
+  } else {
+    // 1. Sweep, sharded by seed range.
+    const size = Math.ceil(count / workers);
+    log(
+      `sweeping ${count} ${generator} seeds from ${from} on ${workers} workers`,
+    );
+    await fanOut((worker) => {
+      const start = from + worker * size;
+      const length = Math.max(0, Math.min(size, from + count - start));
+      return [
+        "--sweep-shard",
+        String(start),
+        String(length),
+        path.join(out, `sweep-${worker}.json`),
+        generator,
+      ];
+    }, workers);
+    for (let worker = 0; worker < workers; worker++) {
+      const file = path.join(out, `sweep-${worker}.json`);
+      findings.push(
+        ...(JSON.parse(fs.readFileSync(file, "utf8")) as Finding[]),
+      );
+      fs.rmSync(file);
+    }
+    fs.writeFileSync(path.join(out, "findings.json"), JSON.stringify(findings));
+    log(`${findings.length} failing pairs, ${seedsOf(findings).size} seeds`);
+
+    // 2. Shrink each (seed, violation family) once, under its first failing configuration.
+    const byKey = new Map<
+      string,
+      { configs: string[] } & Omit<Job, "config">
+    >();
+    for (const finding of findings) {
+      for (const kind of new Set(finding.kinds.map(familyOf))) {
+        const key = `${finding.seed}\u0000${kind}`;
+        const entry = byKey.get(key) ?? {
+          seed: finding.seed,
+          kind,
+          configs: [],
+        };
+        entry.configs.push(finding.config);
+        byKey.set(key, entry);
+      }
+    }
+    const jobs: Job[] = [...byKey.values()].map((entry) => ({
+      ...entry,
+      config: ORDER.find((config) => entry.configs.includes(config))!,
+    }));
+    const jobsPath = path.join(out, "jobs.json");
+    fs.writeFileSync(jobsPath, JSON.stringify(jobs));
+    log(`shrinking ${jobs.length} findings`);
+    await fanOut(
+      (worker) => [
+        "--shrink-shard",
+        jobsPath,
+        String(worker),
+        String(workers),
+        path.join(out, `shrink-${worker}.json`),
+        generator,
+      ],
+      workers,
+    );
+    for (let worker = 0; worker < workers; worker++) {
+      const file = path.join(out, `shrink-${worker}.json`);
+      shrunk.push(...(JSON.parse(fs.readFileSync(file, "utf8")) as Shrunk[]));
+      fs.rmSync(file);
+    }
+    fs.rmSync(jobsPath);
+    // Kept for `--merge`, which groups several runs' shrunk forms as one.
+    fs.writeFileSync(path.join(out, "shrunk.json"), JSON.stringify(shrunk));
   }
-  fs.rmSync(jobsPath);
+  const seeds = seedsOf(findings);
 
   // 3. Group by violation family, preset and what formatting loses or gains, then merge the
   // groups of one family whose forms generalize to the same string: a key names the node types
@@ -414,8 +448,11 @@ async function main() {
     });
     clusters.set(at, cluster);
   }
+  // Ties by lowest seed, so the order does not depend on how the work was split (`--merge`).
   const ranked = [...clusters.values()].sort(
-    (a, b) => b.seeds.length - a.seeds.length,
+    (a, b) =>
+      b.seeds.length - a.seeds.length ||
+      Math.min(...a.seeds) - Math.min(...b.seeds),
   );
   for (const cluster of ranked) {
     cluster.forms.sort(
@@ -475,8 +512,10 @@ async function main() {
     "",
     `${seeds.size} failing seeds (${((100 * seeds.size) / count).toFixed(2)}%), ` +
       `${findings.length} seed-and-configuration pairs, ${shrunk.length} shrunk, ` +
-      `${ranked.length} clusters; ${Math.round((Date.now() - started) / 60000)} minutes on ` +
-      `${workers} workers.`,
+      `${ranked.length} clusters; ` +
+      (merge
+        ? `merged from ${merge.split(",").length} runs.`
+        : `${Math.round((Date.now() - started) / 60000)} minutes on ${workers} workers.`),
     "",
     ...[...kinds].map(([kind, n]) => `- ${n} \`${kind}\``),
   ];
