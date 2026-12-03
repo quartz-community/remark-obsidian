@@ -754,7 +754,13 @@ function lastLineMathOpener(
   let lazyAbove = line < 2;
   for (let above = line - 1; above >= 1; above -= 1) {
     const text = lines.text[above - 1] ?? "";
-    if (text.trim() === "" || /^[ \t>]*$/u.test(text)) break;
+    // A blank line, or a quote line holding nothing at the `$$` line's own depth. One at
+    // another depth is lazy (`>>>>$` / `····>` / `>>>>]` / `>>>>$$` / `$$`, a block in
+    // Obsidian: a census seed of round 6).
+    if (text.trim() === "") break;
+    if (/^[ \t>]*$/u.test(text) && lead(text) === lead(own.slice(0, start))) {
+      break;
+    }
     if (lead(text) !== lead(own.slice(0, start))) {
       lazyAbove = true;
       break;
@@ -768,12 +774,18 @@ function lastLineMathOpener(
   // With a line following, only the first `$` closes: `>$` / `>$$` / `····a$` holds `\n` and
   // leaves `$`, but `>$` / `>··$$` / `⇥>` (no closing straight after the spaces) is a block
   // there, never `\n··$` (round 6, live).
+  // Only before a line indented four columns, as in the probe: any other line following is
+  // lazy text the block takes (`>$` / `>$$[` / `>m` holds `[\nm`, live), or a `$$` closing it,
+  // where neither dollar closes anything (round-6 census seeds).
+  const next = lines.text[line] ?? "";
+  const indentedAfter = /^(?: {4}|\t)/u.test(next);
+  const first = following && !indentedAfter ? undefined : as;
   return [
-    { kind: "neutralize", offset: position.start.offset, as },
+    { kind: "neutralize", offset: position.start.offset, as: first },
     {
       kind: "neutralize",
       offset: position.start.offset + 1,
-      as: following ? undefined : as,
+      as: following ? undefined : first,
     },
   ];
 }

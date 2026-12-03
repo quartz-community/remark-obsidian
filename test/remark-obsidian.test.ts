@@ -4625,6 +4625,11 @@ describe("census families, round 6", () => {
     // ...but not after a `^` or another bracket, which pair differently.
     ["quartz-strict", "[^[]\\^[]\n"],
     ["quartz-strict", "[^[]^[\\]\n"],
+    // ...and a last-line `$$` closes nothing before lazy text, a `$$` line, or after a lazy
+    // line at another depth.
+    ["strict", ">>>>$\n    >\n>>>>]\n>>>>$$\n$$"],
+    ["strict", ">>>>$\n>>>>$$[\n$$"],
+    ["strict", ">>>>$\n>>>>$$[\n>m"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
