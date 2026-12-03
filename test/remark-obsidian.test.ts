@@ -4572,6 +4572,18 @@ describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
     ["strict", ">$$2\r="],
     ["quartz-strict", "[^$[]$$a$\n"],
     ["quartz-strict", "[^$[$$]$$a$\n"],
+    // A `[` pairing with a label's unpaired `[`, after the reference or the attention ending
+    // in it.
+    ["quartz-strict", "[^[[][[[[]]]]\n"],
+    ["quartz-strict", "*[^[[]*[]\n"],
+    // Formulas holding `$`, written in a spelling the preset's reader reads back.
+    ["legacy", "$$$\\$$a$$\n"],
+    ["legacy", "$\\$\\$$2$\n"],
+    ["strict", "$$$\\$$2$$\n"],
+    ["strict", "$$\\$$\\$$$\n"],
+    // A paragraph after a list or quote ending in a paragraph, in a tight item (legacy).
+    ["legacy", "-\n - a\n  \n a\n"],
+    ["legacy", "- >a\n   \n  a\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });

@@ -93,6 +93,7 @@ import { textToMarkdown } from "./lib/mdast/text-to-markdown.js";
 import { math as mathSyntax } from "micromark-extension-math";
 import { mathTextSyntax } from "./lib/syntax/math-text.js";
 import { mathFromMarkdown, mathToMarkdown } from "mdast-util-math";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatter as frontmatterSyntax } from "micromark-extension-frontmatter";
 import {
   frontmatterFromMarkdown,
@@ -483,7 +484,29 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
   // only through indentation the writer drops (`![` / `········$$y^2` / `····y^2$$`, found by
   // `fuzz/invariant-sweep.ts`), so it is written after an encoded space instead.
   const inlineMath = ((node, parent, state, info) => {
-    const written = write(node, parent, state, info);
+    let written = write(node, parent, state, info);
+    // A formula holding `$` on one line: each preset's reader pairs `$` runs in ways no single
+    // spelling rule follows (`$$$\$$a$$` holds `$\$$a`, `$\$\$$2$` holds `\$\$$2`), and the
+    // upstream writer's longer fence (`$$$`) is no fence to `strict`, which opens with two at
+    // most. So the spelling written is asked of the preset's reader, with the characters
+    // around; where it does not read back as this formula, the first candidate that does is
+    // written instead (about 50 mutant and grammar census seeds, both presets).
+    if (node.value.includes("$") && !/[\r\n]/u.test(node.value)) {
+      // A neighbour that is whitespace, or none, decides nothing and is trimmed by the paragraph.
+      // A `$` there is text's, which is written escaped while math is on, but `info` holds the
+      // last character only.
+      const near = (character: string) =>
+        character === "$" ? "\\$" : /^\S$/u.test(character) ? character : "";
+      written =
+        mathSpelling(
+          node.value,
+          (node as { data?: { display?: boolean } }).data?.display === true,
+          near(info.before.slice(-1)),
+          near(info.after.slice(0, 1)),
+          strict,
+          written,
+        ) ?? written;
+    }
     // Only a formula over lines: one on a single line closes on it, so its `$$` opens no
     // block, and the space was an extra text node (about 50 corpus documents). An empty one
     // still needs it: `$$$$` at a line start opens a block (40 seeds of the million-seed census).
@@ -509,6 +532,65 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
  * math the same miscount wrote `$a\$ $b$` as display math. Such a value is written back with
  * the fence it was read with.
  */
+/**
+ * The first spelling of a one-line formula holding `$` that the preset's reader reads back as
+ * that formula between `before` and `after` (a character each, or empty), or `undefined`:
+ * remark-parse 8 under `legacy`; under `strict` micromark with the math constructs the preset
+ * registers, and only the formula's own fence, which is what marks display math there. The
+ * writer's own spelling is asked first.
+ */
+function mathSpelling(
+  value: string,
+  display: boolean,
+  before: string,
+  after: string,
+  strict: boolean,
+  written: string,
+): string | undefined {
+  const all = [`$${value}$`, `$$${value}$$`, `$$ ${value} $$`, `$ ${value} $`];
+  // What the writer chose first, kept wherever it reads back.
+  const candidates = [
+    written,
+    ...(strict
+      ? all.filter((candidate) => candidate.startsWith("$$") === display)
+      : all),
+  ];
+  for (const candidate of candidates) {
+    const text = `${before}${candidate}${after}`;
+    const tree = strict
+      ? fromMarkdown(text, {
+          extensions: [{ ...mathSyntax(), text: { 36: mathTextSyntax() } }],
+          mdastExtensions: [mathFromMarkdown()],
+        })
+      : parseLegacy8(text, legacyDefaults);
+    const paragraph = tree.children[0];
+    if (tree.children.length !== 1 || paragraph?.type !== "paragraph") {
+      continue;
+    }
+    const kids = paragraph.children.filter(
+      (child) => !(child.type === "text" && child.value === ""),
+    );
+    const math = kids.filter((child) => child.type === "inlineMath");
+    const around = kids
+      .filter((child) => child.type === "text")
+      .map((child) => (child as { value: string }).value)
+      .join("");
+    const one = math.length === 1 ? math[0] : undefined;
+    if (
+      one?.type === "inlineMath" &&
+      one.value === value &&
+      (strict ||
+        ((one.data as { display?: boolean } | undefined)?.display === true) ===
+          display) &&
+      kids.length === 1 + (before ? 1 : 0) + (after ? 1 : 0) &&
+      around === (before + after).replaceAll("\\$", "$")
+    ) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
 function escapedFenceOnly(value: string, fence: string): boolean {
   if (!value.includes("$")) return false;
   // A trailing `$` after whitespace is one the reader stepped over, as it steps over any `$`

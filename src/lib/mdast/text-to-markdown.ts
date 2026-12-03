@@ -132,6 +132,28 @@ export function textToMarkdown(
             written = written.slice(1);
           }
         }
+        // So does a `[` after a label holding more `[` than `]`, directly or as the last thing in
+        // attention: `[^[[][[[[]]]]` and `*[^[[]*[]` paired that `[` in micromark's first read,
+        // and escaped they lost a wikilink or emphasis (about 20 mutant and grammar census
+        // seeds, strict with `bareFootnoteRefs`).
+        if (!legacy && written.startsWith("\\[")) {
+          let reference = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
+            { type: string; label?: string; children?: unknown[] } | undefined;
+          while (
+            reference &&
+            (reference.type === "emphasis" || reference.type === "strong")
+          ) {
+            reference = reference.children?.at(-1) as typeof reference;
+          }
+          const label = reference?.label ?? "";
+          if (
+            reference?.type === "footnoteReference" &&
+            (label.match(/\[/gu)?.length ?? 0) >
+              (label.match(/\]/gu)?.length ?? 0)
+          ) {
+            written = written.slice(1);
+          }
+        }
         // `legacy`: a `<` that opens remark-parse 8's autolink in the WRITTEN text. Its unsafe
         // rule sees the value, but the writer skips that escape when the next character is
         // escaped anyway, and the reader takes backslashes raw: `[<*://>]` came back `\[<\*://>]`,
