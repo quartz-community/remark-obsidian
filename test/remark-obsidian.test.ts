@@ -4587,6 +4587,8 @@ describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
     // A tag before attention opening with a literal `~` (strict).
     ["strict", "#aa*~*\n"],
     ["strict", "#aa**~a**\n"],
+    // An autolink holding an `&` that names no reference (legacy).
+    ["legacy", "<#@&a>\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
