@@ -212,11 +212,27 @@ function tokenizeMathText(
       return sequenceClose(code);
     }
 
-    if (code === codes.space) {
-      effects.enter("space");
+    // A tab too: `x $a⇥$ y` and `$` / `⇥$` are text in Obsidian, as `x $a $ y` is (1.15.0,
+    // live). Not the columns a container's indent leaves of a tab (micromark's virtual spaces):
+    // `+ $a` / `⇥$` is math there, the item taking the whole tab as its indent.
+    // Its own token type, so the padding strip below still takes spaces only, as upstream's.
+    if (code === codes.space || code === codes.horizontalTab) {
+      const type = code === codes.space ? "space" : types.whitespace;
+      effects.enter(type);
       effects.consume(code);
-      effects.exit("space");
+      effects.exit(type);
       afterSpace = true;
+      return between;
+    }
+    // micromark spells a tab as the tab and then virtual spaces to the next stop: they carry
+    // whatever came before, set after a tab and clear at a line's start. And they are no part of
+    // the value: at a line's start they are what a container's indent left of a tab, which
+    // CommonMark strips from a continuation line (`+ $` / `⇥$` holds a line ending, as in
+    // Obsidian, where it held two spaces too); after a tab they serialize to nothing anyway.
+    if (code === codes.virtualSpace) {
+      effects.enter(types.linePrefix);
+      effects.consume(code);
+      effects.exit(types.linePrefix);
       return between;
     }
 
@@ -241,6 +257,8 @@ function tokenizeMathText(
     if (
       code === null ||
       code === codes.space ||
+      code === codes.horizontalTab ||
+      code === codes.virtualSpace ||
       code === DOLLAR ||
       isLineEnding(code)
     ) {
@@ -280,8 +298,9 @@ function tokenizeMathText(
 }
 
 /**
- * Upstream's resolver, unchanged: strips one layer of padding when the span both
- * opens and closes with whitespace, then merges adjacent space and data events.
+ * Upstream's resolver: strips one layer of padding when the span both opens and closes with
+ * whitespace, then merges adjacent space and data events. A virtual space (`linePrefix`) ends a
+ * run as a line ending does, and stays out of the value.
  */
 function resolveMathText(events: Event[]): Event[] {
   let tailExitIndex = events.length - 4;
@@ -315,13 +334,15 @@ function resolveMathText(events: Event[]): Event[] {
     if (enter === undefined) {
       if (
         index !== tailExitIndex &&
-        events[index]?.[1].type !== types.lineEnding
+        events[index]?.[1].type !== types.lineEnding &&
+        events[index]?.[1].type !== types.linePrefix
       ) {
         enter = index;
       }
     } else if (
       index === tailExitIndex ||
-      events[index]?.[1].type === types.lineEnding
+      events[index]?.[1].type === types.lineEnding ||
+      events[index]?.[1].type === types.linePrefix
     ) {
       events[enter]![1].type = "mathTextData";
 

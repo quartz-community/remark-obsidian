@@ -4490,3 +4490,36 @@ describe("census families, round 4", () => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
 });
+
+describe("a tab before a closing $ (strict)", () => {
+  // Asked of Obsidian 1.15.0 live (`obsidian-live`): a tab blocks a single-dollar closer as a
+  // space does, but the columns a list item's indent leaves of a tab do not.
+  it.each([
+    ["x $a\t$ y", false],
+    ["x $a\t\t$ y", false],
+    ["$\n\t$", false],
+    ["x $a\tb$ y", true],
+    ["+ $\n\t$", true],
+    ["+ $a\n\t$", true],
+    ["1. $a\n\t$", true],
+    ["x $a$ y", true],
+    ["x $a $ y", false],
+  ] as const)("%j holds math: %s", (md, math) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" });
+    expect(
+      JSON.stringify(processor.runSync(processor.parse(md), md)).includes(
+        '"type":"inlineMath"',
+      ),
+    ).toBe(math);
+  });
+
+  it.each([
+    ["strict", "+ $\n\t$\n"],
+    ["strict", "x $a\t$ y\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});
