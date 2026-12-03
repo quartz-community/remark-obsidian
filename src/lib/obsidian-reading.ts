@@ -748,8 +748,18 @@ function lastLineMathOpener(
   // and `>[` / `[^3]:$$` / `>··$$` as text, and `>$` / `>··$$` / `⇥>` as a block (live).
   const lead = (text: string) => /^[ \t>]*/u.exec(text)![0].replace(/\s/gu, "");
   const own = lines.text[line - 1] ?? "";
-  const lazyAbove =
-    line < 2 || lead(lines.text[line - 2] ?? "") !== lead(own.slice(0, start));
+  // Any line above, up to the nearest blank one, read off the source rather than this round's
+  // tree, where a label below a paragraph is still its own block: `>>[` / `[^3]:$$` / `>>[` /
+  // `>>··$$` is text too (live), its formula opening on the lazy line.
+  let lazyAbove = line < 2;
+  for (let above = line - 1; above >= 1; above -= 1) {
+    const text = lines.text[above - 1] ?? "";
+    if (text.trim() === "" || /^[ \t>]*$/u.test(text)) break;
+    if (lead(text) !== lead(own.slice(0, start))) {
+      lazyAbove = true;
+      break;
+    }
+  }
   const following = (lines.text[line] ?? "").trim() !== "";
   const as =
     (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || lazyAbove || following

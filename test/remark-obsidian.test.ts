@@ -4602,6 +4602,7 @@ describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
     ["strict", ">$$\n\t$^\n>  $$\n"],
     ["strict", "2) ]$$\nb\n\t   $$\n"],
     ["strict", ">[\n[^3]:$$\n>  $$\n"],
+    ["strict", ">>[\n[^3]:$$\n>>[\n>>  $$\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
