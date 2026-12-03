@@ -49,10 +49,21 @@ export function tagAgainstTextTransform(tree: Root, source: string): void {
     // Rebuilt in one pass rather than spliced per tag, which is quadratic in a long paragraph.
     const out: RootContent[] = [];
     let merging = false;
+    // A tag straight after a tag stands because that one has just ended, so it goes with it:
+    // `[#a#b` kept `b` as a tag after `[#a` became text, where `legacy` and Obsidian read no tag
+    // at all (a mutant census family).
+    let previousDemoted = false;
     kids.forEach((kid, index) => {
       const last = out[out.length - 1] as Text | undefined;
+      const previous = kids[index - 1];
       const demoted =
-        kid.type === "tag" && literalBefore(kids, index, parent, source);
+        kid.type === "tag" &&
+        ((previousDemoted &&
+          previous?.type === "tag" &&
+          previous.position?.end.offset !== undefined &&
+          previous.position.end.offset === kid.position?.start.offset) ||
+          literalBefore(kids, index, parent, source));
+      previousDemoted = demoted;
       if (last && (demoted || (merging && kid.type === "text"))) {
         last.value +=
           kid.type === "text"

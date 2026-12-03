@@ -49,7 +49,11 @@ export function wikilinkToMarkdown(): Options {
           path === "" && heading === "" && alias === ""
             ? " "
             : `${path}${heading}${alias}`;
-        const written = `${prefix}[[${body}]]`;
+        // A body ending in `]` closed at that `]` and the next: `[[a] ]]` (target `a]`, trailing
+        // whitespace trimmed) was written `[[a]]]`, a link to `a` and a `]` (about 100 mutant
+        // census seeds). The space is trimmed again on reading. A lone `]` needs none: the empty
+        // target at the first `]]` is no wikilink, so `[[]]]` already reads as written.
+        const written = `${prefix}[[${body}${body.length > 1 && body.endsWith("]") ? " " : ""}]]`;
 
         // A table cell ends at the first unescaped pipe, and this handler
         // builds its own string rather than going through `state.safe`, so

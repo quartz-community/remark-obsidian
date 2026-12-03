@@ -149,7 +149,7 @@ function labelText(
 ): Text | undefined {
   if (start === undefined) return undefined;
 
-  const end = firstContentOffset(definition);
+  const end = firstContentOffset(definition, start);
   if (end === undefined || end <= start) return undefined;
 
   return {
@@ -162,8 +162,16 @@ function labelText(
   };
 }
 
-/** The offset of the deepest first descendant that has one, read down a loop, not a recursion. */
-function firstContentOffset(node: Positioned): number | undefined {
+/**
+ * Where the content starts: the shallowest first descendant placed past the label, read down a
+ * loop, not a recursion, else the deepest placed one. The deepest alone is inside any opener:
+ * `[^a]:` / `····[^b]:==a==` sliced the label to the highlight's text, `[^b]:==`, a text over the
+ * highlight's `==` (a `structure` census family).
+ */
+function firstContentOffset(
+  node: Positioned,
+  after: number,
+): number | undefined {
   const chain: Positioned[] = [];
   for (
     let child = node.children?.[0] as Positioned | undefined;
@@ -171,6 +179,10 @@ function firstContentOffset(node: Positioned): number | undefined {
     child = child.children?.[0] as Positioned | undefined
   ) {
     chain.push(child);
+  }
+  for (const link of chain) {
+    const offset = link.position?.start.offset;
+    if (offset !== undefined && offset > after) return offset;
   }
   for (let at = chain.length - 1; at >= 0; at--) {
     const offset = chain[at]!.position?.start.offset;

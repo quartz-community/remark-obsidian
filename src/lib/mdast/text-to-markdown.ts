@@ -2,6 +2,7 @@ import type { Node } from "unist";
 import { defaultHandlers, type Options } from "mdast-util-to-markdown";
 import { colourMarkerLength } from "../colour-marker.js";
 import { parentOf } from "./attention-to-markdown.js";
+import { EDGE_SPACE, EDGE_TAB } from "./tag-to-markdown.js";
 
 /**
  * The text writer, registered whatever is on: its backslash repair applies to every document,
@@ -61,7 +62,10 @@ export function textToMarkdown(
         // encoding (`[^https://e.test/p]` over `⍽`).
         // A literal U+2E7F is the tag writer's end marker (`TAG_END`), so it is spelled as a
         // reference the root writer does not remove.
-        written = written.replace(/\u2E7F/gu, "&#11903;");
+        written = written
+          .replace(/\u2E7F/gu, "&#11903;")
+          .replace(/\u2E7E/gu, "&#11902;")
+          .replace(/\u2E7D/gu, "&#11901;");
         written = guardAmpersands(
           legacy ? guardBlankLines(written, afterBreak, info.after) : written,
         );
@@ -167,6 +171,19 @@ export function textToMarkdown(
         ) {
           return "";
         }
+        // After a word, under `legacy`, the whitespace stays, as stand-ins the encoder leaves
+        // alone (`EDGE_SPACE`).
+        if (
+          legacy &&
+          next?.type === "tag" &&
+          /^[ \t]+$/u.test((node as { value: string }).value) &&
+          (parent?.type === "emphasis" || parent?.type === "strong") &&
+          parent.children[0] === node
+        ) {
+          return (node as { value: string }).value.startsWith("\t")
+            ? EDGE_TAB
+            : EDGE_SPACE;
+        }
         // The pair may also close in a later text, across line breaks: `[^1` / `1]#tag` holds
         // `[^1`, a break, `1]` and the tag (found by the million-seed census).
         const closesLater = pairClosesBeforeTag(
@@ -189,10 +206,50 @@ export function textToMarkdown(
               : written.slice(0, opener) + written.slice(opener + 1);
           }
         }
+        // Any ASCII punctuation before a tag holds it off as literal text (`x ^#a`, `x (#a`, both
+        // presets), so a text ending in one before a tag ended in an escape or a construct's end
+        // in the source. The writer drops escapes CommonMark does not need: `\^#a` came back
+        // `^#a`, and `[*a*]#a`, its `[` escaped, `\[*a*]#a` (about 100 mutant census seeds).
+        // Read off the node's own value, so an encoded character's `;` is never escaped, and not
+        // where the text's own bracket pair closes before the tag (spelled bare above).
+        const value = (node as { value: string }).value;
+        const last = value.at(-1) ?? "";
+        if (
+          next?.type === "tag" &&
+          /^[!-/:-@[-`{-~]$/u.test(last) &&
+          written.endsWith(last) &&
+          !escapedAt(written, written.length - 1) &&
+          !(
+            last === "]" &&
+            (closesOwnPair(written) ||
+              closesEarlierPair(node as never, siblings as never))
+          )
+        ) {
+          written = `${written.slice(0, -1)}\\${last}`;
+        }
         return written;
       },
     },
   };
+}
+
+/** Whether the character at `index` follows an odd run of backslashes. */
+function escapedAt(written: string, index: number): boolean {
+  let slashes = 0;
+  while (index - slashes - 1 >= 0 && written[index - slashes - 1] === "\\") {
+    slashes++;
+  }
+  return slashes % 2 === 1;
+}
+
+/** Whether the `]` ending `written` closes a bare `[` in it, with no `]` between. */
+function closesOwnPair(written: string): boolean {
+  for (let index = written.length - 2; index >= 0; index--) {
+    const character = written[index];
+    if (character === "]") return false;
+    if (character === "[" && !escapedAt(written, index)) return true;
+  }
+  return false;
 }
 
 /**
@@ -291,6 +348,29 @@ function pairClosesBeforeTag(
     const close = value.indexOf("]");
     if (close === -1) continue;
     return close === value.length - 1 && siblings[index + 1]?.type === "tag";
+  }
+  return false;
+}
+
+/**
+ * Whether the `]` ending `node` closes a `[` in an earlier text across line breaks, which
+ * `pairClosesBeforeTag` spells bare (`[` / `]#a~~]~~`, a mutant census seed): escaped, the `]`
+ * no longer closed it, and the strikethrough after the tag paired differently.
+ */
+function closesEarlierPair(
+  node: { value: string },
+  siblings: Array<{ type: string; value?: string }>,
+): boolean {
+  if (/[[\]]/u.test(node.value.slice(0, -1))) return false;
+  for (let index = siblings.indexOf(node as never) - 1; index >= 0; index--) {
+    const sibling = siblings[index]!;
+    if (sibling.type === "break") continue;
+    if (sibling.type !== "text") return false;
+    const value = sibling.value ?? "";
+    if (value.includes("[")) {
+      return pairClosesBeforeTag(sibling as { value: string }, siblings);
+    }
+    if (value.includes("]")) return false;
   }
   return false;
 }

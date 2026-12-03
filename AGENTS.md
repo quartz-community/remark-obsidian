@@ -1167,6 +1167,8 @@ The grammar reaches no path `structure` misses; `mutant` one or two. 11% of `str
 coverage 99.2%; about 25 minutes on 14 workers, most of it shrinking). 3,833 of the failing seeds
 are `strict` spans ending past their parent, nearly all inside a footnote definition
 (`[^3]:` / `⇥>* `, `[^2]:>` / `····>  >`, `[^2]: ` / `[]:`). Widen the range as those close.
+They did: the census now covers seeds 0-99,999 (eight weekly jobs of 12,500; see "The structure
+census at 100,000 seeds" below).
 
 **The largest of them was one pass** (`definition-end-before-label.ts`). It ends a definition at
 a quoted line that opens a block, and its prefix strip took any leading whitespace, so a quote
@@ -1260,6 +1262,58 @@ line. Censuses over the round, against the baselines before it: structure 393 ->
 seeds, mutant 2,857 -> **2,730**, grammar 372 -> **360**, 0 new in mutant and grammar.
 Structure's 4 new seeds (1649, 4613, 9111, 10094) fail on `main` in other spellings, which the
 column fix made reachable, so that baseline was written from the run directly.
+
+**The structure census at 100,000 seeds** (main `ce19e04`): 538 failing seeds (0.54%, the same rate
+as at 20,000), 58 clusters, 17 minutes on 16 workers. Fixed from it and from the mutant census's
+largest clusters:
+
+- **`legacy` autolinks are written as remark-parse 8 reads them.** `mdast-util-to-markdown` offers
+  `<...>` by CommonMark's rules: `<mailto:@a>` (text `@a`) came back `<@a>`, text, and `<<://>`
+  came back `[<://](<://)` (about 1,040 mutant seeds). The writer simulates rp8's `autoLink`
+  reader and writes `<text>`, else `<url>`. A text `<` opening what that reader takes, or before
+  `[` (a `<` ending a text sees only the next node's first character), is escaped.
+- **GFM's email literal allows a leading dot** in the domain (`a@.a`; micromark's `emailDomain`),
+  which `<a@.a>` is not, so it is written bare (`strict`).
+- **Every ASCII punctuation character before a tag holds it off** (all 32, both presets), so a
+  text ending in one before a tag was escaped in the source: `\^#a` and `[*a*]#a` keep their
+  escape. Under `legacy`, `a* #a*`'s edge space is written raw: attention runs are written by the
+  parent's `containerPhrasing`, never the emphasis handler (a wrapper there is inert), so the text
+  writer emits a stand-in (U+2E7E / U+2E7D) that the root writer restores, as `TAG_END` does.
+  Under `strict`, a tag chained straight after one `tagAgainstText` made text goes with it.
+- **A wikilink body ending in `]`** keeps a space before its closer (`[[a] ]]`); a lone `]` needs
+  none.
+- **Footnote labels are written raw whatever the options**: registered only with inline notes,
+  `[^\]:` doubled its backslash every format with them off.
+- **A tight item's quote, list or callout before a paragraph** (`* >a` / `  >` / `  a`):
+  `joinDefaults` joins tight children with no blank line, which made the paragraph lazy. A quote
+  ends on an empty `>` line; a list or callout takes a blank line (mdast counts it as the inner
+  list's). Only where the block ends in a paragraph or a callout title -- a first version without
+  that condition moved 21 referee documents' formatting for nothing, a list ending in a fence.
+- **Formulas over lines:** a line that would underline is indented four columns, not joined
+  (`$` / `=$` came back `$ =$`); a tab anywhere in a line's indent becomes four spaces; under
+  `strict`, a `$` formula whose value opens or closes with a space keeps the line endings strict
+  strips. Not for a whitespace-only formula, still left by decision: converting its tabs broke
+  structure seed 2211's fixed point.
+- **`strict` parse:** a footnote definition interrupting a one-line callout title gets the title's
+  blank line (`> [!a]` / `> [^a]: 0.` defined the text `0.`; `legacy` holds a list); a flow `%%`
+  comment closes at a closer behind indentation with a tail (` %%a`), as `legacy` does; a
+  continued label (`definitionNestedLabel`) ends at its content's outermost start, not inside a
+  highlight's `==`.
+- **The tree check sets aside a table cell's edge whitespace** (`|\ |` under `legacy`, about 270
+  mutant seeds), as it does a paragraph's.
+
+Against main, 111 of 93,225 fingerprints moved, their invariant failures 19 -> 0; strict-measure
+and the contract unchanged. Censuses against the baselines before the round: structure (0-99,999,
+against main's run) 538 -> **356** failing seeds, mutant 2,730 -> **749**, grammar 360 -> **284**,
+0 new in mutant and grammar. The first run on the round found 102 new seeds, every one this
+round's own rules applied too widely: the leading-dot email under `legacy` (79), the `$\n…\n$`
+spelling moving a first line to a line start or blanking a whitespace-only last line, a closer's
+tab indent converted (`strict` closes `$a` / `⇥$` after a tab, not after spaces), and a `]`
+closing an earlier text's `[` escaped before a tag. Structure's one new seed, 99870
+(`>>>>[^a]:%%` / `>>>>······%%%%`), fails on `main` too; main's run did not record it, cause not
+found, so that baseline was written from the run directly. Two traps: a background `pkill -f` / `pgrep -f` on a pattern its own
+command line holds kills the shell running it (use `[f]uzz/census.ts`), and a census restarted
+after such a kill ran on the worktree's OLD checkout -- confirm the commit it printed.
 
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`

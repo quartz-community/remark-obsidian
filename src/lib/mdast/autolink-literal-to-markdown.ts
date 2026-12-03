@@ -56,7 +56,7 @@ function isCommonMarkEmail(value: string): boolean {
  * punctuation -- so `a@b_c.com` and `a@b-.com` are links to GFM and addresses
  * CommonMark would never autolink.
  */
-function isGfmLiteralEmail(value: string): boolean {
+function isGfmLiteralEmail(value: string, strict = false): boolean {
   const at = value.lastIndexOf("@");
   if (at < 1 || at === value.length - 1) return false;
 
@@ -64,20 +64,31 @@ function isGfmLiteralEmail(value: string): boolean {
     if (!LOCAL.has(character)) return false;
   }
 
+  // micromark's `emailDomain` (`micromark-extension-gfm-autolink-literal`, `syntax.js`): letters,
+  // digits, `-` and `_`, and dots each followed by a letter or digit -- a leading one too, so
+  // `a@.a` is a link, which written `<a@.a>` was not (CommonMark's labels are never empty) and
+  // grew a pair of angles every format (47 mutant census seeds). It needs a dot and ends in a
+  // LETTER. `strict` only: remark-parse 8 reads `<a@.a>` as a link, and bare, a closing `*`
+  // before it encodes the address's first letter (`*]*&#x61;@.a`, 79 mutant census seeds).
   const domain = value.slice(at + 1);
   if (!domain.includes(".")) return false;
-  if (!isAlphanumeric(domain[domain.length - 1] ?? "")) return false;
+  if (!strict && domain.startsWith(".")) return false;
+  if (
+    !(strict ? /[a-z]/iu : /[a-z\d]/iu).test(domain[domain.length - 1] ?? "")
+  ) {
+    return false;
+  }
 
-  for (const label of domain.split(".")) {
-    if (label.length === 0) return false;
-    for (const character of label) {
-      if (
-        !isAlphanumeric(character) &&
-        character !== "-" &&
-        character !== "_"
-      ) {
-        return false;
-      }
+  for (let index = 0; index < domain.length; index++) {
+    const character = domain[index]!;
+    if (character === ".") {
+      if (!isAlphanumeric(domain[index + 1] ?? "")) return false;
+    } else if (
+      !isAlphanumeric(character) &&
+      character !== "-" &&
+      character !== "_"
+    ) {
+      return false;
     }
   }
 
@@ -156,6 +167,58 @@ function opensAttentionBare(link: Link, text: string): boolean {
   }
 }
 
+/**
+ * The link remark-parse 8's `autoLink` reader (`src/rp8/vendor/remark-parse/tokenize/auto-link.ts`)
+ * makes of `written`, when it reads all of it as one: `<`, a run up to `@` or `:` with a `/` two
+ * on, then a run up to `>`. An address with `@` that does not open with `mailto:` gains it in the
+ * URL; one that does loses it from the text. An `&` is decoded in both, so it is refused here.
+ */
+function rp8AutoLink(
+  written: string,
+): { url: string; text: string } | undefined {
+  if (!written.startsWith("<") || !written.endsWith(">")) return undefined;
+  const inner = written.slice(1, -1);
+  if (inner.includes("&") || /[\s>]/u.test(inner)) return undefined;
+  let index = 0;
+  while (
+    index < inner.length &&
+    inner[index] !== "@" &&
+    !(inner[index] === ":" && inner[index + 1] === "/")
+  ) {
+    index++;
+  }
+  if (index === 0 || index === inner.length) return undefined;
+  const at = inner[index] === "@";
+  // The reader steps past `:` and requires a `/` one further on, then takes it.
+  if (!at && inner[index + 2] !== "/") return undefined;
+  const restFrom = at ? index + 1 : index + 2;
+  if (restFrom >= inner.length) return undefined;
+  if (!at) {
+    return { url: inner, text: inner };
+  }
+  return inner.slice(0, MAILTO.length).toLowerCase() === MAILTO
+    ? { url: inner, text: inner.slice(MAILTO.length) }
+    : { url: MAILTO + inner, text: inner };
+}
+
+/**
+ * How `legacy` writes a link as `<...>`, or `undefined` to leave it to the default handler.
+ * `mdast-util-to-markdown` offers the shorthand by CommonMark's rules, which are not
+ * remark-parse 8's: `<mailto:@a>` (text `@a`) came back `<@a>`, which reads as text, and
+ * `<<://>` came back `[<://](<://)`, an unclosed angle destination (about 1,040 mutant census
+ * seeds). So the text in angles is written where the reader makes this link of it, and
+ * otherwise the destination, which the reader turns into the same text by stripping `mailto:`.
+ */
+function rp8AutoLinkSpelling(node: Link, text: string): string | undefined {
+  const same = (read: { url: string; text: string } | undefined) =>
+    read !== undefined && read.url === node.url && read.text === text;
+  const short = `<${text}>`;
+  if (same(rp8AutoLink(short))) return short;
+  const long = `<${node.url}>`;
+  if (same(rp8AutoLink(long))) return long;
+  return undefined;
+}
+
 /** The single text child of a link, when that is all it has. */
 function soleText(node: Link): string | undefined {
   if (node.children.length !== 1) return undefined;
@@ -218,7 +281,7 @@ export function autolinkLiteralToMarkdown(
           !node.title &&
           node.url === MAILTO + text &&
           !isCommonMarkEmail(text) &&
-          isGfmLiteralEmail(text)
+          isGfmLiteralEmail(text, options.strict)
         ) {
           return text;
         }
@@ -229,6 +292,10 @@ export function autolinkLiteralToMarkdown(
           opensAttentionBare(node, text)
         ) {
           return text;
+        }
+        if (!options.strict && text !== undefined && !node.title) {
+          const spelled = rp8AutoLinkSpelling(node, text);
+          if (spelled !== undefined) return spelled;
         }
         const written = (defaultHandlers.link as Handle)(
           node,

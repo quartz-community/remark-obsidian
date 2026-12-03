@@ -32,6 +32,24 @@ export function removeTagEnds(written: string): string {
 }
 
 /**
+ * Stand-ins for a space and a tab opening attention before a tag, under `legacy`, which the root
+ * writer turns back (`restoreEdgeSpaces`). remark-parse 8 reads `a* #a*` as emphasis holding a
+ * space and a tag, and the encoder spelled that space `&#x20;` (CommonMark's flanking rule), a
+ * reference no tag can follow: `&#x61;*&#x20;#a*` lost its tag (about 50 mutant census seeds).
+ * Unassigned characters, which the encoder reads as neither whitespace nor punctuation, and
+ * `textToMarkdown` writes a literal one as a reference.
+ */
+export const EDGE_SPACE = "\u2E7E";
+export const EDGE_TAB = "\u2E7D";
+
+/** The written document with every edge stand-in between a marker and a `#` restored. */
+export function restoreEdgeSpaces(written: string): string {
+  return written.replace(/(?<=[*_])[\u2E7D\u2E7E](?=#)/gu, (match: string) =>
+    match === EDGE_TAB ? "\t" : " ",
+  );
+}
+
+/**
  * Whether attention opens with strikethrough, through any first children. micromark lets a `~`
  * after a marker open it whatever precedes (`attentionMarkers`, for markers other constructs
  * register), so `#tag**~~del~~**` is a tag and strong under `strict` too and needs no

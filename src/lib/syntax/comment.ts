@@ -8,6 +8,9 @@ import type {
 } from "micromark-util-types";
 
 const PERCENT = 37;
+/** A space, and micromark's codes for a tab and the virtual spaces it expands to. */
+const isIndent = (code: Code): boolean =>
+  code === 32 || code === -2 || code === -1;
 const LINE_FEED = -4;
 const CARRIAGE_RETURN = -3;
 const CARRIAGE_RETURN_LINE_FEED = -5;
@@ -244,6 +247,14 @@ function tokenizeFlow(
     partial: true,
   };
 
+  /**
+   * Whether the line holds only whitespace before `code`. A closer behind indentation alone
+   * (`%%x` / `y` / `·%%a`) closes as one at the line's start does: rejected as mid-line, the
+   * comment fell back to a paragraph and `·%%a` opened a new one, where `legacy` and Obsidian
+   * close there and read `a` after it (a `structure` census family).
+   */
+  let lineBlank = true;
+
   return checkOpeningLine;
 
   function checkOpeningLine(code: Code): State | undefined {
@@ -266,6 +277,7 @@ function tokenizeFlow(
   }
 
   function beforeContentChunk(code: Code): State | undefined {
+    lineBlank = true;
     if (code === null) {
       effects.exit("comment");
       return ok(code);
@@ -292,6 +304,7 @@ function tokenizeFlow(
   }
 
   function startContent(code: Code): State | undefined {
+    lineBlank = false;
     effects.enter("commentContent");
     effects.consume(code);
     return contentChunk;
@@ -307,7 +320,7 @@ function tokenizeFlow(
     if (code === PERCENT) {
       return effects.attempt(
         flowClose,
-        closeAfterMidLine,
+        lineBlank ? closeAfterIndent : closeAfterMidLine,
         contentConsume,
       )(code);
     }
@@ -321,6 +334,7 @@ function tokenizeFlow(
       )(code);
     }
 
+    if (!isIndent(code)) lineBlank = false;
     effects.consume(code);
     return contentChunk;
   }
@@ -331,6 +345,7 @@ function tokenizeFlow(
       effects.exit("comment");
       return ok(code);
     }
+    lineBlank = false;
     effects.consume(code);
     return contentChunk;
   }
@@ -368,6 +383,11 @@ function tokenizeFlow(
     }
     effects.consume(code);
     return absorbCloserLine;
+  }
+
+  /** After a closer behind indentation: as at the line's start, its tail is absorbed. */
+  function closeAfterIndent(code: Code): State | undefined {
+    return closeAfterLineStart(code);
   }
 
   function closeAfterMidLine(code: Code): State | undefined {
