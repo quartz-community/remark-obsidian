@@ -28,7 +28,7 @@ function endsInParagraph(node: {
 
 /**
  * Whether the first line written for `node` holds a list that cannot interrupt a paragraph: an
- * empty item, or an ordered one not starting at 1, through first lists and items.
+ * empty item, or an ordered one not starting at 1, through first lists, items and quotes.
  */
 export function opensUninterruptingList(node: {
   type: string;
@@ -41,7 +41,9 @@ export function opensUninterruptingList(node: {
       if (list.ordered && (list.start ?? 1) !== 1) return true;
       const first = at.children?.[0] as typeof at | undefined;
       if (!first || (first.children?.length ?? 0) === 0) return true;
-    } else if (at.type !== "listItem") {
+      // And through a quote, whose first line is the same line (`>` / `>>2)`, `1. >2)`: about 30
+      // `structure` census seeds).
+    } else if (at.type !== "listItem" && at.type !== "blockquote") {
       return false;
     }
     at = at.children?.[0] as typeof at;

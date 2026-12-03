@@ -4418,3 +4418,57 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ).toContain(holds);
   });
 });
+
+describe("census families, round 4", () => {
+  // Each settles with its words and tree under formatting; every case failed before its fix.
+  it.each([
+    // A text `<` left open before a link written in angles; an `&` that starts no reference.
+    ["legacy", "<]http://a.a\n"],
+    ["legacy", "<#@&>\n"],
+    // GFM's narrower email local part, and an email written in angles before more text.
+    ["legacy", "<$@a.a_a>\n"],
+    ["legacy", "<a@_.a>-\n"],
+    // URI autolinks as micromark reads them: inside link text, and with a digit in the scheme.
+    ["strict", "[<aa:]>]()\n"],
+    ["strict", "[<a1:>]()\n"],
+    // Emphasis markers: content ending in `_`, emphasis around emphasis ending in `*`, a
+    // strong as emphasis's only child, emphasis inside a pinned one, an autolink holding `*`.
+    ["legacy", "*_*_a_\n"],
+    ["legacy", "*_**_*\n"],
+    ["legacy", "_**a*g***_\n"],
+    ["legacy", "***u_a_***\n"],
+    ["legacy", "_<a@*>_\n"],
+    ["legacy", "_http://e.*p_\n"],
+    // A `_` the writer leaves bare inside attention, before a character remark-parse 8 does
+    // not count as a word's.
+    ["legacy", "_er\\_語*_\n"],
+    // An `&` after a reference the encoder or the label colon writes.
+    ["all-off", "**\n&.*\n"],
+    ["all-off", "*%*a&;\n"],
+    ["all-off", "a~~~&$~~\n"],
+    ["legacy", "|\n[^1]:&.\n"],
+    // A formula opening with a digit (strict reads `$1$` as text).
+    ["strict", "$\n1\n$\n"],
+    // Empty items and quotes: before a block opening with a bullet character, and before a
+    // block in a tight item; and a definition's paragraph there.
+    ["legacy", "- \n---\n"],
+    ["legacy", "-\n\n_a_\n"],
+    ["legacy", "-\n -\n  \n a\n"],
+    ["legacy", "- >\n   \n  a\n"],
+    ["legacy", "-\n -\n  \n >\n"],
+    ["legacy", "- a\n=\n[^a]:a\n   \n  a\n"],
+    // A wikilink path ending in a backslash, and a link label holding nothing decoded.
+    ["legacy", "[[\\#]]\n"],
+    ["all-off", "[][\n=]\n"],
+    // Inline footnotes: a `[` before one, and brackets inside code, which `strict` counts and
+    // `legacy` does not; link text, where remark-parse 8 counts them.
+    ["strict", "[^[a ]\n"],
+    ["strict", "^[`[[]`]]\n"],
+    ["legacy", "^[[[\\]]]`a`]\n"],
+    ["legacy", "[`[[]`]]()\n"],
+    // A quote opening with a quote that opens an empty item, under a paragraph.
+    ["strict", "+ a\n\t>\n\t>>2)\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});

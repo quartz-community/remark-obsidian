@@ -60,8 +60,12 @@ function isGfmLiteralEmail(value: string, strict = false): boolean {
   const at = value.lastIndexOf("@");
   if (at < 1 || at === value.length - 1) return false;
 
+  // Its local part is letters, digits and `+-._` (`emailAtext`), narrower than `atext`: bare,
+  // `$@a.a_a` was no link (mutant census seeds).
   for (const character of value.slice(0, at)) {
-    if (!LOCAL.has(character)) return false;
+    if (!isAlphanumeric(character) && !"+-._".includes(character)) {
+      return false;
+    }
   }
 
   // micromark's `emailDomain` (`micromark-extension-gfm-autolink-literal`, `syntax.js`): letters,
@@ -178,7 +182,9 @@ export function rp8AutoLink(
 ): { url: string; text: string } | undefined {
   if (!written.startsWith("<") || !written.endsWith(">")) return undefined;
   const inner = written.slice(1, -1);
-  if (inner.includes("&") || /[\s>]/u.test(inner)) return undefined;
+  // An `&` that could start a reference is decoded, in the text and sometimes the URL
+  // (`<a@&amp;>`); one before anything else stays raw (`<#@&>`, mutant census seeds).
+  if (/&[#\da-z]/iu.test(inner) || /[\s>]/u.test(inner)) return undefined;
   let index = 0;
   while (
     index < inner.length &&
@@ -283,7 +289,14 @@ export function autolinkLiteralToMarkdown(
           !isCommonMarkEmail(text) &&
           isGfmLiteralEmail(text, options.strict)
         ) {
-          return text;
+          // `legacy` reads it in angles too, where what follows cannot join it: bare, `a@_.a`
+          // before `-` was no literal at all (mutant census seeds).
+          const angled = options.strict
+            ? undefined
+            : rp8AutoLinkSpelling(node, text);
+          return angled !== undefined && /^[^\s]/u.test(info.after)
+            ? angled
+            : text;
         }
         if (
           options.strict &&
@@ -292,6 +305,19 @@ export function autolinkLiteralToMarkdown(
           opensAttentionBare(node, text)
         ) {
           return text;
+        }
+        // A URI autolink, written as micromark reads one. The default handler percent-encodes
+        // what the surrounding construct makes unsafe, so inside link text `<aa:]>` came back
+        // `<aa:%5D>`, and its scheme pattern takes no digit, so `<a1:>` came back `[a1:](a1:)`,
+        // a link nested in link text (mutant census seeds). Inside angles nothing needs escaping.
+        if (
+          options.strict &&
+          text !== undefined &&
+          !node.title &&
+          node.url === text &&
+          /^[a-z][\d+.a-z-]{1,31}:[^\0- <>]*$/iu.test(text)
+        ) {
+          return `<${text}>`;
         }
         if (!options.strict && text !== undefined && !node.title) {
           const spelled = rp8AutoLinkSpelling(node, text);
@@ -351,5 +377,7 @@ export function balanceLabel(
   exitLabel();
   exitLink();
   if (!written.startsWith(`[${label}]`)) return written;
-  return `[${balanceBrackets(label)}${written.slice(label.length + 1)}`;
+  // remark-parse 8 counts the brackets inside a code span too: `[`]`](u)` is no link, and
+  // `[`[[]`]]()` holds the code and `]` (mutant census seeds). Under `strict` code never gets here.
+  return `[${balanceBrackets(label, !strict)}${written.slice(label.length + 1)}`;
 }

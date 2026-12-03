@@ -137,23 +137,42 @@ function endsInUnderscore(node: PhrasingContent | undefined): boolean {
 /** Whether a verbatim construct under `node` holds `marker`, which no escape can protect. */
 function rawHolds(node: Node, marker: string): boolean {
   for (const child of (node as { children?: Node[] }).children ?? []) {
-    if (RAW.has(child.type)) {
-      const own = child as {
-        value?: string;
-        label?: string;
-        path?: string;
-        alias?: string;
-      };
-      if (
-        [own.value, own.label, own.path, own.alias].join("").includes(marker)
-      ) {
-        return true;
-      }
+    const raw = verbatim(child);
+    if (raw !== undefined) {
+      if (raw.includes(marker)) return true;
       continue;
     }
     if (rawHolds(child, marker)) return true;
   }
   return false;
+}
+
+/**
+ * The text a verbatim construct is written with, or `undefined` for anything else. An autolink
+ * counts: written in angles, its `*` is no escape's (`_<a@*>_` was written `*<a@*>*`, which
+ * paired the `*` inside: mutant census seeds).
+ */
+function verbatim(child: Node): string | undefined {
+  if (RAW.has(child.type)) {
+    const own = child as {
+      value?: string;
+      label?: string;
+      path?: string;
+      alias?: string;
+    };
+    return [own.value, own.label, own.path, own.alias].join("");
+  }
+  if (child.type !== "link") return undefined;
+  const link = child as unknown as {
+    url: string;
+    children: Array<{ type: string; value?: string }>;
+  };
+  const only = link.children.length === 1 ? link.children[0] : undefined;
+  return only?.type === "text" &&
+    only.value !== undefined &&
+    (link.url === only.value || link.url === `mailto:${only.value}`)
+    ? only.value
+    : undefined;
 }
 
 /**
@@ -192,14 +211,8 @@ function labelHolds(node: Node, marker: string): boolean {
 function holdsStar(node: Node): boolean {
   for (const child of (node as { children?: Node[] }).children ?? []) {
     if (child.type === "emphasis" || child.type === "strong") return true;
-    if (RAW.has(child.type)) {
-      const own = child as {
-        value?: string;
-        label?: string;
-        path?: string;
-        alias?: string;
-      };
-      const raw = [own.value, own.label, own.path, own.alias].join("");
+    const raw = verbatim(child);
+    if (raw !== undefined) {
       if (raw.includes("*")) return true;
       // Written verbatim, so only its own text counts: a comment's parsed children are not
       // what is written (`*%%_under_%%*` took `_` from the emphasis inside, 12 seeds).
@@ -319,7 +332,11 @@ export function attentionToMarkdown(options: {
         return result;
       }
       const only = node.children.length === 1 ? node.children[0] : undefined;
-      if (pinned.has(node)) return { ...result, markers: ["*"] };
+      // Attention inside it then takes `_` (below): `***u_a_***` was written `***u*a****`.
+      if (pinned.has(node)) {
+        keptStar.add(node);
+        return { ...result, markers: ["*"] };
+      }
       // Emphasis around emphasis that is itself around strong: the inner one takes `_` (below),
       // so this one takes `*`. Offered `_` first, the two `_` read as strong and the writer moved
       // the inner one to `*`, which wrote `*_**strong**_*` as `_***strong***_` (about 20 seeds).
@@ -328,6 +345,30 @@ export function attentionToMarkdown(options: {
         only?.type === "emphasis" &&
         only.children.length === 1 &&
         only.children[0]?.type === "strong"
+      ) {
+        return { ...result, markers: ["*"] };
+      }
+      // So does emphasis around emphasis ending in `*`, which needs `_` itself: `*_**_*` was
+      // written `_*\*\**_`, an emphasis remark-parse 8 cannot close (mutant census seeds).
+      if (
+        node.type === "emphasis" &&
+        only?.type === "emphasis" &&
+        endsInStar(only.children.at(-1)) &&
+        !underscoreUnsafe(only, false)
+      ) {
+        return { ...result, markers: ["*"] };
+      }
+      // Strong as the only child of emphasis keeps `**`: the emphasis takes `_` (it opens with
+      // attention), and `_` here too wrote `_**a*g***_` as `___a*g*___`, which remark-parse 8
+      // reads as emphasis inside strong (mutant census seeds).
+      const up = parentOf.get(node) as
+        { type: string; children: Node[] } | undefined;
+      if (
+        node.type === "strong" &&
+        up?.type === "emphasis" &&
+        up.children.length === 1 &&
+        // Not around attention alone, whose own rule above keeps `_***strong***_`.
+        !(node.children.length === 1 && isAttention(node.children[0]))
       ) {
         return { ...result, markers: ["*"] };
       }
@@ -350,7 +391,10 @@ export function attentionToMarkdown(options: {
         (holdsStar(node) && !underscoreUnsafe(node, false)) ||
         // Not when the next one needs `_` itself: `*a*_*_` was written `_a_*\**`, which
         // read `***` (grammar census seeds).
+        // Nor when content ending in `_` would close it: `*_*_a_` was written `_\__*a*`, which
+        // read `___` as text (mutant census seeds).
         (beforeAttention.has(node) &&
+          !underscoreUnsafe(node, false) &&
           !opensWithAttention(nextOf(node)) &&
           !wantsUnderscore(nextOf(node)))
       ) {

@@ -8,7 +8,9 @@ import type {} from "mdast-util-gfm-table";
 import type { Wikilink } from "../types.js";
 import { writtenPart } from "../wikilink-target.js";
 
-export function wikilinkToMarkdown(): Options {
+export function wikilinkToMarkdown(
+  options: { readonly legacy?: boolean } = {},
+): Options {
   return {
     handlers: {
       wikilink(
@@ -27,8 +29,17 @@ export function wikilinkToMarkdown(): Options {
           data?.spelledPath,
           stripped === "path",
         );
+        // `legacy`: a path ending in a backslash, with nothing after it, keeps the `#` of its empty
+        // heading: `[[\#]]` links to `\`, where `[[\]]` is an empty path whose backslash went
+        // with the closer (mutant census seeds).
+        const keepHash =
+          options.legacy === true &&
+          !node.heading &&
+          stripped === undefined &&
+          !node.alias &&
+          /\\$/u.test(path);
         const heading =
-          node.heading || stripped === "heading"
+          node.heading || stripped === "heading" || keepHash
             ? `#${writtenPart(node.heading, data?.spelledHeading, stripped === "heading")}`
             : "";
         // An alias written empty displays nothing, where none displays the target, so `[[a|]]`

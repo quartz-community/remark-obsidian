@@ -67,8 +67,19 @@ export function textToMarkdown(
           .replace(/\u2E7F/gu, "&#11903;")
           .replace(/\u2E7E/gu, "&#11902;")
           .replace(/\u2E7D/gu, "&#11901;");
+        // The attention encoder may write the character touching emphasis or strong as a
+        // reference (`&#xA;`, `&#x61;`), and the tilde guard one touching strikethrough, which
+        // arms the `&` rule as one written here does: `*\n&.*` came back `*&#xA;&.*`, read
+        // `*\n\n.*`, and `*%*a&;` `*%*&#x61;&;` (about 30 mutant census seeds).
+        const wrapper = new Set(["emphasis", "strong", "delete"]);
+        const opensAttention =
+          (wrapper.has(parent?.type ?? "") && parent?.children[0] === node) ||
+          wrapper.has(
+            siblingsOf[siblingsOf.indexOf(node as never) - 1]?.type ?? "",
+          );
         written = guardAmpersands(
           legacy ? guardBlankLines(written, afterBreak, info.after) : written,
+          legacy && opensAttention,
         );
         // Not in a link's text that is its own address, an autolink literal: a URL's `=` is no
         // highlight, and escaped it put a backslash into the address (691 seeds of the second
@@ -109,7 +120,55 @@ export function textToMarkdown(
         // rule sees the value, but the writer skips that escape when the next character is
         // escaped anyway, and the reader takes backslashes raw: `[<*://>]` came back `\[<\*://>]`,
         // a link to `\*://` (mutant census seeds).
-        if (legacy && !ownAddress) written = guardAutoLinkOpeners(written);
+        // And one the text leaves open before a link written in angles: `<]` before
+        // `http://a.a` came back `<]<http://a.a>`, one link from the first `<` (about 75 mutant
+        // census seeds); the reader's scan stops only at whitespace or `>`.
+        const nextLink = siblingsOf[siblingsOf.indexOf(node as never) + 1] as
+          | { type: string; url?: string; children?: Array<{ value?: string }> }
+          | undefined;
+        const nextText = nextLink?.children?.[0]?.value;
+        const beforeAngles =
+          nextLink?.type === "link" &&
+          nextLink.children?.length === 1 &&
+          nextText !== undefined &&
+          (nextLink.url === nextText || nextLink.url === `mailto:${nextText}`);
+        if (legacy && !ownAddress) {
+          written = guardAutoLinkOpeners(written, beforeAngles);
+        }
+        // `strict`: a `[` ending the text before an inline footnote makes a footnote call of the
+        // two, `[^[a]`, which dissolves the note whether the `[` is escaped or not (`[` then
+        // `^[a ]` came back `\[^[a]`: about 15 mutant census seeds). A reference holds it off.
+        // Only a single `[`: after `[[` the outer pair holds the call off already.
+        if (
+          !legacy &&
+          nextLink?.type === "footnote" &&
+          /(?:^|[^[])\[$/u.test((node as { value: string }).value) &&
+          /(?<!\\)(?:\\\\)*\\\[$/u.test(written)
+        ) {
+          written = `${written.slice(0, -2)}&#91;`;
+        }
+        // Inside attention every `_` is escaped (the writer's phrasing rule), but the writer
+        // drops some of those escapes itself: `er_語*` in emphasis came back `_er_語\*_`, which
+        // remark-parse 8 closes at the second `_` (mutant census seeds).
+        if (
+          legacy &&
+          !ownAddress &&
+          (state.stack.includes("emphasis") || state.stack.includes("strong"))
+        ) {
+          // Only where it touches something other than an ASCII letter or digit, which is where
+          // remark-parse 8 can close on it: `foo_bar` is intraword to it.
+          const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+          const word = (unit: string | undefined) =>
+            unit !== undefined && /^[\da-z]$/iu.test(unit);
+          written = units
+            .map((unit, index) =>
+              unit === "_" &&
+              !(word(units[index - 1]) && word(units[index + 1]))
+                ? "\\_"
+                : unit,
+            )
+            .join("");
+        }
         // A text ending in `=` before a highlight runs into its opening `==` (`a\===a==`, about
         // 45 mutant census seeds, both presets): the highlight's `==` counts as what follows.
         // Only a single `=`, and only before a highlight whose content does not open with `=`:
@@ -164,7 +223,8 @@ export function textToMarkdown(
             (beforeReference.type === "text" &&
               /\n[ \t]*$/u.test(beforeReference.value ?? "")))
         ) {
-          written = `&#x3A;${written.slice(1)}`;
+          // A reference arms remark-parse 8's `&` rule (`[^1]&#x3A;&.` read `::.`).
+          written = `&#x3A;${guardAmpersands(written.slice(1), legacy)}`;
         }
         // Straight after a tag, a `_`, `-` or `/` would continue it: the source escaped it
         // (`#tag\_under`), and the writer's own escape went with its `_` rule, which reads
@@ -280,16 +340,19 @@ export function textToMarkdown(
 }
 
 /** Every unescaped `<` in `written` that remark-parse 8's `autoLink` reader would open, escaped. */
-function guardAutoLinkOpeners(written: string): string {
+function guardAutoLinkOpeners(written: string, beforeAngles: boolean): string {
   if (!written.includes("<")) return written;
   let result = "";
   let from = 0;
   for (let index = 0; index < written.length; index++) {
     if (written[index] !== "<" || escapedAt(written, index)) continue;
     let end = index + 1;
-    while (end < written.length && !/[\s<>]/u.test(written[end]!)) end++;
-    if (written[end] !== ">") continue;
-    if (rp8AutoLink(written.slice(index, end + 1)) === undefined) continue;
+    while (end < written.length && !/[\s>]/u.test(written[end]!)) end++;
+    const open = end === written.length && beforeAngles;
+    if (!open && written[end] !== ">") continue;
+    if (!open && rp8AutoLink(written.slice(index, end + 1)) === undefined) {
+      continue;
+    }
     result += `${written.slice(from, index)}\\`;
     from = index;
   }
@@ -355,8 +418,8 @@ function guardBlankLines(
  * whitespace, reads as itself and is left alone. A no-break space is not whitespace to
  * remark-parse 8 here: `  &amp;⍽` (U+00A0) lost its `&` (45 seeds of a million-seed census).
  */
-function guardAmpersands(written: string): string {
-  let armed = false;
+function guardAmpersands(written: string, armedBefore = false): string {
+  let armed = armedBefore;
   return written.replace(
     /(&#?[\da-z]+;)|((?:^|\n)[ \t]+)|(\\[\s\S])|&(?=[^ \t\r\n\da-z#<])/giu,
     (match: string, reference?: string, leading?: string, escape?: string) => {
