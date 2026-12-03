@@ -4,6 +4,7 @@
 import { decodeString } from "micromark-util-decode-string";
 import type { Options as ToMarkdownOptions } from "mdast-util-to-markdown";
 import { legacyDefaults, parseLegacy8 } from "./rp8/adapt.js";
+import type { Node } from "unist";
 import type { Root, RootContent } from "mdast";
 import type { Processor } from "unified";
 import { SKIP, visit } from "./lib/visit.js";
@@ -906,6 +907,40 @@ export default function remarkObsidian(
   // documents. Each pass below implements that syntax, repairs an extension that falls short of
   // it, keeps positions honest, or carries out an option the caller turned on. What Obsidian's
   // parser merely DELIVERS is `legacy`'s, which parses with that parser instead.
+  /** `keepComments: false`: every comment out of the tree, and the wrappers it leaves empty. */
+  const stripComments = (tree: Root): void => {
+    // A paragraph or inline wrapper left empty, having held only comments, goes too: no
+    // writing spells it (`%%x%%` alone on a line, `*%%x%%*`; found by drawing option sets per
+    // census seed). Removed upwards while each parent is left empty in turn.
+    const wrappers = new Set([
+      "paragraph",
+      "emphasis",
+      "strong",
+      "delete",
+      "highlight",
+    ]);
+    // Parents first, through the iterative walk, then the removals: no splicing mid-walk.
+    const parents = new Map<Node, Node>();
+    const comments: Node[] = [];
+    visit(tree, (node: Node, _index: number | undefined, parent: any) => {
+      if (parent) parents.set(node, parent as Node);
+      if (node.type === "comment") comments.push(node);
+      return undefined;
+    });
+    for (const comment of comments) {
+      let child: Node = comment;
+      let holder = parents.get(child) as
+        (Node & { children: Node[] }) | undefined;
+      while (holder) {
+        const at = holder.children.indexOf(child);
+        if (at !== -1) holder.children.splice(at, 1);
+        if (!wrappers.has(holder.type) || holder.children.length > 0) break;
+        child = holder;
+        holder = parents.get(child) as typeof holder;
+      }
+    }
+  };
+
   const transform = (tree: Root, file: unknown): void => {
     const reading = {
       callouts: opts.callouts,
@@ -942,17 +977,7 @@ export default function remarkObsidian(
       frontmatterExactOpenerTransform(tree, String(file), read);
     }
     if (opts.comments && !opts.keepComments) {
-      visit(
-        tree,
-        "comment",
-        (_node: unknown, index: number | undefined, parent: any) => {
-          if (parent && typeof index === "number") {
-            parent.children.splice(index, 1);
-            return index;
-          }
-          return undefined;
-        },
-      );
+      stripComments(tree);
     } else if (opts.comments) {
       // A comment ends at its closing `%%`, so what follows the closer on that line is
       // visible: the block construct owns the whole closing line, and left alone it hides
@@ -1137,6 +1162,9 @@ export default function remarkObsidian(
       undefinedReferencesTransform(tree, String(file));
     // After every pass that can rewrite a callout title's children.
     if (opts.callouts) syncCalloutTitlesTransform(tree);
+    // Again, last: the callout pass re-reads a title's text and builds a comment again
+    // (`>[!a] %%a`, found by drawing option sets per census seed).
+    if (opts.comments && !opts.keepComments) stripComments(tree);
     normalizePointsTransform(tree, String(file));
     if (!opts.lineOffsets && tree.data) {
       delete tree.data.lineOffsets;

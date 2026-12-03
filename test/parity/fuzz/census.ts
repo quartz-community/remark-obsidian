@@ -12,7 +12,12 @@ import type { Node } from "unist";
 import { visit } from "unist-util-visit";
 
 import remarkObsidian from "../../../src/index.js";
-import { CONFIGS, invariantViolations } from "./invariants.js";
+import {
+  CENSUS_CONFIGS,
+  drawnOptions,
+  invariantViolations,
+  optionsFor,
+} from "./invariants.js";
 import { GENERATORS } from "./mutate.js";
 import { candidates, familyOf, finerCandidates, generalize } from "./shrink.js";
 
@@ -48,6 +53,10 @@ one case where a new seed is not a regression: the invariant set itself grew. A 
 new when it fails a violation the baseline does not record for it. A census re-run
  * after a round of fixes caught 691 regressions no other gate saw (AGENTS.md, "Fuzzing").
  *
+ * Each seed runs under the fixed `CONFIGS` and under `drawn`, an option set drawn from the seed
+ * itself (`drawnOptions`): either preset, each option left at its default or set at random. A
+ * failing `drawn` example in `clusters.json` carries its options (`drawn`).
+ *
  * `--generator` names the seed space (`mutate.ts`): `grammar`, the default, is `generate`, held
  * to `goldens/census-baseline.json`; `mutant` edits its documents and is held to
  * `goldens/census-mutant-baseline.json`; `structure` builds container trees (`structure.ts`) and
@@ -80,7 +89,14 @@ function presetOf(configs: readonly string[]): string {
 }
 
 /** Preference order for the one configuration a finding is shrunk under. */
-const ORDER = ["legacy", "strict", "quartz-strict", "all-off", "quartz-legacy"];
+const ORDER = [
+  "legacy",
+  "strict",
+  "quartz-strict",
+  "all-off",
+  "quartz-legacy",
+  "drawn",
+];
 
 interface Finding {
   readonly seed: number;
@@ -110,7 +126,8 @@ async function sweepShard(
   const found: Finding[] = [];
   for (let seed = from; seed < from + count; seed++) {
     const markdown = generate(seed);
-    for (const [config, options] of Object.entries(CONFIGS)) {
+    for (const config of CENSUS_CONFIGS) {
+      const options = optionsFor(config, seed);
       let kinds: string[];
       try {
         kinds = await invariantViolations(markdown, options);
@@ -136,7 +153,7 @@ async function shrinkShard(
   const results: Shrunk[] = [];
   for (let index = worker; index < jobs.length; index += workers) {
     const job = jobs[index]!;
-    const options = CONFIGS[job.config]!;
+    const options = optionsFor(job.config, job.seed);
     const fails = async (candidate: string) => {
       try {
         return (await invariantViolations(candidate, options)).some(
@@ -202,8 +219,8 @@ function typesOf(tree: Node): Set<string> {
 }
 
 /** What one format of `markdown` loses and gains, by node type, under `config`. */
-function deltaOf(markdown: string, config: string) {
-  const options = CONFIGS[config]!;
+function deltaOf(markdown: string, config: string, seed: number) {
+  const options = optionsFor(config, seed);
   const parser = unified()
     .use(remarkParse)
     .use(remarkGfm)
@@ -383,7 +400,7 @@ async function main() {
   // groups of one family whose forms generalize to the same string: a key names the node types
   // a form needed, which differ between minimal forms of one cause.
   const keyed = shrunk.map((finding) => {
-    const delta = deltaOf(finding.minimal, finding.config);
+    const delta = deltaOf(finding.minimal, finding.config, finding.seed);
     const preset = presetOf(finding.configs);
     const key = [finding.kind, preset, delta.lost, delta.gained].join("|");
     return { finding, delta, preset, key };
@@ -418,6 +435,7 @@ async function main() {
         general: string;
         formatted: string;
         configs: readonly string[];
+        drawn?: unknown;
       }[];
     }
   >();
@@ -445,6 +463,10 @@ async function main() {
       general: finding.general,
       formatted: delta.formatted,
       configs: finding.configs,
+      // The options a `drawn` failure ran under, so the example reproduces without the seed.
+      ...(finding.configs.includes("drawn")
+        ? { drawn: drawnOptions(finding.seed) }
+        : {}),
     });
     clusters.set(at, cluster);
   }

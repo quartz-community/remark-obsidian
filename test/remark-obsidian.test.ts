@@ -4660,3 +4660,32 @@ describe("census families, round 6", () => {
     },
   );
 });
+
+describe("keepComments: false leaves nothing a comment emptied", () => {
+  // Found by drawing option sets per census seed: every case failed before its fix.
+  it.each([
+    "%%x%%\n",
+    "==%%x%%==\n",
+    "~~%%x%%~~\n",
+    "*%%x%%*\n",
+    "a *%%x%%* b\n",
+    ">[!a] %%a\n",
+  ])("formats %j keeping it, under both presets", async (md) => {
+    for (const preset of ["legacy", "strict"] as const) {
+      expect(
+        await invariantViolations(md, { preset, keepComments: false }),
+      ).toEqual([]);
+    }
+  });
+
+  it("keeps an empty strikethrough that held nothing (legacy)", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { keepComments: false });
+    const md = "a ~~~~ b\n";
+    expect(
+      JSON.stringify(processor.runSync(processor.parse(md), md)),
+    ).toContain('"type":"delete"');
+  });
+});
