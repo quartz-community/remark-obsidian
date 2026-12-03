@@ -4353,6 +4353,22 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     // A `$` whose escape the writer drops before another escape.
     ["strict", "\\$_$a$\n"],
     ["legacy", "\\$_$a$\n"],
+    // A footnote definition before a paragraph in a tight item.
+    ["strict", ">>- [^a]:a\n>>\n>>   a\n"],
+    // A list that cannot interrupt a paragraph, first in a quote after one or under a title.
+    ["strict", "1. a\n   >\n   >0.\n"],
+    ["strict", "- a\n  >\n  >-\n"],
+    ["strict", ">[!a]\n>\n>* 2)\n"],
+    // A comment closer whose tail is whitespace alone.
+    ["strict", "%%\n%% \n"],
+    // A line opening `:` then `|`, a delimiter row to remark-parse 8.
+    ["legacy", "| a\n:|\n"],
+    // Nested attention after a tag.
+    ["strict", "#aa***a***\n"],
+    // Adjacent attention.
+    ["legacy", "*a*_*_\n"],
+    ["legacy", "**#a**_a_\n"],
+    ["legacy", "**_a_**_a_\n"],
     // A definition interrupting a one-line callout title holds its empty list item.
     ["strict", ">[!a]\n>\n>[^a]:0.\n"],
     // A comment closer behind indentation, with a tail.

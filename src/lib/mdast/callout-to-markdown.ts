@@ -1,6 +1,7 @@
 import type { Options, State, Info } from "mdast-util-to-markdown";
 import type { Parents, Root, RootContent } from "mdast";
 import type { Callout, CalloutTitle } from "../types.js";
+import { opensUninterruptingList } from "./quote-before-lazy-to-markdown.js";
 
 /** A blockquote's own line prefix: `>` alone on a blank line, `> ` otherwise. */
 const prefix = (line: string, _index: number, blank: boolean): string =>
@@ -29,7 +30,9 @@ const prefix = (line: string, _index: number, blank: boolean): string =>
  */
 const BELOW_TITLE_LINE = new Set(["code", "comment", "paragraph"]);
 
-export function calloutToMarkdown(): Options {
+export function calloutToMarkdown(
+  options: { readonly strict?: boolean } = {},
+): Options {
   return {
     handlers: {
       callout(
@@ -99,7 +102,22 @@ export function calloutToMarkdown(): Options {
         // two blocks: written straight under the title, micromark reads an ordered item that cannot
         // interrupt (`2.`) opening it as a paragraph (`> [!a]` / `> > 2. x`; its departure from
         // CommonMark, open item 2), so formatting lost the list (a `structure` census family).
-        const between = body[0]?.type === "blockquote" ? "\n\n" : "\n";
+        // A list whose first item opens with a list that cannot interrupt a paragraph (`* 2.`,
+        // `- 0.`) takes the blank line the source had: `strict` reads it straight under the
+        // title as interrupting the title's paragraph, and `2.` as text (`>[!a]` / `>` /
+        // `>* 2)`, `structure` census seeds). A direct `2. x` reads as a list either way, and
+        // remark-parse 8 reads both.
+        const firstItem = (
+          body[0] as { type: string; children?: RootContent[] }
+        )?.children?.[0] as { children?: RootContent[] } | undefined;
+        const between =
+          body[0]?.type === "blockquote" ||
+          (options.strict === true &&
+            body[0]?.type === "list" &&
+            firstItem?.children?.[0] !== undefined &&
+            opensUninterruptingList(firstItem.children[0]))
+            ? "\n\n"
+            : "\n";
         const value = state.indentLines(
           rest === ""
             ? head

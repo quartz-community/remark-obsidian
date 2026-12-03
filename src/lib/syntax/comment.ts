@@ -34,6 +34,27 @@ const nonLazyContinuation: Construct = {
   partial: true,
 };
 
+/** Whitespace alone up to the line's end. */
+const trailingWhitespace: Construct = {
+  tokenize(effects, ok, nok) {
+    return start;
+    function start(code: Code): State | undefined {
+      effects.enter("whitespace");
+      return rest(code);
+    }
+    function rest(code: Code): State | undefined {
+      if (code === null || isLineEnding(code)) {
+        effects.exit("whitespace");
+        return ok(code);
+      }
+      if (!isIndent(code)) return nok(code);
+      effects.consume(code);
+      return rest;
+    }
+  },
+  partial: true,
+};
+
 /**
  * Rewindable lookahead for any further percent on the opening line.
  *
@@ -371,6 +392,31 @@ function tokenizeFlow(
       effects.exit("comment");
       return ok(code);
     }
+    // A tail of whitespace alone is no tail: the comment ends at its `%%`, as `legacy` reads
+    // `%%` / `%%·` (its value had kept the closer, and formatting added another).
+    return effects.check(
+      trailingWhitespace,
+      closeBeforeWhitespace,
+      absorbTail,
+    )(code);
+  }
+
+  function closeBeforeWhitespace(code: Code): State | undefined {
+    effects.exit("comment");
+    effects.enter("whitespace");
+    return consumeWhitespace(code);
+  }
+
+  function consumeWhitespace(code: Code): State | undefined {
+    if (code === null || isLineEnding(code)) {
+      effects.exit("whitespace");
+      return ok(code);
+    }
+    effects.consume(code);
+    return consumeWhitespace;
+  }
+
+  function absorbTail(code: Code): State | undefined {
     effects.enter("commentContent");
     return absorbCloserLine(code);
   }
