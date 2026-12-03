@@ -1586,7 +1586,20 @@ unresolved embed shows its decoded path. Obsidian's own defects, left: frontmatt
 
 ### `ask.mts` specifically
 
-- Needs **Obsidian running with a vault open**.
+- Needs **Obsidian running with a vault open**. `obsidian-live start` (in `nix develop`) gives an
+  agent one without touching the user's: the cached installer of the goldens' release on its own
+  Xvfb display, its own user data (that release's asar only, updates off), a scratch copy of
+  `test-vault` with the probe plugin enabled, and its own CLI socket. `obsidian-cli` finds the app
+  through `$XDG_RUNTIME_DIR/.obsidian-cli.sock`, so a private runtime directory isolates it, and
+  `obsidian-live run <cmd>` puts an `obsidian` that talks to it first on `PATH`. Control
+  (2026-12-03): `record-referee-spans.mts` through it reproduced all 6,844 documents' spans, only
+  `recordedAt` moving. Three traps it cost:
+  - **A process started from a shell dies with the shell**, `setsid` or not, so it runs as a
+    transient systemd user unit.
+  - **A Wayland session in the environment makes Electron open on the real desktop** instead of
+    Xvfb; the unit unsets `WAYLAND_DISPLAY` and forces `--ozone-platform=x11`.
+  - **A fresh user data directory opens the vault in restricted mode**: the probe plugin is
+    listed but never loads, and `record-referee-spans.mts` waits forever. Start enables it.
 - **Run it as `node --import tsx --conditions=development test/parity/ask.mts`, not through
   `npx tsx`.** Under `npx` it reports `Obsidian is not answering (got "")` while the same
   `obsidian eval` answers from a shell and from plain Node (2026-10-27, cause not isolated).

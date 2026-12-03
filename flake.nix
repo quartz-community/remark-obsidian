@@ -161,6 +161,10 @@
 
                 npm run parity:record "$@"
               '')
+              # A live, isolated Obsidian for probing (`ask.mts`, `ask-dom.mts`): see the script.
+              (pkgs.writeShellScriptBin "obsidian-live" ''
+                exec ${pkgs.bash}/bin/bash "$(${pkgs.git}/bin/git rev-parse --show-toplevel)/scripts/obsidian-live.sh" "$@"
+              '')
             ]
           else
             [ ];
@@ -200,6 +204,7 @@
             echo ""
             echo "Recording needs a mapped, focused window. Use:"
             echo "  parity-record        clears stale launcher and X state, then records"
+            echo "  obsidian-live        a live, isolated Obsidian to probe (start|run|stop)"
             echo ""
             echo "Call it rather than npm run parity:record directly: it clears the"
             echo "/tmp/obsidian-launcher-config-* scratch Obsidian leaves behind, which"
