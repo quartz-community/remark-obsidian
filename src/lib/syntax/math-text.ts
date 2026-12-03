@@ -245,10 +245,13 @@ function tokenizeMathText(
     // container's indent left of a tab (`+ $a` / `⇥$` is math in Obsidian). And they are no
     // part of the value: Obsidian's `+ $` / `⇥$` holds `\n` (1.15.0, live), and after a tab
     // they serialize to nothing anyway. `linePrefix` ends a data run, as a line ending does.
+    // In a single-dollar formula only: a `$$` one keeps them, as before (`2) ]$$` / `b` /
+    // `⇥···$$`, whose Obsidian value matches neither).
     if (code === codes.virtualSpace) {
-      effects.enter(types.linePrefix);
+      const type = sizeOpen === 1 ? types.linePrefix : types.whitespace;
+      effects.enter(type);
       effects.consume(code);
-      effects.exit(types.linePrefix);
+      effects.exit(type);
       return between;
     }
 

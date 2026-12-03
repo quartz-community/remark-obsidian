@@ -136,7 +136,12 @@ export function textToMarkdown(
         // attention: `[^[[][[[[]]]]` and `*[^[[]*[]` paired that `[` in micromark's first read,
         // and escaped they lost a wikilink or emphasis (about 20 mutant and grammar census
         // seeds, strict with `bareFootnoteRefs`).
-        if (!legacy && written.startsWith("\\[")) {
+        // Not before `^`, where the bare `[` makes a footnote call (`[^[]\[^1]`).
+        if (
+          !legacy &&
+          written.startsWith("\\[") &&
+          !written.startsWith("\\[^")
+        ) {
           let reference = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
             { type: string; label?: string; children?: unknown[] } | undefined;
           while (

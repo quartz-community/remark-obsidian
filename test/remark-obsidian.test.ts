@@ -4589,6 +4589,19 @@ describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
     ["strict", "#aa**~a**\n"],
     // An autolink holding an `&` that names no reference (legacy).
     ["legacy", "<#@&a>\n"],
+    // The CI census's new seeds on the round's first head: a `[` before `^` stays escaped, a
+    // formula line opening a quote, a comment or a `$$` block is written four columns in, and
+    // the closing stand-in stays off after a lazy line or before a following one.
+    ["quartz-strict", "[^[]\\[^1]\n"],
+    ["strict", ">1. $\n>\t\t >$\n"],
+    ["strict", ">>* $\n> > \t  >$\n"],
+    ["strict", "+ $\n\t  >$\n"],
+    ["strict", "-\n\t$\n\t  >$\n"],
+    ["strict", "*\n\t$\n\t  %%$\n"],
+    ["strict", ">$\n>  $$\n\t>\n"],
+    ["strict", ">$$\n\t$^\n>  $$\n"],
+    ["strict", "2) ]$$\nb\n\t   $$\n"],
+    ["strict", ">[\n[^3]:$$\n>  $$\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });

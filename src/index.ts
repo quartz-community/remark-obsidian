@@ -371,10 +371,12 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
     // Four columns make no underline or break, and continue the paragraph, under both presets.
     // A tab anywhere in a line's indent is written as four spaces, not only before a `$`: a lazy
     // `⇥>` in `>$` / `⇥>$` was written `> ⇥>`, where `>` opened a quote (a `structure` census
-    // family).
+    // family). So is a line opening a quote, a comment or a `$$` block within three columns:
+    // its formula lost the columns of a tab an item's indent split, which the value no longer
+    // holds (`+ $` / `⇥··>$` holds `\n··>`; about 10 `structure` census seeds).
     const value = node.value
       .replace(
-        /(\r\n?|\n)[ \t]{0,3}(?=(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$))/gu,
+        /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
         "$1    ",
       )
       .replace(

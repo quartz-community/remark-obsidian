@@ -744,8 +744,17 @@ function lastLineMathOpener(
   const above = before
     ? lines.text.slice(before.start.line - 1, endLine(before.end)).join("\n")
     : "";
+  // Nor where the line above is lazy, or a line follows: Obsidian reads `>$$` / `⇥$^` / `>··$$`
+  // and `>[` / `[^3]:$$` / `>··$$` as text, and `>$` / `>··$$` / `⇥>` as a block (live).
+  const lead = (text: string) => /^[ \t>]*/u.exec(text)![0].replace(/\s/gu, "");
+  const own = lines.text[line - 1] ?? "";
+  const lazyAbove =
+    line < 2 || lead(lines.text[line - 2] ?? "") !== lead(own.slice(0, start));
+  const following = (lines.text[line] ?? "").trim() !== "";
   const as =
-    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 ? undefined : CLOSING_DOLLAR;
+    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || lazyAbove || following
+      ? undefined
+      : CLOSING_DOLLAR;
   return [
     { kind: "neutralize", offset: position.start.offset, as },
     { kind: "neutralize", offset: position.start.offset + 1, as },
