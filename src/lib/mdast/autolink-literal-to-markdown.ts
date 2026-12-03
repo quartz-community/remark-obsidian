@@ -173,7 +173,7 @@ function opensAttentionBare(link: Link, text: string): boolean {
  * on, then a run up to `>`. An address with `@` that does not open with `mailto:` gains it in the
  * URL; one that does loses it from the text. An `&` is decoded in both, so it is refused here.
  */
-function rp8AutoLink(
+export function rp8AutoLink(
   written: string,
 ): { url: string; text: string } | undefined {
   if (!written.startsWith("<") || !written.endsWith(">")) return undefined;

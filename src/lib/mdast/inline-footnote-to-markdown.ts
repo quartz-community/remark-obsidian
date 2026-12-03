@@ -2,7 +2,9 @@ import type { Options, State, Info } from "mdast-util-to-markdown";
 import type { Parents } from "mdast";
 import type { InlineFootnote } from "../types.js";
 
-export function inlineFootnoteToMarkdown(): Options {
+export function inlineFootnoteToMarkdown(
+  options: { readonly strict?: boolean } = {},
+): Options {
   return {
     // A `]` in an inline footnote's text closes it, so it is escaped there: written bare,
     // `^[a\\]b]` came back as `^[a]` and `b]` (found by `fuzz/invariant-sweep.ts`).
@@ -10,10 +12,26 @@ export function inlineFootnoteToMarkdown(): Options {
     handlers: {
       footnote(
         node: InlineFootnote,
-        _parent: Parents | undefined,
+        parent: Parents | undefined,
         state: State,
         info: Info,
       ) {
+        // An empty note after a text ending in `[` keeps a space: `\[^[]` is a dissolved label
+        // to `strict`, where `\[^[ ]` holds the note (about 30 mutant census seeds).
+        const siblings = (parent?.children ?? []) as Array<{
+          type: string;
+          value?: string;
+        }>;
+        const previous = siblings[siblings.indexOf(node as never) - 1];
+        // Not under `legacy`, which reads that space as the note's text.
+        if (
+          options.strict === true &&
+          node.children.length === 0 &&
+          previous?.type === "text" &&
+          (previous.value ?? "").endsWith("[")
+        ) {
+          return "^[ ]";
+        }
         const tracker = state.createTracker(info);
         const exit = state.enter("inlineFootnote" as never);
         let value = tracker.move("^[");

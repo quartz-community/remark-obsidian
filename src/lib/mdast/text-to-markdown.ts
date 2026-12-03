@@ -3,6 +3,7 @@ import { defaultHandlers, type Options } from "mdast-util-to-markdown";
 import { colourMarkerLength } from "../colour-marker.js";
 import { parentOf } from "./attention-to-markdown.js";
 import { EDGE_SPACE, EDGE_TAB } from "./tag-to-markdown.js";
+import { rp8AutoLink } from "./autolink-literal-to-markdown.js";
 
 /**
  * The text writer, registered whatever is on: its backslash repair applies to every document,
@@ -104,6 +105,11 @@ export function textToMarkdown(
             )
             .join("");
         }
+        // `legacy`: a `<` that opens remark-parse 8's autolink in the WRITTEN text. Its unsafe
+        // rule sees the value, but the writer skips that escape when the next character is
+        // escaped anyway, and the reader takes backslashes raw: `[<*://>]` came back `\[<\*://>]`,
+        // a link to `\*://` (mutant census seeds).
+        if (legacy && !ownAddress) written = guardAutoLinkOpeners(written);
         // A text ending in `=` before a highlight runs into its opening `==` (`a\===a==`, about
         // 45 mutant census seeds, both presets): the highlight's `==` counts as what follows.
         // Only a single `=`, and only before a highlight whose content does not open with `=`:
@@ -271,6 +277,23 @@ export function textToMarkdown(
       },
     },
   };
+}
+
+/** Every unescaped `<` in `written` that remark-parse 8's `autoLink` reader would open, escaped. */
+function guardAutoLinkOpeners(written: string): string {
+  if (!written.includes("<")) return written;
+  let result = "";
+  let from = 0;
+  for (let index = 0; index < written.length; index++) {
+    if (written[index] !== "<" || escapedAt(written, index)) continue;
+    let end = index + 1;
+    while (end < written.length && !/[\s<>]/u.test(written[end]!)) end++;
+    if (written[end] !== ">") continue;
+    if (rp8AutoLink(written.slice(index, end + 1)) === undefined) continue;
+    result += `${written.slice(from, index)}\\`;
+    from = index;
+  }
+  return result + written.slice(from);
 }
 
 /** Whether the character at `index` follows an odd run of backslashes. */

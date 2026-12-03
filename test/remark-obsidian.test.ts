@@ -4369,6 +4369,18 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", "*a*_*_\n"],
     ["legacy", "**#a**_a_\n"],
     ["legacy", "**_a_**_a_\n"],
+    // A highlight whose body holds escaped `*`, inside strong.
+    ["strict", "**==**a==**\n"],
+    ["strict", "**==a *==**\n"],
+    // A task box over an empty paragraph, from a no-break space after it.
+    ["strict", "- [ ]\u00A0\n"],
+    // An empty inline note after a text ending in `[`.
+    ["strict", "[^[ ]\n"],
+    // A `<` that opens remark-parse 8's autolink once written.
+    ["legacy", "[<<:@a>]\n"],
+    ["legacy", "[<*://>]\n"],
+    // A wikilink body starting with one `]`.
+    ["legacy", "- [[ ] a]]\n"],
     // A definition interrupting a one-line callout title holds its empty list item.
     ["strict", ">[!a]\n>\n>[^a]:0.\n"],
     // A comment closer behind indentation, with a tail.

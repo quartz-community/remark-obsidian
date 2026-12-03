@@ -686,7 +686,7 @@ export default function remarkObsidian(
           character: "<",
           // `\[`: a `<` ending a text sees only the next node's first character, and a link
           // written `[...](...)` after it (`\<http://a.>`) is read `<[http://a.>`, an autolink.
-          after: "(?:[^\\s>@]+?(?:@[^\\s>]+|://[^\\s>]*)>|\\[)",
+          after: "(?=[^\\s>@]+?(?:@[^\\s>]+|://[^\\s>]*)>|\\[)",
           inConstruct: "phrasing",
         },
       ],
@@ -704,7 +704,9 @@ export default function remarkObsidian(
   if (opts.inlineFootnotes) {
     data.micromarkExtensions.push(inlineFootnoteSyntax());
     data.fromMarkdownExtensions.push(inlineFootnoteFromMarkdown());
-    data.toMarkdownExtensions.push(inlineFootnoteToMarkdown());
+    data.toMarkdownExtensions.push(
+      inlineFootnoteToMarkdown({ strict: preset === "strict" }),
+    );
   }
   // A footnote label holds `[` and a backslash escapes nothing in it, under both presets and
   // whether inline notes are on or not: the default handler escapes a `[` or `\` in one, and
