@@ -1,5 +1,6 @@
 import { defaultHandlers } from "mdast-util-to-markdown";
 import { balanceBrackets } from "./inline-footnote-to-markdown.js";
+import { legacyDefaults, parseLegacy8 } from "../../rp8/adapt.js";
 import { parentOf } from "./attention-to-markdown.js";
 import type { Handle, Options, State } from "mdast-util-to-markdown";
 import type { Link, LinkReference, Node, Parents, Text } from "mdast";
@@ -222,6 +223,26 @@ function rp8AutoLinkSpelling(node: Link, text: string): string | undefined {
   if (same(rp8AutoLink(short))) return short;
   const long = `<${node.url}>`;
   if (same(rp8AutoLink(long))) return long;
+  // An `&` the simulation declines, since it may start a reference: the reader itself decides
+  // (`<#@&a>` holds `#@&a`, `&a` naming nothing; mutant census seeds).
+  if (text.includes("&") || node.url.includes("&")) {
+    for (const candidate of [short, long]) {
+      const paragraph = parseLegacy8(candidate, legacyDefaults).children[0];
+      const only =
+        paragraph?.type === "paragraph" && paragraph.children.length === 1
+          ? paragraph.children[0]
+          : undefined;
+      if (
+        only?.type === "link" &&
+        only.url === node.url &&
+        only.children.length === 1 &&
+        only.children[0]?.type === "text" &&
+        only.children[0].value === text
+      ) {
+        return candidate;
+      }
+    }
+  }
   return undefined;
 }
 

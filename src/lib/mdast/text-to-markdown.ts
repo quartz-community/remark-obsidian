@@ -116,6 +116,48 @@ export function textToMarkdown(
                 : unit,
             )
             .join("");
+          // After a footnote reference whose label holds an unpaired `$`, the text's first `$`
+          // pairs with it, as the source spelled it: micromark reads `$[]$` in `[^$[]$$a$` as a
+          // formula and the reference pass rebuilds the label from it. Escaped, `[^$[]\$$a$`
+          // paired nothing and lost the formula after it (about 45 census seeds, strict with
+          // `bareFootnoteRefs`).
+          const before = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
+            { type: string; label?: string } | undefined;
+          if (
+            !legacy &&
+            before?.type === "footnoteReference" &&
+            ((before.label ?? "").match(/\$/gu)?.length ?? 0) % 2 === 1 &&
+            written.startsWith("\\$")
+          ) {
+            written = written.slice(1);
+          }
+        }
+        // So does a `[` after a label holding more `[` than `]`, directly or as the last thing in
+        // attention: `[^[[][[[[]]]]` and `*[^[[]*[]` paired that `[` in micromark's first read,
+        // and escaped they lost a wikilink or emphasis (about 20 mutant and grammar census
+        // seeds, strict with `bareFootnoteRefs`).
+        // Not before `^`, where the bare `[` makes a footnote call (`[^[]\[^1]`).
+        if (
+          !legacy &&
+          written.startsWith("\\[") &&
+          !written.startsWith("\\[^")
+        ) {
+          let reference = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
+            { type: string; label?: string; children?: unknown[] } | undefined;
+          while (
+            reference &&
+            (reference.type === "emphasis" || reference.type === "strong")
+          ) {
+            reference = reference.children?.at(-1) as typeof reference;
+          }
+          const label = reference?.label ?? "";
+          if (
+            reference?.type === "footnoteReference" &&
+            (label.match(/\[/gu)?.length ?? 0) >
+              (label.match(/\]/gu)?.length ?? 0)
+          ) {
+            written = written.slice(1);
+          }
         }
         // `legacy`: a `<` that opens remark-parse 8's autolink in the WRITTEN text. Its unsafe
         // rule sees the value, but the writer skips that escape when the next character is
@@ -208,6 +250,34 @@ export function textToMarkdown(
         // strikethrough whose text starts with `~` (`~~` + `~~del` at a line start): ~155 seeds
         // of the million-seed census, `wor` / `········~~~~d` (legacy).
         written = written.replace(/(^|\n)~(?=~~)/gu, "$1\\~");
+        // `strict`: a `~` opening attention straight after a tag stays bare, so `*` opens there as
+        // it did in the source (`#aa*~*`); escaped, `*\~` follows a letter with punctuation and
+        // opens nothing. The tag writer leaves the tag's letter unencoded for it.
+        if (
+          !legacy &&
+          written.startsWith("\\~") &&
+          !written.startsWith("\\~~")
+        ) {
+          let at: { type: string; children?: unknown[] } | undefined =
+            node as never;
+          let up = parent as { type: string; children: unknown[] } | undefined;
+          while (
+            up &&
+            (up.type === "emphasis" || up.type === "strong") &&
+            up.children[0] === at
+          ) {
+            at = up;
+            up = parentOf.get(up as never) as typeof up;
+          }
+          const index = up?.children.indexOf(at) ?? -1;
+          if (
+            at !== (node as never) &&
+            index > 0 &&
+            (up!.children[index - 1] as { type: string }).type === "tag"
+          ) {
+            written = written.slice(1);
+          }
+        }
         const opensStrike =
           parent?.type === "delete" &&
           parent.children[0] === node &&

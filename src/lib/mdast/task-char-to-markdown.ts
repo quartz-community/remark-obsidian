@@ -49,6 +49,15 @@ function endsEmpty(node: Node): boolean {
   return false;
 }
 
+/** Whether `node` ends in a paragraph through last lists, items and quotes. */
+function endsInParagraph(node: Node): boolean {
+  let at: Node | undefined = node;
+  while (at && ["list", "listItem", "blockquote"].includes(at.type)) {
+    at = (at as { children?: Node[] }).children?.at(-1);
+  }
+  return at !== node && at?.type === "paragraph";
+}
+
 export function taskCharToMarkdown(
   options: { readonly legacy?: boolean } = {},
 ): Options {
@@ -56,12 +65,14 @@ export function taskCharToMarkdown(
     unsafe: [{ atBreak: true, character: "-", after: "[:|-]" }],
     // `legacy`: a block after a list or quote ending empty, in a tight item, takes a blank line.
     // Joined straight on, remark-parse 8 read it into the empty item or quote (`* *` / `  a`,
-    // `* >` / `  a`, `* *` / `  >`: mutant census seeds).
+    // `* >` / `  a`, `* *` / `  >`: mutant census seeds). So does one ending in a paragraph,
+    // whose lazy line the next became (`* > a` / `  a`, about 15 mutant census seeds).
     join: [
       (left, right, parent) =>
         options.legacy === true &&
         (((left.type === "list" || left.type === "blockquote") &&
-          endsEmpty(left)) ||
+          (endsEmpty(left) ||
+            (right.type === "paragraph" && endsInParagraph(left)))) ||
           // And a definition ending in a paragraph, which took the next as its lazy line
           // (`* [^a]: a` / `  a`).
           (right.type === "paragraph" &&

@@ -336,7 +336,10 @@ const defaultOptions: RemarkObsidianFlags = {
  * all, so the formula became text on the first format. A node `mathDisplayTransform` marked
  * display is written with the double-dollar writer instead.
  */
-function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
+function displayAwareMathToMarkdown(
+  strict: boolean,
+  parse: (markdown: string) => Root,
+): ToMarkdownOptions {
   const single = mathToMarkdown();
   const double = mathToMarkdown({ singleDollarTextMath: false });
   const inline = single.handlers!.inlineMath!;
@@ -370,10 +373,12 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
     // Four columns make no underline or break, and continue the paragraph, under both presets.
     // A tab anywhere in a line's indent is written as four spaces, not only before a `$`: a lazy
     // `⇥>` in `>$` / `⇥>$` was written `> ⇥>`, where `>` opened a quote (a `structure` census
-    // family).
+    // family). So is a line opening a quote, a comment or a `$$` block within three columns:
+    // its formula lost the columns of a tab an item's indent split, which the value no longer
+    // holds (`+ $` / `⇥··>$` holds `\n··>`; about 10 `structure` census seeds).
     const value = node.value
       .replace(
-        /(\r\n?|\n)[ \t]{0,3}(?=(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$))/gu,
+        /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
         "$1    ",
       )
       .replace(
@@ -483,7 +488,30 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
   // only through indentation the writer drops (`![` / `········$$y^2` / `····y^2$$`, found by
   // `fuzz/invariant-sweep.ts`), so it is written after an encoded space instead.
   const inlineMath = ((node, parent, state, info) => {
-    const written = write(node, parent, state, info);
+    let written = write(node, parent, state, info);
+    // A formula holding `$` on one line: each preset's reader pairs `$` runs in ways no single
+    // spelling rule follows (`$$$\$$a$$` holds `$\$$a`, `$\$\$$2$` holds `\$\$$2`), and the
+    // upstream writer's longer fence (`$$$`) is no fence to `strict`, which opens with two at
+    // most. So the spelling written is asked of the preset's reader, with the characters
+    // around; where it does not read back as this formula, the first candidate that does is
+    // written instead (about 50 mutant and grammar census seeds, both presets).
+    if (node.value.includes("$") && !/[\r\n]/u.test(node.value)) {
+      // A neighbour that is whitespace, or none, decides nothing and is trimmed by the paragraph.
+      // A `$` there is text's, which is written escaped while math is on, but `info` holds the
+      // last character only.
+      const near = (character: string) =>
+        character === "$" ? "\\$" : /^\S$/u.test(character) ? character : "";
+      written =
+        mathSpelling(
+          node.value,
+          (node as { data?: { display?: boolean } }).data?.display === true,
+          near(info.before.slice(-1)),
+          near(info.after.slice(0, 1)),
+          strict,
+          written,
+          parse,
+        ) ?? written;
+    }
     // Only a formula over lines: one on a single line closes on it, so its `$$` opens no
     // block, and the space was an extra text node (about 50 corpus documents). An empty one
     // still needs it: `$$$$` at a line start opens a block (40 seeds of the million-seed census).
@@ -509,6 +537,61 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
  * math the same miscount wrote `$a\$ $b$` as display math. Such a value is written back with
  * the fence it was read with.
  */
+/**
+ * The first spelling of a one-line formula holding `$` that the preset's reader reads back as
+ * that formula between `before` and `after` (a character each, or empty), or `undefined`:
+ * the processor's own parser (remark-parse 8 under `legacy`, micromark with every registered
+ * extension under `strict`, where only the formula's own fence is tried, which is what marks
+ * display math there). The writer's own spelling is asked first.
+ */
+function mathSpelling(
+  value: string,
+  display: boolean,
+  before: string,
+  after: string,
+  strict: boolean,
+  written: string,
+  parse: (markdown: string) => Root,
+): string | undefined {
+  const all = [`$${value}$`, `$$${value}$$`, `$$ ${value} $$`, `$ ${value} $`];
+  // What the writer chose first, kept wherever it reads back.
+  const candidates = [
+    written,
+    ...(strict
+      ? all.filter((candidate) => candidate.startsWith("$$") === display)
+      : all),
+  ];
+  for (const candidate of candidates) {
+    const text = `${before}${candidate}${after}`;
+    const tree = parse(text);
+    const paragraph = tree.children[0];
+    if (tree.children.length !== 1 || paragraph?.type !== "paragraph") {
+      continue;
+    }
+    const kids = paragraph.children.filter(
+      (child) => !(child.type === "text" && child.value === ""),
+    );
+    const math = kids.filter((child) => child.type === "inlineMath");
+    const around = kids
+      .filter((child) => child.type === "text")
+      .map((child) => (child as { value: string }).value)
+      .join("");
+    const one = math.length === 1 ? math[0] : undefined;
+    if (
+      one?.type === "inlineMath" &&
+      one.value === value &&
+      (strict ||
+        ((one.data as { display?: boolean } | undefined)?.display === true) ===
+          display) &&
+      kids.length === 1 + (before ? 1 : 0) + (after ? 1 : 0) &&
+      around === (before + after).replaceAll("\\$", "$")
+    ) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
 function escapedFenceOnly(value: string, fence: string): boolean {
   if (!value.includes("$")) return false;
   // A trailing `$` after whitespace is one the reader stepped over, as it steps over any `$`
@@ -773,7 +856,12 @@ export default function remarkObsidian(
     data.micromarkExtensions.push({ ...base, text: { 36: mathTextSyntax() } });
     data.fromMarkdownExtensions.push(mathFromMarkdown());
     data.toMarkdownExtensions.push(
-      displayAwareMathToMarkdown(preset === "strict"),
+      // The processor's own parser: remark-parse 8 under `legacy` (`this.parser`), micromark with
+      // every registered extension under `strict`. No transform runs, which a formula's own
+      // reading does not need.
+      displayAwareMathToMarkdown(preset === "strict", (markdown) =>
+        self.parse(markdown),
+      ),
     );
   }
 

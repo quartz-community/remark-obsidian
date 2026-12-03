@@ -4523,3 +4523,87 @@ describe("a tab before a closing $ (strict)", () => {
     },
   );
 });
+
+describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
+  // Each answer asked of Obsidian 1.15.0 live (`obsidian-live`).
+  const read = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" });
+    const found: string[] = [];
+    const walk = (node: { type: string; value?: string; children?: [] }) => {
+      if (node.type === "math" || node.type === "inlineMath") {
+        found.push(`${node.type}:${JSON.stringify(node.value)}`);
+      }
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(processor.runSync(processor.parse(md), md) as never);
+    return found;
+  };
+  it.each([
+    // A last-line `$$` holds no block but closes a formula opened above.
+    ["$\n  $$", ['inlineMath:"\\n  $"']],
+    ["+ $\n  $$", ['inlineMath:"\\n"']],
+    // The columns an item's indent leaves of a tab are no part of the value.
+    ["+ $\n\t$", ['inlineMath:"\\n"']],
+    ["+ $\n\t  $$", ['inlineMath:"\\n  $"']],
+    // `$$` and text on the last line: no block either.
+    ["$\n$$a", ['inlineMath:"\\n"']],
+    ["$$a", []],
+    ["> $$a", []],
+    // ...but a block wherever a line follows, a lazy one too.
+    ["> $$a\n> more", ['math:"a\\nmore"']],
+    ["> $$a\nlazy", ['math:"a\\nlazy"']],
+    ["- $$a\n  more", ['math:"a\\nmore"']],
+    [">$\n>$$a\n$", ['math:"a\\n$"']],
+    // Every line ending micromark counts.
+    ["$$\r2\r$$", ['math:"2"']],
+    [">$$2\r=", ['math:"2\\n="']],
+  ] as const)("reads %j as %j", (md, math) => {
+    expect(read(md)).toEqual(math);
+  });
+
+  it.each([
+    ["strict", "+ $\n\t$\n"],
+    ["strict", "+ $\n\t  $$\n"],
+    ["strict", "$\n  $$\n"],
+    ["strict", ">$\n>$$a\n$\n"],
+    ["strict", ">$$2\r="],
+    ["quartz-strict", "[^$[]$$a$\n"],
+    ["quartz-strict", "[^$[$$]$$a$\n"],
+    // A `[` pairing with a label's unpaired `[`, after the reference or the attention ending
+    // in it.
+    ["quartz-strict", "[^[[][[[[]]]]\n"],
+    ["quartz-strict", "*[^[[]*[]\n"],
+    // Formulas holding `$`, written in a spelling the preset's reader reads back.
+    ["legacy", "$$$\\$$a$$\n"],
+    ["legacy", "$\\$\\$$2$\n"],
+    ["strict", "$$$\\$$2$$\n"],
+    ["strict", "$$\\$$\\$$$\n"],
+    // A paragraph after a list or quote ending in a paragraph, in a tight item (legacy).
+    ["legacy", "-\n - a\n  \n a\n"],
+    ["legacy", "- >a\n   \n  a\n"],
+    // A tag before attention opening with a literal `~` (strict).
+    ["strict", "#aa*~*\n"],
+    ["strict", "#aa**~a**\n"],
+    // An autolink holding an `&` that names no reference (legacy).
+    ["legacy", "<#@&a>\n"],
+    // The CI census's new seeds on the round's first head: a `[` before `^` stays escaped, a
+    // formula line opening a quote, a comment or a `$$` block is written four columns in, and
+    // the closing stand-in stays off after a lazy line or before a following one.
+    ["quartz-strict", "[^[]\\[^1]\n"],
+    ["strict", ">1. $\n>\t\t >$\n"],
+    ["strict", ">>* $\n> > \t  >$\n"],
+    ["strict", "+ $\n\t  >$\n"],
+    ["strict", "-\n\t$\n\t  >$\n"],
+    ["strict", "*\n\t$\n\t  %%$\n"],
+    ["strict", ">$\n>  $$\n\t>\n"],
+    ["strict", ">$$\n\t$^\n>  $$\n"],
+    ["strict", "2) ]$$\nb\n\t   $$\n"],
+    ["strict", ">[\n[^3]:$$\n>  $$\n"],
+    ["strict", ">>[\n[^3]:$$\n>>[\n>>  $$\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});

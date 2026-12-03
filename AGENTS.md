@@ -1398,7 +1398,7 @@ taking the whole tab as indent. micromark spells a tab as the tab plus virtual s
 carry the flag (set after a tab, clear at a line start). strict-measure, spec and contract
 unchanged.
 
-**Open, settled live but not built:**
+**Open, settled live but not built** (built in round 5, below):
 
 - Obsidian's formula value drops the virtual spaces (`+ $` / `⇥$` holds `\n`, ours `\n··`, which
   the writer cannot spell: the largest `structure` cluster).
@@ -1411,6 +1411,57 @@ Against main `75889f8`: 111 of 93,225 fingerprints moved, invariant failures amo
 none new. Censuses (CI, `census.yml`, 19 shards, 35 minutes), against round 3's baselines:
 structure 280 -> **244**, mutant 509 -> **300**, grammar 227 -> **167**, **0 new**; the
 baselines are that run's.
+
+**Round 5: `$` and `$$` as Obsidian reads them** (2026-12-03), every rule asked live through
+`obsidian-live` (1.15.0) with controls first.
+
+- **A last-line `$$` holds no block but closes a single-dollar formula above it.** `$` / `··$$`
+  holds `\n··$`, `+ $` / `··$$` holds `\n`. `lastLineMathOpener` neutralizes it to
+  `CLOSING_DOLLAR` (U+E006), which `math-text.ts` takes as a closer for a single-dollar formula
+  only, never as an opener. The plain neutralization stays in four cases:
+  - a `$$` span opened midline (`>2) ]$$` / `$` / `>     $$`, display math in Obsidian);
+  - a block above holding an unpaired `$$`;
+  - a lazy line anywhere above, up to a blank line (`>$$` / `⇥$^` / `>··$$` and
+    `>>[` / `[^3]:$$` / `>>[` / `>>··$$` are text);
+  - a line following (`>$` / `>··$$` / `⇥>` is a block).
+    The laziness is read off the source. The reading pass decides an edit in one round and keeps
+    it, and in that round a label under a paragraph is still its own block, so a tree walk missed
+    the lazy line (the CI census caught it, seed 28021).
+- **`$$` with text after it on the last line is no block either** (`$` / `$$a` leaves `$a`;
+  `$$a`, `> $$a`, `- $$y` alone are text).
+- **`$$a` in a quote or list item with any line after it, lazy included, is a block.**
+  `containedMathOpener`, which made every such `$$y` text, is gone: its live probes were all
+  last-line shapes. Rule 7 keeps lazy lines for `$$a`.
+- **A single-dollar formula's value drops micromark's virtual spaces** (`linePrefix` in the
+  tokenizer). A `$$` formula keeps them: `2) ]$$` / `b` / `⇥   $$`'s Obsidian value matches
+  neither, and the writer spells only the old one.
+- **`\r`:** `math-fence.ts` split a block's source on `\n` only, so `$$` / `2` / `$$` in `\r`
+  read `\r2\r$$` (main too). The reading pass also counted lines on `\n` only when mapping edits
+  back, which cut a `\r` lazy line's text. Its line table always split on `\r`; two counters did
+  not.
+
+Writer fixes:
+
+- **A one-line formula holding `$` is checked against the preset's reader.** The writer's own
+  spelling is tried first, then `$v$`, `$$v$$` and the padded ones, with the neighbouring
+  characters (a `$` there tested as `\$`). remark-parse 8 pairs `$` runs in ways no rule followed
+  (`$$$\$$a$$`), and `strict`'s tokenizer opens with two dollars at most, so the upstream `$$$`
+  fence was none. `legacy` also stopped rewriting `\$$x^2\$$`'s inline formula as display math.
+- **A label's unpaired `$` or `[` pairs with the text after it** under `bareFootnoteRefs`
+  (`[^$[]$$a$`, `[^[[][[[[]]]]`). It stays bare, but not a `[` before `^`.
+- **Formula lines opening a quote, a comment or a `$$` block within three columns** are written
+  four columns in, as setext-like lines already were.
+- **Smaller ones:**
+  - `legacy` items whose quote or list ends in a paragraph;
+  - a tag before `*~*` (`strict`: `~` is an attention marker, so `*` opens before it);
+  - `legacy` autolinks holding an `&` naming nothing, asked of remark-parse 8 itself.
+
+Two census runs caught this round's own over-reach: 16 new seeds, then 1. Each was fixed and
+pinned. Against main `2d897fc`: 1,076 of 93,225 fingerprints moved (720 the `cr`/`crmix`
+variants, whose positions now land on the right lines), invariant failures among them 8 -> 0,
+none new. strict-measure, the strict spec examples and the contract unchanged by identity.
+Censuses (CI, on `6c8e1c8`) against round 4's baselines: structure 244 -> **186**, mutant 300 ->
+**246**, grammar 167 -> **135**, **0 new**; the baselines are that run's.
 
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
