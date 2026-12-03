@@ -70,6 +70,10 @@ function opensWithStrike(node: { type: string } | undefined): boolean {
     depth++;
   }
   if (at?.type === "delete") return true;
+  // A literal `~` too: GFM makes it an attention marker, so `*` opens before it whatever
+  // precedes (`#aa*~*`: about 28 census seeds, the encoder having cut the tag to `#a&#x61;`).
+  // The text writer leaves that `~` bare (`text-to-markdown.ts`).
+  if (at?.type === "text" && /^~(?!~)/u.test(at.value ?? "")) return true;
   // Nested attention whose run ends at a letter or digit (`#aa***a***`): the whole run is
   // left-flanking, so `strict` opens it after the tag as written, but the encoder judges the
   // outer marker alone, followed by the inner one, and spent itself on the tag's last letter

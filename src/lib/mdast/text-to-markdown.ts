@@ -245,6 +245,34 @@ export function textToMarkdown(
         // strikethrough whose text starts with `~` (`~~` + `~~del` at a line start): ~155 seeds
         // of the million-seed census, `wor` / `········~~~~d` (legacy).
         written = written.replace(/(^|\n)~(?=~~)/gu, "$1\\~");
+        // `strict`: a `~` opening attention straight after a tag stays bare, so `*` opens there as
+        // it did in the source (`#aa*~*`); escaped, `*\~` follows a letter with punctuation and
+        // opens nothing. The tag writer leaves the tag's letter unencoded for it.
+        if (
+          !legacy &&
+          written.startsWith("\\~") &&
+          !written.startsWith("\\~~")
+        ) {
+          let at: { type: string; children?: unknown[] } | undefined =
+            node as never;
+          let up = parent as { type: string; children: unknown[] } | undefined;
+          while (
+            up &&
+            (up.type === "emphasis" || up.type === "strong") &&
+            up.children[0] === at
+          ) {
+            at = up;
+            up = parentOf.get(up as never) as typeof up;
+          }
+          const index = up?.children.indexOf(at) ?? -1;
+          if (
+            at !== (node as never) &&
+            index > 0 &&
+            (up!.children[index - 1] as { type: string }).type === "tag"
+          ) {
+            written = written.slice(1);
+          }
+        }
         const opensStrike =
           parent?.type === "delete" &&
           parent.children[0] === node &&

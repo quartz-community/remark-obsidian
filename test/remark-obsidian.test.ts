@@ -4584,6 +4584,9 @@ describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
     // A paragraph after a list or quote ending in a paragraph, in a tight item (legacy).
     ["legacy", "-\n - a\n  \n a\n"],
     ["legacy", "- >a\n   \n  a\n"],
+    // A tag before attention opening with a literal `~` (strict).
+    ["strict", "#aa*~*\n"],
+    ["strict", "#aa**~a**\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
