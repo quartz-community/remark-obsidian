@@ -1463,6 +1463,46 @@ none new. strict-measure, the strict spec examples and the contract unchanged by
 Censuses (CI, on `6c8e1c8`) against round 4's baselines: structure 244 -> **186**, mutant 300 ->
 **246**, grammar 167 -> **135**, **0 new**; the baselines are that run's.
 
+**Round 6** (2026-12-03), round 5's census families in order of cost, and two bugs a survey of
+fuzzing strategies found:
+
+- **A label's unpaired `$` or `[` pairs with the first one anywhere in the text after it**
+  (`[^$[]a$$a$`, `[^[[]a[[[[]]]]`, `bareFootnoteRefs`). Round 5 took only the character straight
+  after the label. `unescapeFirst` in `text-to-markdown.ts`.
+- **`#aa*~~*`** (`strict`): `opensWithStrike` takes any text opening with `~`.
+- **`legacy` whitespace opening strong or emphasis before a tag is written raw** through the edge
+  stand-ins wherever remark-parse 8 opens it (`a **⇥#a**`, `**⇥#a**`, `a _ #a_`). It is dropped
+  only for emphasis opening a line, where `* ` makes a list item. `a` / `_ #a_` is unwritable
+  both ways (`#a_` is the tag `a_`), and fails on `main` too.
+- **With a line after it, a last-line `$$` closes a formula with its first `$` only.** Live:
+  `>$` / `>$$` / `····a$` holds `\n` and leaves `$ a$`. Round 5's `>$` / `>··$$` / `⇥>` is a
+  block in Obsidian, because a `$` after spaces cannot close.
+- **Left open:** Obsidian closes a `$$` span on a last-line `$$` across a lazy line in
+  `>$` / `·$$a$$` / `>$$` (`legacy` agrees), but not in `>$$` / `⇥$^` / `>··$$` or
+  `>>[` / `[^3]:$$` / `>>[` / `>>··$$`. Letting the stand-in close `$$` spans broke
+  `$` / `··$$`. No rule found yet; about 60 `structure` seeds.
+- **`strict` with `lineOffsets: false` grew a `>` every format** (`> $$` / `> > a`; 66 of 300
+  `structure` seeds, 0 with default options). `mathFenceTransform` reads the line table, which
+  only the option recorded. It is now always recorded, and removed from the finished tree
+  (with an emptied `data`) when off. Found by drawing random option sets per seed: the census
+  runs 5 fixed configurations and `all-off` turns math off too.
+- **`definition-continuation.ts` required a one-`\n` gap** and counted lines on `\n`, so
+  `[^2]:---` / `b` lost `b` from the definition with `\r\n` or `\r` (Obsidian and `legacy` keep
+  it, live). Found by converting whole documents' line endings, which `mutate.ts` never does.
+  Over 300 `structure` seeds, `strict` trees that differ from the `\n` reading went from 8 to
+  2 (`\r\n`) and 30 to 25 (lone `\r`); `legacy` shows 0 and 0. About a dozen `strict` passes
+  still split on `\n` alone (comment, lazy-line and definition passes).
+- **The census caught three over-wide rules on the way** (96, then 1, then 1 new seeds), all
+  fixed and pinned:
+  - the label pairing taken after a `^` or another bracket (`[^[]\^[]`), now only after plain
+    text;
+  - the first-`$` closing taken before lazy text or a `$$` line (`>$` / `>$$[` / `>m` and
+    `>$` / `>$$[` / `$$` are blocks in Obsidian), now only before a line indented four columns;
+  - a quote line holding only `>` read as blank at another depth.
+
+Censuses (CI, on `d9d2dc9`) against round 5's baselines: structure 186 -> **184**, mutant 246 ->
+**235**, grammar 135 -> **126**, **0 new**; the baselines are that run's.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
