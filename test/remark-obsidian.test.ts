@@ -4620,6 +4620,8 @@ describe("census families, round 6", () => {
     ["legacy", "a **\t#a**\n"],
     ["legacy", "a _ #a_\n"],
     ["legacy", "a\n**\t#a**\n"],
+    // A last-line `$$` with a line after it closes a formula with its first `$` only (strict).
+    ["strict", ">$\n>$$\n    a$\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
@@ -4641,7 +4643,7 @@ describe("census families, round 6", () => {
         .use(remarkGfm)
         .use(remarkObsidian, { preset: "strict" });
       const md = `[^2]:---${ending}b`;
-      const tree = processor.runSync(processor.parse(md), md) as {
+      const tree = processor.runSync(processor.parse(md), md) as unknown as {
         children: Array<{ type: string }>;
       };
       expect(tree.children.map((child) => child.type)).toEqual([

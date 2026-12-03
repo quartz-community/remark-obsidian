@@ -744,8 +744,8 @@ function lastLineMathOpener(
   const above = before
     ? lines.text.slice(before.start.line - 1, endLine(before.end)).join("\n")
     : "";
-  // Nor where the line above is lazy, or a line follows: Obsidian reads `>$$` / `⇥$^` / `>··$$`
-  // and `>[` / `[^3]:$$` / `>··$$` as text, and `>$` / `>··$$` / `⇥>` as a block (live).
+  // Nor where the line above is lazy: Obsidian reads `>$$` / `⇥$^` / `>··$$` and `>[` /
+  // `[^3]:$$` / `>··$$` as text (live).
   const lead = (text: string) => /^[ \t>]*/u.exec(text)![0].replace(/\s/gu, "");
   const own = lines.text[line - 1] ?? "";
   // Any line above, up to the nearest blank one, read off the source rather than this round's
@@ -762,12 +762,19 @@ function lastLineMathOpener(
   }
   const following = (lines.text[line] ?? "").trim() !== "";
   const as =
-    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || lazyAbove || following
+    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || lazyAbove
       ? undefined
       : CLOSING_DOLLAR;
+  // With a line following, only the first `$` closes: `>$` / `>$$` / `····a$` holds `\n` and
+  // leaves `$`, but `>$` / `>··$$` / `⇥>` (no closing straight after the spaces) is a block
+  // there, never `\n··$` (round 6, live).
   return [
     { kind: "neutralize", offset: position.start.offset, as },
-    { kind: "neutralize", offset: position.start.offset + 1, as },
+    {
+      kind: "neutralize",
+      offset: position.start.offset + 1,
+      as: following ? undefined : as,
+    },
   ];
 }
 
