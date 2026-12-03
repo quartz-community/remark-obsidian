@@ -4622,6 +4622,9 @@ describe("census families, round 6", () => {
     ["legacy", "a\n**\t#a**\n"],
     // A last-line `$$` with a line after it closes a formula with its first `$` only (strict).
     ["strict", ">$\n>$$\n    a$\n"],
+    // ...but not after a `^` or another bracket, which pair differently.
+    ["quartz-strict", "[^[]\\^[]\n"],
+    ["quartz-strict", "[^[]^[\\]\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });

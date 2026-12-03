@@ -751,6 +751,15 @@ function unescapeFirst(written: string, character: string): string {
   const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
   for (let index = 0; index < units.length; index += 1) {
     if (units[index] === character) return written;
+    // Only after plain text, as the census forms have it (`a$`, `a[`): after a `^` or another
+    // bracket the bare one pairs differently (`[^[]\^[]` re-paired its brackets: about 90
+    // census seeds of round 6's first run).
+    if (
+      units[index] !== `\\${character}` &&
+      !/^[\p{L}\p{N} ]$/u.test(units[index]!)
+    ) {
+      return written;
+    }
     if (units[index] === `\\${character}`) {
       if (character === "[" && units[index + 1] === "^") return written;
       units[index] = character;
