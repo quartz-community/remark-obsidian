@@ -4418,3 +4418,108 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ).toContain(holds);
   });
 });
+
+describe("census families, round 4", () => {
+  // Each settles with its words and tree under formatting; every case failed before its fix.
+  it.each([
+    // A text `<` left open before a link written in angles; an `&` that starts no reference.
+    ["legacy", "<]http://a.a\n"],
+    ["legacy", "<#@&>\n"],
+    // GFM's narrower email local part, and an email written in angles before more text.
+    ["legacy", "<$@a.a_a>\n"],
+    ["legacy", "<a@_.a>-\n"],
+    // URI autolinks as micromark reads them: inside link text, and with a digit in the scheme.
+    ["strict", "[<aa:]>]()\n"],
+    ["strict", "[<a1:>]()\n"],
+    // Emphasis markers: content ending in `_`, emphasis around emphasis ending in `*`, a
+    // strong as emphasis's only child, emphasis inside a pinned one, an autolink holding `*`.
+    ["legacy", "*_*_a_\n"],
+    ["legacy", "*_**_*\n"],
+    ["legacy", "_**a*g***_\n"],
+    ["legacy", "***u_a_***\n"],
+    ["legacy", "_<a@*>_\n"],
+    ["legacy", "_http://e.*p_\n"],
+    // A `_` the writer leaves bare inside attention, before a character remark-parse 8 does
+    // not count as a word's.
+    ["legacy", "_er\\_語*_\n"],
+    // An `&` after a reference the encoder or the label colon writes.
+    ["all-off", "**\n&.*\n"],
+    ["all-off", "*%*a&;\n"],
+    ["all-off", "a~~~&$~~\n"],
+    ["legacy", "|\n[^1]:&.\n"],
+    // A formula opening with a digit (strict reads `$1$` as text).
+    ["strict", "$\n1\n$\n"],
+    // Empty items and quotes: before a block opening with a bullet character, and before a
+    // block in a tight item; and a definition's paragraph there.
+    ["legacy", "- \n---\n"],
+    ["legacy", "-\n\n_a_\n"],
+    ["legacy", "-\n -\n  \n a\n"],
+    ["legacy", "- >\n   \n  a\n"],
+    ["legacy", "-\n -\n  \n >\n"],
+    ["legacy", "- a\n=\n[^a]:a\n   \n  a\n"],
+    // A wikilink path ending in a backslash, and a link label holding nothing decoded.
+    ["legacy", "[[\\#]]\n"],
+    ["all-off", "[][\n=]\n"],
+    // Inline footnotes: a `[` before one, and brackets inside code, which `strict` counts and
+    // `legacy` does not; link text, where remark-parse 8 counts them.
+    ["strict", "[^[a ]\n"],
+    ["strict", "^[`[[]`]]\n"],
+    ["legacy", "^[[[\\]]]`a`]\n"],
+    ["legacy", "[`[[]`]]()\n"],
+    // A quote opening with a quote that opens an empty item, under a paragraph.
+    ["strict", "+ a\n\t>\n\t>>2)\n"],
+    // Delimiter-row lines: a no-break space before `-|`, and `:` then a space and `-`.
+    ["legacy", "| a\n\u00A0-|\n"],
+    ["legacy", "| a\n: -|\n"],
+    // Tags: content ending in `#` before a closing `_`, a tag character after a tag, an empty
+    // bracket pair before one, and a `#` opening an inline footnote.
+    ["strict", "**a*#*\n"],
+    ["legacy", "#a&ap;\n"],
+    ["strict", "#a&ap;\n"],
+    ["legacy", "[\\]#a\n"],
+    ["legacy", "^[\\#a]\n"],
+    // Inner emphasis at the edge of emphasis written `*` (strict); trailing whitespace closing
+    // emphasis before a line break and a tag or an `&` (legacy).
+    ["strict", "~*_a__*\n"],
+    ["legacy", "*a *\n#a\n"],
+    ["legacy", "_a _\n&-\n"],
+    // `%` runs before a closer in the same text.
+    ["legacy", "%\\%%a%%\n"],
+    ["strict", "%\\%%a%%\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});
+
+describe("a tab before a closing $ (strict)", () => {
+  // Asked of Obsidian 1.15.0 live (`obsidian-live`): a tab blocks a single-dollar closer as a
+  // space does, but the columns a list item's indent leaves of a tab do not.
+  it.each([
+    ["x $a\t$ y", false],
+    ["x $a\t\t$ y", false],
+    ["$\n\t$", false],
+    ["x $a\tb$ y", true],
+    ["+ $\n\t$", true],
+    ["+ $a\n\t$", true],
+    ["1. $a\n\t$", true],
+    ["x $a$ y", true],
+    ["x $a $ y", false],
+  ] as const)("%j holds math: %s", (md, math) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" });
+    expect(
+      JSON.stringify(processor.runSync(processor.parse(md), md)).includes(
+        '"type":"inlineMath"',
+      ),
+    ).toBe(math);
+  });
+
+  it.each([["strict", "x $a\t$ y\n"]] as const)(
+    "%s: formats %j keeping it",
+    async (config, md) => {
+      expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+    },
+  );
+});

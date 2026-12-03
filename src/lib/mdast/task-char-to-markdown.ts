@@ -2,6 +2,7 @@ import type { Options, State, Info } from "mdast-util-to-markdown";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import type { ListItem, Parents } from "mdast";
 import type { Node } from "unist";
+import { parentOf } from "./attention-to-markdown.js";
 
 /**
  * Whether a definition's later lines need the item's 4-column indent under `legacy`: more than
@@ -17,11 +18,61 @@ function definitionNeedsWidth(definition: { children: Node[] }): boolean {
   );
 }
 
+/** The block after `node`, by the parents the attention writer records at the root. */
+function blockAfter(node: Node): Node | undefined {
+  const siblings = (parentOf.get(node) as { children?: Node[] } | undefined)
+    ?.children;
+  return siblings?.[siblings.indexOf(node) + 1];
+}
+
+/** Whether `node` is written opening with `*`, `-` or `+`: a break, or attention or such text. */
+function opensWithBullet(node: Node | undefined): boolean {
+  if (node?.type === "thematicBreak") return true;
+  if (node?.type !== "paragraph") return false;
+  const first = (node as unknown as { children: Node[] }).children[0];
+  return (
+    first?.type === "emphasis" ||
+    first?.type === "strong" ||
+    (first?.type === "text" &&
+      /^[*+-]/u.test((first as unknown as { value: string }).value))
+  );
+}
+
+/** Whether `node`'s last line is an empty item or an empty quote, through last children. */
+function endsEmpty(node: Node): boolean {
+  let at: Node | undefined = node;
+  while (at && ["list", "listItem", "blockquote"].includes(at.type)) {
+    const children: Node[] | undefined = (at as { children?: Node[] }).children;
+    if (!children?.length) return at.type !== "list";
+    at = children.at(-1);
+  }
+  return false;
+}
+
 export function taskCharToMarkdown(
   options: { readonly legacy?: boolean } = {},
 ): Options {
   return {
     unsafe: [{ atBreak: true, character: "-", after: "[:|-]" }],
+    // `legacy`: a block after a list or quote ending empty, in a tight item, takes a blank line.
+    // Joined straight on, remark-parse 8 read it into the empty item or quote (`* *` / `  a`,
+    // `* >` / `  a`, `* *` / `  >`: mutant census seeds).
+    join: [
+      (left, right, parent) =>
+        options.legacy === true &&
+        (((left.type === "list" || left.type === "blockquote") &&
+          endsEmpty(left)) ||
+          // And a definition ending in a paragraph, which took the next as its lazy line
+          // (`* [^a]: a` / `  a`).
+          (right.type === "paragraph" &&
+            (left.type as string) === "footnoteDefinition" &&
+            (left as unknown as { children: Node[] }).children.at(-1)?.type ===
+              "paragraph")) &&
+        "spread" in parent &&
+        (parent as { spread?: boolean | null }).spread === false
+          ? 1
+          : undefined,
+    ],
     handlers: {
       listItem(
         node: ListItem,
@@ -76,7 +127,25 @@ export function taskCharToMarkdown(
           const isTask = taskChar !== null;
 
           if (!isTask) {
-            return defaultHandlers.listItem(node, parent, state, info);
+            const written = defaultHandlers.listItem(node, parent, state, info);
+            // `legacy`: an empty last bullet item written as its bare marker takes what follows a
+            // blank line into it when that opens with a bullet character (`*` / blank / `*a*`
+            // holds the emphasis, `*` / blank / `***` the break), where the marker and a space
+            // end the list (about 50 mutant census seeds, `- ` / `---`).
+            const items = (parent as { children?: Node[] } | undefined)
+              ?.children;
+            if (
+              options.legacy === true &&
+              head === undefined &&
+              items?.at(-1) === node &&
+              /^[*+-]$/u.test(written) &&
+              opensWithBullet(
+                parent === undefined ? undefined : blockAfter(parent),
+              )
+            ) {
+              return `${written} `;
+            }
+            return written;
           }
 
           const checkbox = `[${taskChar}] `;

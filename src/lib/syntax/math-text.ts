@@ -212,11 +212,28 @@ function tokenizeMathText(
       return sequenceClose(code);
     }
 
-    if (code === codes.space) {
-      effects.enter("space");
+    // A tab too: `x $a⇥$ y` and `$` / `⇥$` are text in Obsidian, as `x $a $ y` is (1.15.0,
+    // live). Not the columns a container's indent leaves of a tab (micromark's virtual spaces):
+    // `+ $a` / `⇥$` is math there, the item taking the whole tab as its indent.
+    // Its own token type, so the padding strip below still takes spaces only, as upstream's.
+    if (code === codes.space || code === codes.horizontalTab) {
+      const type = code === codes.space ? "space" : types.whitespace;
+      effects.enter(type);
       effects.consume(code);
-      effects.exit("space");
+      effects.exit(type);
       afterSpace = true;
+      return between;
+    }
+    // micromark spells a tab as the tab and then virtual spaces to the next stop: they carry
+    // whatever came before, set after a tab and clear at a line's start, where they are what a
+    // container's indent left of a tab (`+ $a` / `⇥$` is math in Obsidian). They stay in the
+    // value, as before: Obsidian's value drops them (`+ $` / `⇥$` holds `\n`), but without them
+    // `+ $` / `⇥··$$` holds `\n··$`, whose `··$$` line opens a `$$` block once written, where a
+    // neutralized last-line `$$` cannot yet close a formula opened above it (AGENTS.md).
+    if (code === codes.virtualSpace) {
+      effects.enter(types.whitespace);
+      effects.consume(code);
+      effects.exit(types.whitespace);
       return between;
     }
 
@@ -241,6 +258,8 @@ function tokenizeMathText(
     if (
       code === null ||
       code === codes.space ||
+      code === codes.horizontalTab ||
+      code === codes.virtualSpace ||
       code === DOLLAR ||
       isLineEnding(code)
     ) {

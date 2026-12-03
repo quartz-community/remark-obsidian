@@ -41,6 +41,7 @@ export function inlineFootnoteToMarkdown(
             before: value,
             after: "]",
           }),
+          options.strict === true,
         );
         value += tracker.move("]");
         exit();
@@ -60,29 +61,73 @@ export function inlineFootnoteToMarkdown(
  * last escaped `]` are written bare. Not inside a code span, whose brackets
  * the reader does not count, so content holding an unescaped backtick is left as it is.
  */
-export function balanceBrackets(content: string): string {
+export function balanceBrackets(content: string, countCode = false): string {
   const units: string[] = content.match(/\\[\s\S]|[\s\S]/gu) ?? [];
-  // An escaped backtick opens no code span (`[[[[]]]\`](u)`, 17 grammar census seeds).
-  if (units.includes("`")) return content;
+  // `strict`'s inline footnote counts the raw brackets inside a code span too (`^[`[[]`]]` holds
+  // the code and `]`), so they count here, and only what lies outside code is rewritten (about
+  // 10 mutant census seeds, `^[`[[]`\]]`).
+  // remark-parse 8 does not count them, so there code is passed over whole, where before any
+  // unescaped backtick left the content as it was (`^[[[\]]]`a`]`, a wikilink before code:
+  // mutant census seeds). An escaped backtick opens no code span (`[[[[]]]\`](u)`).
+  const inCode = codeUnits(units);
   let open = 0;
   /** Escaped `[` not yet given a partner, earliest first. */
   const escapedOpeners: number[] = [];
   for (let index = 0; index < units.length; index++) {
+    const fixed = inCode.has(index);
+    if (fixed && !countCode) continue;
     if (units[index] === "[") open++;
-    else if (units[index] === "\\[") escapedOpeners.push(index);
+    else if (units[index] === "\\[" && !fixed) escapedOpeners.push(index);
     else if (units[index] === "]") {
       if (open > 0) open--;
       // An escaped `[` before it is its partner, as the source wrote it: `[![[]]]` holds text
       // `[` and an embed of `]`, written `\\[![[]]]`.
       else if (escapedOpeners.length > 0) units[escapedOpeners.shift()!] = "[";
-      else units[index] = "\\]";
+      else if (!fixed) units[index] = "\\]";
     }
   }
   for (let index = units.length - 1; index >= 0 && open > 0; index--) {
-    if (units[index] === "\\]") {
+    if (units[index] === "\\]" && !inCode.has(index)) {
       units[index] = "]";
       open--;
     }
   }
   return units.join("");
+}
+
+/** The indices of `units` inside code spans, backtick runs included, as CommonMark pairs them. */
+function codeUnits(units: readonly string[]): Set<number> {
+  const inside = new Set<number>();
+  let index = 0;
+  while (index < units.length) {
+    if (units[index] !== "`") {
+      index++;
+      continue;
+    }
+    let end = index;
+    while (units[end] === "`") end++;
+    const width = end - index;
+    let close = end;
+    let found = -1;
+    while (close < units.length) {
+      if (units[close] !== "`") {
+        close++;
+        continue;
+      }
+      let run = close;
+      while (units[run] === "`") run++;
+      if (run - close === width) {
+        found = run;
+        break;
+      }
+      close = run;
+    }
+    if (found === -1) {
+      index = end;
+      continue;
+    }
+    for (let at = index; at < found; at++) inside.add(at);
+    index = found;
+  }
+  return inside;
 }

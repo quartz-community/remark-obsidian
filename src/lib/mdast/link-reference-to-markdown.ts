@@ -45,8 +45,12 @@ const LABEL = "\uE00F";
 function withSpelledLabel<T extends LinkReference | ImageReference>(
   node: T,
   write: (node: T) => string,
+  legacy: boolean,
 ): string {
-  const spelled = node.data?.spelledLabel;
+  // A label with nothing decoded carries no spelling: it is its own. Through upstream its escapes
+  // changed the identifier too: `[][` / `=]` came back `[][` / `\=]` (mutant census seeds).
+  const spelled =
+    node.data?.spelledLabel ?? (legacy ? (node.label ?? undefined) : undefined);
   if (
     spelled === undefined ||
     node.referenceType !== "full" ||
@@ -119,8 +123,10 @@ export function linkReferenceToMarkdown(
           exit();
           return `[${label}]`;
         }
-        const written = withSpelledLabel(node, (own) =>
-          defaultHandlers.linkReference(own, parent, state, info),
+        const written = withSpelledLabel(
+          node,
+          (own) => defaultHandlers.linkReference(own, parent, state, info),
+          !options.strict,
         );
         return balanceLabel(node, state, written, options.strict);
       },
@@ -151,8 +157,10 @@ export function linkReferenceToMarkdown(
       ) {
         return (
           keptReference(node, parent, state) ??
-          withSpelledLabel(node, (own) =>
-            defaultHandlers.imageReference(own, parent, state, info),
+          withSpelledLabel(
+            node,
+            (own) => defaultHandlers.imageReference(own, parent, state, info),
+            !options.strict,
           )
         );
       },

@@ -1351,6 +1351,67 @@ Left: the `%%` / `$` / `>$%%a` family (by decision), callout titles over lazy se
 `#aa*~*`, `[^~~]~]~` (quartz-strict), `$` formulas holding `$$`, structure seed 99870 (fails on
 `main` too).
 
+**Round 4, from round 3's clusters** (2026-12-03). 43 writer pins, each failing on `main`, and 10 for the
+tab rule below (3 fail on `main`; the rest are its controls). Writer fixes:
+
+- **Autolinks.**
+  - `legacy`:
+    - a `<` left open before a link written in angles is escaped (remark-parse 8 scans past `<`
+      to the first `>`);
+    - an `&` that starts no reference may stay in an autolink;
+    - an email literal goes in angles before more text;
+    - GFM's email local part is letters, digits and `+-._`, narrower than `atext`.
+  - `strict`: URI autolinks go in angles as written. The default handler percent-encoded
+    `[`/`]` inside link text, and its scheme pattern takes no digit.
+- **`legacy` emphasis markers.** Six nestings where `*` or `_` read back differently. And a `_`
+  the stock writer leaves bare inside attention (`_er_語\*_`, where remark-parse 8 closes on a
+  `_` before a non-ASCII-word character).
+- **`&` after a reference the writer spells itself** (`legacy`): the encoder's edge characters
+  next to attention or strikethrough, a label colon, a tag character after a tag (`#a&ap;`).
+- **Empty items and quotes** (`legacy`).
+  - remark-parse 8 carries a line opening with a bullet character into an empty last item, but
+    only when its marker line is bare. `- ` over `---` and `-` / blank / `_a_` are written
+    `* `, only before such a block.
+  - A list or quote ending empty, or a definition ending in a paragraph, takes a blank line
+    before the next block in a tight item.
+- **Inline footnotes and link text.** Brackets inside a code span are counted as each reader
+  counts them: `strict`'s inline footnote and remark-parse 8's link text count them,
+  remark-parse 8's inline footnote does not. `balanceBrackets` balanced nothing around code
+  before. Under `strict` a `[` before an inline note is `&#91;`: a pass reads `\[^[a]` as a
+  dissolving footnote call.
+- **Smaller ones:**
+  - `[[\#]]`;
+  - labels with nothing decoded written as spelled;
+  - a no-break space before `-|`, and `: -|` (delimiter rows);
+  - content ending in `#` before a closing `_`;
+  - an empty pair before a tag;
+  - `^[\#a]` (the hash rule read `info.before` as one character, and an inline note passes
+    `^[`);
+  - `%` runs before a second `%%`;
+  - `strict` emphasis at the edge of `*` emphasis;
+  - a quote opening with a quote over an empty item;
+  - a `strict` `$` formula opening with a digit (`$1$` is text there).
+
+**A tab before a closing `$` blocks it under `strict`**, asked live through `obsidian-live`:
+`x $a⇥$ y` and `$` / `⇥$` are text, `x $a⇥b$ y` is math, and `+ $a` / `⇥$` is math, the item
+taking the whole tab as indent. micromark spells a tab as the tab plus virtual spaces, so those
+carry the flag (set after a tab, clear at a line start). strict-measure, spec and contract
+unchanged.
+
+**Open, settled live but not built:**
+
+- Obsidian's formula value drops the virtual spaces (`+ $` / `⇥$` holds `\n`, ours `\n··`, which
+  the writer cannot spell: the largest `structure` cluster).
+- A neutralized last-line `$$` closes a formula opened above it (`$` / `··$$` holds `\n··$`
+  live; `strict` reads text).
+- These two go together. Dropping the spaces alone made 7 `structure` seeds new: their values
+  lost the columns that kept a `··$$` line past any block. The CI census caught it.
+
+Against main `75889f8`: 111 of 93,225 fingerprints moved, invariant failures among them 4 -> 0,
+none new. Censuses (CI, `census.yml`, 19 shards, 35 minutes), against round 3's baselines:
+structure 280 -> **244**, mutant 509 -> **300**, grammar 227 -> **167**, **0 new**; the
+baselines are that run's.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

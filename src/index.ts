@@ -441,6 +441,22 @@ function displayAwareMathToMarkdown(strict = false): ToMarkdownOptions {
     ) {
       return `$\n${value}\n$`;
     }
+    // Under `strict` a `$` before a digit opens nothing (`$5 and $10`), so a formula opening with
+    // one was read from `$` / `1` / `$`, and written `$1$` it was text (a mutant census
+    // seed). The line endings go back unless its first line would open an ordered list.
+    if (
+      strict &&
+      fence === "$" &&
+      /^\d/u.test(value) &&
+      !/^\d{1,9}[.)](?:[ \t]|$)/u.test(lines[0]!) &&
+      !value.includes("$") &&
+      !/[\r\n]$/u.test(value) &&
+      lines.at(-1)!.trim() !== "" &&
+      !info.before.endsWith("$") &&
+      !info.after.startsWith("$")
+    ) {
+      return `$\n${value}\n$`;
+    }
     if (/[\r\n]/u.test(value) && !value.includes("$")) {
       // Padded where the formula's last line holds at most three columns of whitespace: its
       // closing `$$` would open a line there, which opens a math block (`a$$ a` / `····$$` holds
@@ -680,8 +696,9 @@ export default function remarkObsidian(
       unsafe: [
         // A line opening `:` then `|` is a delimiter row to remark-parse 8, whose cells may be
         // `:` alone; GFM's writer escapes a line-start `:` only before `-`, so `| a` / `:|`
-        // (text) came back a table (about 40 mutant census seeds).
-        { atBreak: true, character: ":", after: "[ \\t]*\\|" },
+        // (text) came back a table (about 40 mutant census seeds). So is `:` then spaces and a
+        // `-` run, which GFM's escape misses for the space (`: -|`, mutant census seeds).
+        { atBreak: true, character: ":", after: "[ \\t]*(?:\\||[ \\t]+-)" },
         {
           character: "<",
           // `\[`: a `<` ending a text sees only the next node's first character, and a link
@@ -718,7 +735,9 @@ export default function remarkObsidian(
   if (opts.wikilinks) {
     data.micromarkExtensions.push(wikilinkSyntax());
     data.fromMarkdownExtensions.push(wikilinkFromMarkdown());
-    data.toMarkdownExtensions.push(wikilinkToMarkdown());
+    data.toMarkdownExtensions.push(
+      wikilinkToMarkdown({ legacy: preset === "legacy" }),
+    );
   }
   if (opts.comments) {
     data.micromarkExtensions.push(commentSyntax());
