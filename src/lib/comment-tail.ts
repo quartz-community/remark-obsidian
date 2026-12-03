@@ -57,7 +57,8 @@ function splitTails(
     //
     // Searching from the last line ending keeps the opener out of reach, so a SINGLE-line
     // comment still lands on offset 0 and is still declined by the guard below.
-    const closingLine = raw.lastIndexOf("\n") + 1;
+    // The last line ending of any kind, `\r` too (a line-ending invariant, round 7).
+    const closingLine = lastLineStart(raw);
     const onClosingLine = raw.indexOf("%%", closingLine);
     const closer = onClosingLine >= 0 ? onClosingLine : raw.lastIndexOf("%%");
     if (closer <= 0) continue;
@@ -65,7 +66,7 @@ function splitTails(
     const tail = raw.slice(closer + 2);
     if (tail.trim() === "") continue;
     // A tail spanning lines means the comment never closed where we think it did.
-    if (tail.includes("\n")) continue;
+    if (/[\r\n]/u.test(tail)) continue;
 
     // Parsed with its leading whitespace intact: Obsidian's section for the tail
     // starts immediately after the `%%`, so stripping it would shift the span.
@@ -112,7 +113,7 @@ function splitTails(
     // Cut the value at the same closer. It is the comment's own text, without the `>` or the
     // indent a container's lines carry, so its closing line is its last.
     const value = comment.value;
-    const last = value.lastIndexOf("\n") + 1;
+    const last = lastLineStart(value);
     const cut = value.indexOf("%%", last);
     comment.value = cut >= 0 ? value.slice(0, cut) : raw.slice(2, closer);
     if (comment.position?.end) {
@@ -156,7 +157,7 @@ function absorbLazyLine(
   const end = definition.position?.end?.offset;
   const start = next.position?.start?.offset;
   if (end === undefined || start === undefined) return;
-  if (source.slice(end, start) !== "\n") return;
+  if (!/^(?:\r\n|\r|\n)$/u.test(source.slice(end, start))) return;
 
   const host =
     definition.type === "paragraph"
@@ -167,7 +168,12 @@ function absorbLazyLine(
   // The guard above proves the gap is exactly one newline, so it spans `end` to
   // `start` and `breakPositionsTransform` can turn it into a placed `break`.
   host.children.push(
-    span<Text>({ type: "text", value: "\n" } as Text, source, end, start),
+    span<Text>(
+      { type: "text", value: source.slice(end, start) } as Text,
+      source,
+      end,
+      start,
+    ),
     ...next.children,
   );
   for (const node of new Set([host, definition])) {
@@ -176,4 +182,9 @@ function absorbLazyLine(
     }
   }
   children.splice(index + 1, 1);
+}
+
+/** Where the last line of `text` starts, after any of the three line endings. */
+function lastLineStart(text: string): number {
+  return Math.max(text.lastIndexOf("\n"), text.lastIndexOf("\r")) + 1;
 }

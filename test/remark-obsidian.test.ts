@@ -9,7 +9,11 @@ import rehypeStringify from "rehype-stringify";
 import remarkObsidian, { type RemarkObsidianOptions } from "../src/index.js";
 import { visit } from "unist-util-visit";
 import { legacyHighlightQueue } from "../src/lib/syntax/highlight.js";
-import { CONFIGS, invariantViolations } from "./parity/fuzz/invariants.js";
+import {
+  CONFIGS,
+  invariantViolations,
+  shapeOf,
+} from "./parity/fuzz/invariants.js";
 
 function parse(md: string, opts?: RemarkObsidianOptions) {
   return unified().use(remarkParse).use(remarkObsidian, opts).parse(md);
@@ -4169,7 +4173,12 @@ describe("a callout title over a lazy line", () => {
     ">[!a] *a\na*\\\na\n",
     "[^1]:\n    >[!a] [^1]\na  \na\n",
   ])("keeps %j's tree and words once formatted (strict)", async (md) => {
-    expect(await invariantViolations(md, { preset: "strict" })).toEqual([]);
+    // Its tree and words; line endings are the census's to measure (AGENTS.md, round 7).
+    expect(
+      (await invariantViolations(md, { preset: "strict" })).filter(
+        (kind) => !kind.startsWith("line endings:"),
+      ),
+    ).toEqual([]);
     const once = await format(md);
     expect(await format(once), once).toBe(once);
   });
@@ -4687,5 +4696,35 @@ describe("keepComments: false leaves nothing a comment emptied", () => {
     expect(
       JSON.stringify(processor.runSync(processor.parse(md), md)),
     ).toContain('"type":"delete"');
+  });
+});
+
+describe("strict reads \\r and \\r\\n as it reads \\n (round 7)", () => {
+  // Each a line-ending invariant failure (the document read with `\r\n` or `\r` against `\n`);
+  // every case failed before its fix.
+  const shape = (md: string, config: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS[config]!);
+    return JSON.stringify(
+      shapeOf(processor.runSync(processor.parse(md), md) as never),
+      (_key, value: unknown) =>
+        typeof value === "string" ? value.replace(/\r\n?/gu, "\n") : value,
+    );
+  };
+  it.each([
+    ["strict", ">>%%\n\n_"],
+    ["strict", "%%\n%%h"],
+    ["strict", "[^3]:\n    [^1]:"],
+    ["strict", "1. Hello $$\n   Math\n   $$\n2.\n"],
+    ["quartz-strict", "[^\n[]"],
+    ["quartz-strict", "k\n [^1\\]"],
+    ["quartz-strict", "[^1]: x\n\n    ```\n    a\n      \n    b\n    ```\n"],
+  ] as const)("%s: %j", (config, md) => {
+    const expected = shape(md, config);
+    for (const ending of ["\r\n", "\r"]) {
+      expect(shape(md.replace(/\n/gu, ending), config)).toBe(expected);
+    }
   });
 });

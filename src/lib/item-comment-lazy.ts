@@ -1,3 +1,4 @@
+import { lineEndAt, lineNumberAt, lineStartOf } from "./line-map.js";
 import type { Root, RootContent } from "mdast";
 import type { Node } from "unist";
 
@@ -172,18 +173,21 @@ function swallow(
 
 /** Where the item holding the opener ends: the first line that cannot lazily continue it. */
 function itemBound(source: string, from: number): number {
-  let at = source.indexOf("\n", from);
-  if (at === -1) return source.length;
-  at += 1;
+  // At every line ending, `\r` and `\r\n` too (a line-ending invariant, round 7).
+  const first = lineEndAt(source, from);
+  if (!first) return source.length;
+  let previous = first.at;
+  let at = first.at + first.length;
   while (at < source.length) {
-    const nl = source.indexOf("\n", at);
-    const end = nl === -1 ? source.length : nl;
+    const ending = lineEndAt(source, at);
+    const end = ending ? ending.at : source.length;
     const line = source.slice(at, end);
     if (line.replace(/^[ \t>]+/u, "").trim() === "" || ENDS_ITEM.test(line)) {
-      return at - 1;
+      return previous;
     }
-    if (nl === -1) return source.length;
-    at = nl + 1;
+    if (!ending) return source.length;
+    previous = ending.at;
+    at = ending.at + ending.length;
   }
   return trimmed(source, from);
 }
@@ -207,10 +211,9 @@ function pointOf(
   source: string,
   offset: number,
 ): { line: number; column: number; offset: number } {
-  const before = source.slice(0, offset);
   return {
-    line: before.split("\n").length,
-    column: offset - (before.lastIndexOf("\n") + 1) + 1,
+    line: lineNumberAt(source, offset),
+    column: offset - lineStartOf(source, offset) + 1,
     offset,
   };
 }

@@ -1,3 +1,4 @@
+import { lineEndAt, lineStartOf } from "./line-map.js";
 import type { Root, RootContent } from "mdast";
 
 import { endPoint } from "./comment-hoist.js";
@@ -135,15 +136,18 @@ export function definitionLazySplitTransform(
     // trims to the empty string too, so `> quote` / blank / `[^1]: def` / `⟨4sp⟩more` passed
     // the guard and had its continuation split off, where Obsidian reports an ordinary
     // two-line definition. The control for that case is what caught it.
-    if (!/^\n[ \t]*$/u.test(source.slice(previousEnd, from))) continue;
+    if (!/^(?:\r\n|\r|\n)[ \t]*$/u.test(source.slice(previousEnd, from)))
+      continue;
 
     // Column zero, unprefixed. This is the whole discriminator between a definition the
     // container absorbed lazily and one written inside it.
-    const bol = source.lastIndexOf("\n", from - 1) + 1;
+    const bol = lineStartOf(source, from);
     if (bol !== from) continue;
 
-    const firstBreak = source.indexOf("\n", from);
+    const ending = lineEndAt(source, from);
+    const firstBreak = ending?.at ?? -1;
     if (firstBreak === -1 || firstBreak >= to) continue;
+    const below = firstBreak + (ending?.length ?? 1);
 
     // Re-parsed rather than span-edited, on both halves. Truncating the definition by hand
     // would mean shrinking it AND its paragraph AND that paragraph's children, which is the
@@ -155,7 +159,7 @@ export function definitionLazySplitTransform(
     // still `html` and `[^1]: def` alone is still a definition, so a different type means the
     // fragment did not stand on its own and the spacer is left whole.
     if (head?.type !== spacer.type) continue;
-    const tail = reparse(source.slice(firstBreak + 1, to)).children;
+    const tail = reparse(source.slice(below, to)).children;
     if (tail.length === 0) continue;
 
     // SPLIT ONLY WHERE THE TAIL BECOMES A ROOT BLOCK. If the host absorbs that type anyway
@@ -171,7 +175,7 @@ export function definitionLazySplitTransform(
     if (previous.type === "list" && tail[0]?.type !== "comment") continue;
 
     shiftOnto(head, from);
-    for (const node of tail) shiftOnto(node, firstBreak + 1);
+    for (const node of tail) shiftOnto(node, below);
     children.splice(index, 1, head, ...(tail as RootContent[]));
 
     // An UNCLOSED `%%` tail runs to the end of the note, which the fragment re-parse cannot

@@ -4,7 +4,12 @@ import { SKIP, visit } from "./visit.js";
 import { characterEntitiesLegacy } from "character-entities-legacy";
 import { decodeNamedCharacterReference } from "decode-named-character-reference";
 import { decodeString } from "micromark-util-decode-string";
-import { paragraphSlice } from "./line-map.js";
+import {
+  lineEndAt,
+  lineNumberAt,
+  lineStartOf,
+  paragraphSlice,
+} from "./line-map.js";
 
 /**
  * ASCII whitespace only, written out because `\s` is wider than the rule.
@@ -214,10 +219,18 @@ function alignRun(
       index++;
       continue;
     }
-    if (skipIndent && character === "\n") {
+    // At any line ending, `\r` and `\r\n` too, each character kept as the value holds it (a
+    // line-ending invariant, round 7: `k` / `·[^1\]` kept the `\r` and the indent).
+    if (skipIndent && (character === "\n" || character === "\r")) {
       escaped.push(false);
-      rebuilt.push("\n");
+      rebuilt.push(character);
       let ahead = index + 1;
+      if (character === "\r" && source[ahead] === "\n") {
+        at.push(ahead);
+        escaped.push(false);
+        rebuilt.push("\n");
+        ahead += 1;
+      }
       const blank = () =>
         ahead < source.length &&
         (source[ahead] === " " || source[ahead] === "\t");
@@ -259,7 +272,7 @@ function alignRun(
  * This is what a node's span covers when its start was advanced past a consumed title but
  * its content sits on the following line.
  */
-const LEADING_BREAK = /^[ \t]*\n(?:[ \t]*>)*[ \t]*/u;
+const LEADING_BREAK = /^[ \t]*(?:\r\n|\r|\n)(?:[ \t]*>)*[ \t]*/u;
 
 /** A `[^label` left hanging at the end of a text node, with no closer in it. */
 const HANGING_OPENER = new RegExp(`\\[\\^[^[\\]${BLANK}]*$`, "u");
@@ -384,7 +397,8 @@ function balancedClose(source: string, open: number): number {
       index++;
       continue;
     }
-    if (character === "\n") return -1;
+    // Any line ending, `\r` too: a label never crosses one (a line-ending invariant, round 7).
+    if (character === "\n" || character === "\r") return -1;
     if (character === "[") depth++;
     else if (character === "]") {
       depth--;
@@ -474,7 +488,7 @@ function bracketLabelReferences(tree: Root, source: string): void {
         if (end === -1) continue;
         const name = source.slice(marker + 2, end);
         if (!name.includes("[")) continue;
-        if (name.includes("\n") || /^\s*$/u.test(name)) continue;
+        if (/[\r\n]/u.test(name) || /^\s*$/u.test(name)) continue;
         // A name may not hold ASCII whitespace: `a[^x [y] b` is no reference in
         // Obsidian, where we claimed one named `x [y`. The test has to be ASCII
         // rather than `\s`, because the referee's answers hold six names carrying
@@ -578,8 +592,8 @@ function tailAfter(
 function inClosedComment(source: string, offset: number | undefined): boolean {
   if (offset === undefined) return false;
 
-  const from = source.lastIndexOf("\n", offset - 1) + 1;
-  const to = source.indexOf("\n", offset);
+  const from = lineStartOf(source, offset);
+  const to = lineEndAt(source, offset)?.at ?? -1;
   const line = source.slice(from, to === -1 ? undefined : to);
   const column = offset - from;
 
@@ -658,8 +672,12 @@ export function bareFootnoteRefTransform(
         ? (valueIndex: number) => {
             const sliceIndex = aligned.at[valueIndex] ?? slice.length;
             const before = slice.slice(0, sliceIndex);
-            const lastBreak = before.lastIndexOf("\n");
-            const newlines = before.split("\n").length - 1;
+            // Line endings as micromark counts them, `\r\n` as one (round 7).
+            const lastBreak = Math.max(
+              before.lastIndexOf("\n"),
+              before.lastIndexOf("\r"),
+            );
+            const newlines = lineNumberAt(before, before.length) - 1;
             return {
               line: startPoint.line + newlines,
               // After a line break the next character is column 1, so the

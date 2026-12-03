@@ -1,7 +1,7 @@
 import type { Paragraph, PhrasingContent, Root, RootContent } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
-import { mapLines } from "./line-map.js";
+import { lineStartOf, mapLines } from "./line-map.js";
 import { setMathValue } from "./math-value.js";
 import { pointAt } from "./normalize-points.js";
 
@@ -59,7 +59,8 @@ export function mathMidlineTransform(tree: Root, source: string): void {
       if (line === undefined || closeEnd === undefined) continue;
 
       const map = mapLines(source, start, end, line);
-      const lines = map.text.split("\n");
+      // As `mapLines` split them, at every line ending (a line-ending invariant, round 7).
+      const lines = map.text.split(/\r\n|\r|\n/u);
       const opener = lines.findIndex((text) => text.endsWith("$$"));
       if (opener === -1) continue;
 
@@ -78,7 +79,7 @@ export function mathMidlineTransform(tree: Root, source: string): void {
         .slice(opener + 1)
         .map((text, at) => {
           const from = map.starts[opener + 1 + at]!;
-          const prefix = from - (source.lastIndexOf("\n", from - 1) + 1);
+          const prefix = from - lineStartOf(source, from);
           let strip = 0;
           while (strip < content - prefix && text[strip] === " ") strip++;
           return text.slice(strip);

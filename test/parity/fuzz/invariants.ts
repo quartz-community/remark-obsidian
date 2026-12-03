@@ -169,6 +169,31 @@ export async function invariantViolations(
   for (const kind of new Set(violationsOf(markdown, tree)))
     found.push(`span: ${kind}`);
 
+  // Line endings are line endings: the document read with `\r\n` or with `\r` holds the tree
+  // it holds with `\n` (CommonMark 2.1), values compared with their line endings normalized.
+  // Mutation inserts a single `\r` here and there and never converts a document, so a pass
+  // splitting on `\n` alone went unseen (`[^2]:---` / `b`, round 6).
+  if (/\n/u.test(markdown) && !/\r/u.test(markdown)) {
+    const normal = (node: Node) =>
+      JSON.stringify(shapeOf(node), (_key, value: unknown) =>
+        typeof value === "string" ? value.replace(/\r\n?/gu, "\n") : value,
+      );
+    const expected = normal(tree);
+    for (const [ending, name] of [
+      ["\r\n", "crlf"],
+      ["\r", "cr"],
+    ] as const) {
+      const other = markdown.replace(/\n/gu, ending);
+      try {
+        if (normal(parser.runSync(parser.parse(other), other)) !== expected) {
+          found.push(`line endings: ${name} changes the tree`);
+        }
+      } catch {
+        found.push(`line endings: ${name} throws`);
+      }
+    }
+  }
+
   // A formula renders from `data.hChildren`, never from `value`.
   visit(tree, (node) => {
     if (node.type !== "math" && node.type !== "inlineMath") return;
