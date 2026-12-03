@@ -10,11 +10,23 @@ name: Invariant census
 #   mutant     seeds 0-999,999  goldens/census-mutant-baseline.json     (`mutate.ts`)
 #   structure  seeds 0-99,999   goldens/census-structure-baseline.json  (`structure.ts`)
 #
-# Fanned out over 30 jobs, weighted by measured cost (grammar and mutant about 13 core-hours
-# each, structure about 3.4): about 25 minutes, against about 110 on a 16-core workstation. The
-# free plan runs 20 jobs at once, so the last ten queue. A merge job then reads every shard as
-# one run (`census.ts --merge`): one report per seed space, clusters included, and a candidate
-# baseline, which is written only when no seed is new.
+# Fanned out over 19 jobs, weighted by measured cost, against about 110 minutes on a 16-thread
+# workstation. A merge job then reads every shard as one run (`census.ts --merge`): one report
+# per seed space, clusters included, and a candidate baseline, written only when no seed is new.
+#
+# Measured (2026-12-03), the sizing behind that:
+#   - A runner is 2 physical cores with SMT (`nproc` 4). A second worker nearly halves a sweep;
+#     the third and fourth add 0-10% (6,000 grammar seeds: 103/60/58/59 s for 1-4 workers on an
+#     EPYC 9V45, 118/67/62/60 on a Xeon 6975P-C, 177/101/100/100 on an EPYC 7763). The census
+#     keeps one worker per thread, which costs nothing.
+#   - Runners differ about 1.7x by CPU model, so identical shards took 605-1,159 s.
+#   - The whole census is about 26,000 runner-seconds: grammar 11,400, mutant 10,500, structure
+#     4,100 (its documents are longer and more of its seeds fail, so they shrink).
+#   - The free plan runs 20 jobs at once. 29 shards ran in two waves for 38 minutes, a heavy
+#     structure shard in the second wave on the critical path. 19 run in one wave, about 23
+#     minutes a shard and the slowest runner's on top, and leave a runner for CI on other pull
+#     requests. Smaller shards would balance runner speed better but save a few minutes at
+#     most, while holding every runner.
 #
 # Run it on a branch before merging a round of fixes:
 #
@@ -34,7 +46,7 @@ on:
         default: "grammar,mutant,structure"
       shards:
         description: "Jobs to spread them over"
-        default: "30"
+        default: "19"
 
 permissions:
   contents: read
@@ -53,14 +65,14 @@ jobs:
       - id: plan
         env:
           GENERATORS: ${{ inputs.generators || 'grammar,mutant,structure' }}
-          SHARDS: ${{ inputs.shards || '30' }}
+          SHARDS: ${{ inputs.shards || '19' }}
         run: |
           node - <<'EOF' >> "$GITHUB_OUTPUT"
-          // Range and measured cost per seed space (core-hours over its whole range).
+          // Range and measured cost per seed space (runner-seconds over its whole range).
           const SPACES = {
-            grammar: { count: 1000000, cost: 13 },
-            mutant: { count: 1000000, cost: 13 },
-            structure: { count: 100000, cost: 3.4 },
+            grammar: { count: 1000000, cost: 11400 },
+            mutant: { count: 1000000, cost: 10500 },
+            structure: { count: 100000, cost: 4100 },
           };
           const chosen = process.env.GENERATORS.split(",").map((g) => g.trim()).filter(Boolean);
           for (const g of chosen) if (!SPACES[g]) throw new Error(`unknown generator ${g}`);
@@ -97,6 +109,10 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # Runners differ about 1.7x by CPU model; the log says which one a shard drew.
+      - name: CPU
+        run: lscpu | grep -E "Model name|Thread|Core\(s\)"
 
       # New seeds are judged by the merge job, over the whole range; a shard only sweeps and
       # shrinks. Its exit status is kept for the log, not the job.
