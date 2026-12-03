@@ -744,8 +744,8 @@ function lastLineMathOpener(
   const above = before
     ? lines.text.slice(before.start.line - 1, endLine(before.end)).join("\n")
     : "";
-  // Nor where the line above is lazy, or a line follows: Obsidian reads `>$$` / `⇥$^` / `>··$$`
-  // and `>[` / `[^3]:$$` / `>··$$` as text, and `>$` / `>··$$` / `⇥>` as a block (live).
+  // Nor where the line above is lazy: Obsidian reads `>$$` / `⇥$^` / `>··$$` and `>[` /
+  // `[^3]:$$` / `>··$$` as text (live).
   const lead = (text: string) => /^[ \t>]*/u.exec(text)![0].replace(/\s/gu, "");
   const own = lines.text[line - 1] ?? "";
   // Any line above, up to the nearest blank one, read off the source rather than this round's
@@ -754,7 +754,13 @@ function lastLineMathOpener(
   let lazyAbove = line < 2;
   for (let above = line - 1; above >= 1; above -= 1) {
     const text = lines.text[above - 1] ?? "";
-    if (text.trim() === "" || /^[ \t>]*$/u.test(text)) break;
+    // A blank line, or a quote line holding nothing at the `$$` line's own depth. One at
+    // another depth is lazy (`>>>>$` / `····>` / `>>>>]` / `>>>>$$` / `$$`, a block in
+    // Obsidian: a census seed of round 6).
+    if (text.trim() === "") break;
+    if (/^[ \t>]*$/u.test(text) && lead(text) === lead(own.slice(0, start))) {
+      break;
+    }
     if (lead(text) !== lead(own.slice(0, start))) {
       lazyAbove = true;
       break;
@@ -762,12 +768,25 @@ function lastLineMathOpener(
   }
   const following = (lines.text[line] ?? "").trim() !== "";
   const as =
-    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || lazyAbove || following
+    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || lazyAbove
       ? undefined
       : CLOSING_DOLLAR;
+  // With a line following, only the first `$` closes: `>$` / `>$$` / `····a$` holds `\n` and
+  // leaves `$`, but `>$` / `>··$$` / `⇥>` (no closing straight after the spaces) is a block
+  // there, never `\n··$` (round 6, live).
+  // Only before a line indented four columns, as in the probe: any other line following is
+  // lazy text the block takes (`>$` / `>$$[` / `>m` holds `[\nm`, live), or a `$$` closing it,
+  // where neither dollar closes anything (round-6 census seeds).
+  const next = lines.text[line] ?? "";
+  const indentedAfter = /^(?: {4}|\t)/u.test(next);
+  const first = following && !indentedAfter ? undefined : as;
   return [
-    { kind: "neutralize", offset: position.start.offset, as },
-    { kind: "neutralize", offset: position.start.offset + 1, as },
+    { kind: "neutralize", offset: position.start.offset, as: first },
+    {
+      kind: "neutralize",
+      offset: position.start.offset + 1,
+      as: following ? undefined : first,
+    },
   ];
 }
 

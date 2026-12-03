@@ -126,10 +126,11 @@ export function textToMarkdown(
           if (
             !legacy &&
             before?.type === "footnoteReference" &&
-            ((before.label ?? "").match(/\$/gu)?.length ?? 0) % 2 === 1 &&
-            written.startsWith("\\$")
+            ((before.label ?? "").match(/\$/gu)?.length ?? 0) % 2 === 1
           ) {
-            written = written.slice(1);
+            // The text's first `$`, wherever it is: `[^$[]a$$a$` pairs `a$`'s (round 6, about 30
+            // census seeds).
+            written = unescapeFirst(written, "$");
           }
         }
         // So does a `[` after a label holding more `[` than `]`, directly or as the last thing in
@@ -137,11 +138,8 @@ export function textToMarkdown(
         // and escaped they lost a wikilink or emphasis (about 20 mutant and grammar census
         // seeds, strict with `bareFootnoteRefs`).
         // Not before `^`, where the bare `[` makes a footnote call (`[^[]\[^1]`).
-        if (
-          !legacy &&
-          written.startsWith("\\[") &&
-          !written.startsWith("\\[^")
-        ) {
+        // The text's first `[`, wherever it is (`[^[[]a[[[[]]]]`, round 6).
+        if (!legacy && /(?<!\\)(?:\\\\)*\\\[(?!\^)/u.test(written)) {
           let reference = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
             { type: string; label?: string; children?: unknown[] } | undefined;
           while (
@@ -156,7 +154,7 @@ export function textToMarkdown(
             (label.match(/\[/gu)?.length ?? 0) >
               (label.match(/\]/gu)?.length ?? 0)
           ) {
-            written = written.slice(1);
+            written = unescapeFirst(written, "[");
           }
         }
         // `legacy`: a `<` that opens remark-parse 8's autolink in the WRITTEN text. Its unsafe
@@ -369,8 +367,25 @@ export function textToMarkdown(
           return "";
         }
         // So is whitespace opening emphasis or strong before a tag, which the attention writer
-        // encodes as an edge (`**&#x9;#tag**`, about 50 seeds of the million-seed census).
+        // encodes as an edge (`**&#x9;#tag**`, about 50 seeds of the million-seed census). Under
+        // `strict` only: remark-parse 8 opens `a **⇥#a**`, `**⇥#a**` and `a _ #a_` as written, so
+        // `legacy` keeps the whitespace there too, through the stand-ins below (round 6, about
+        // 30 census seeds; dropped, the tree lost it).
+        // A line's start keeps the old way under `legacy` too, for emphasis: `* #a*` there is a
+        // list item.
+        const holder = parent
+          ? (parentOf.get(parent as never) as
+              { children: Array<{ type: string; value?: string }> } | undefined)
+          : undefined;
+        const at = holder?.children.indexOf(parent as never) ?? -1;
+        // Emphasis only: its single marker and a space make the item, where `**` makes none.
+        const opensLine =
+          parent?.type === "emphasis" &&
+          (at === 0 ||
+            holder?.children[at - 1]?.type === "break" ||
+            /\n$/u.test(holder?.children[at - 1]?.value ?? ""));
         if (
+          (!legacy || opensLine) &&
           next?.type === "tag" &&
           /^[ \t]+$/u.test((node as { value: string }).value) &&
           (parent?.type === "emphasis" || parent?.type === "strong") &&
@@ -726,4 +741,30 @@ function toPlain(node: { value?: string; children?: unknown[] }): string {
       )
       .join("")
   );
+}
+
+/**
+ * `written` with the escape on its first escaped `character` dropped: the one that pairs with a
+ * footnote label's unpaired character. A `[` before `^` is not taken (it would make a call).
+ */
+function unescapeFirst(written: string, character: string): string {
+  const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  for (let index = 0; index < units.length; index += 1) {
+    if (units[index] === character) return written;
+    // Only after plain text, as the census forms have it (`a$`, `a[`): after a `^` or another
+    // bracket the bare one pairs differently (`[^[]\^[]` re-paired its brackets: about 90
+    // census seeds of round 6's first run).
+    if (
+      units[index] !== `\\${character}` &&
+      !/^[\p{L}\p{N} ]$/u.test(units[index]!)
+    ) {
+      return written;
+    }
+    if (units[index] === `\\${character}`) {
+      if (character === "[" && units[index + 1] === "^") return written;
+      units[index] = character;
+      return units.join("");
+    }
+  }
+  return written;
 }
