@@ -4516,10 +4516,10 @@ describe("a tab before a closing $ (strict)", () => {
     ).toBe(math);
   });
 
-  it.each([
-    ["strict", "+ $\n\t$\n"],
-    ["strict", "x $a\t$ y\n"],
-  ] as const)("%s: formats %j keeping it", async (config, md) => {
-    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
-  });
+  it.each([["strict", "x $a\t$ y\n"]] as const)(
+    "%s: formats %j keeping it",
+    async (config, md) => {
+      expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+    },
+  );
 });

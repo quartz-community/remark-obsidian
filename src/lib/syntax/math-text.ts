@@ -225,14 +225,15 @@ function tokenizeMathText(
       return between;
     }
     // micromark spells a tab as the tab and then virtual spaces to the next stop: they carry
-    // whatever came before, set after a tab and clear at a line's start. And they are no part of
-    // the value: at a line's start they are what a container's indent left of a tab, which
-    // CommonMark strips from a continuation line (`+ $` / `⇥$` holds a line ending, as in
-    // Obsidian, where it held two spaces too); after a tab they serialize to nothing anyway.
+    // whatever came before, set after a tab and clear at a line's start, where they are what a
+    // container's indent left of a tab (`+ $a` / `⇥$` is math in Obsidian). They stay in the
+    // value, as before: Obsidian's value drops them (`+ $` / `⇥$` holds `\n`), but without them
+    // `+ $` / `⇥··$$` holds `\n··$`, whose `··$$` line opens a `$$` block once written, where a
+    // neutralized last-line `$$` cannot yet close a formula opened above it (AGENTS.md).
     if (code === codes.virtualSpace) {
-      effects.enter(types.linePrefix);
+      effects.enter(types.whitespace);
       effects.consume(code);
-      effects.exit(types.linePrefix);
+      effects.exit(types.whitespace);
       return between;
     }
 
@@ -298,9 +299,8 @@ function tokenizeMathText(
 }
 
 /**
- * Upstream's resolver: strips one layer of padding when the span both opens and closes with
- * whitespace, then merges adjacent space and data events. A virtual space (`linePrefix`) ends a
- * run as a line ending does, and stays out of the value.
+ * Upstream's resolver, unchanged: strips one layer of padding when the span both
+ * opens and closes with whitespace, then merges adjacent space and data events.
  */
 function resolveMathText(events: Event[]): Event[] {
   let tailExitIndex = events.length - 4;
@@ -334,15 +334,13 @@ function resolveMathText(events: Event[]): Event[] {
     if (enter === undefined) {
       if (
         index !== tailExitIndex &&
-        events[index]?.[1].type !== types.lineEnding &&
-        events[index]?.[1].type !== types.linePrefix
+        events[index]?.[1].type !== types.lineEnding
       ) {
         enter = index;
       }
     } else if (
       index === tailExitIndex ||
-      events[index]?.[1].type === types.lineEnding ||
-      events[index]?.[1].type === types.linePrefix
+      events[index]?.[1].type === types.lineEnding
     ) {
       events[enter]![1].type = "mathTextData";
 
