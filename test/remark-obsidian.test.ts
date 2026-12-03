@@ -4381,6 +4381,11 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", "[<*://>]\n"],
     // A wikilink body starting with one `]`.
     ["legacy", "- [[ ] a]]\n"],
+    // A footnote label holding `*` inside emphasis, with bare references.
+    ["quartz-strict", "_[^*]_\n"],
+    // Link text holding an escaped backtick keeps its brackets balanced.
+    ["legacy", "[[[[]]]`]()\n"],
+    ["legacy", "[`[[[]]]]()\n"],
     // A definition interrupting a one-line callout title holds its empty list item.
     ["strict", ">[!a]\n>\n>[^a]:0.\n"],
     // A comment closer behind indentation, with a tail.

@@ -58,11 +58,12 @@ export function inlineFootnoteToMarkdown(
  * `fuzz/invariant-sweep.ts`). A raw `]` that would close early takes an escaped `[` before it
  * as its partner, written bare, or failing one is escaped; and while raw `[` are left open the
  * last escaped `]` are written bare. Not inside a code span, whose brackets
- * the reader does not count, so content holding one is left as it is.
+ * the reader does not count, so content holding an unescaped backtick is left as it is.
  */
 export function balanceBrackets(content: string): string {
-  if (content.includes("`")) return content;
-  const units = content.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  const units: string[] = content.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  // An escaped backtick opens no code span (`[[[[]]]\`](u)`, 17 grammar census seeds).
+  if (units.includes("`")) return content;
   let open = 0;
   /** Escaped `[` not yet given a partner, earliest first. */
   const escapedOpeners: number[] = [];

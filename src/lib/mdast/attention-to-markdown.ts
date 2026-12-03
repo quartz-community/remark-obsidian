@@ -156,6 +156,20 @@ function rawHolds(node: Node, marker: string): boolean {
   return false;
 }
 
+/** Whether a footnote reference under `node` has a label holding `marker`. */
+function labelHolds(node: Node, marker: string): boolean {
+  for (const child of (node as { children?: Node[] }).children ?? []) {
+    if (child.type === "footnoteReference") {
+      if (((child as { label?: string }).label ?? "").includes(marker)) {
+        return true;
+      }
+      continue;
+    }
+    if (labelHolds(child, marker)) return true;
+  }
+  return false;
+}
+
 function holdsStar(node: Node): boolean {
   for (const child of (node as { children?: Node[] }).children ?? []) {
     if (child.type === "emphasis" || child.type === "strong") return true;
@@ -273,6 +287,13 @@ export function attentionToMarkdown(options: {
           holdsAttentionOrHighlight(node) &&
           !underscoreUnsafe(node, true)
         ) {
+          return { ...result, markers: ["_", "*"] };
+        }
+        // And attention around a footnote reference whose label holds a `*`: a pass reads
+        // `bareFootnoteRefs` labels after micromark, which paired the `*` (`_[^*]_` written
+        // `*[^*]*`: about 25 mutant and grammar census seeds). A formula, code or a wikilink is
+        // a construct to micromark, whose `*` pairs with nothing.
+        if (labelHolds(node, "*") && !underscoreUnsafe(node, true)) {
           return { ...result, markers: ["_", "*"] };
         }
         return result;
