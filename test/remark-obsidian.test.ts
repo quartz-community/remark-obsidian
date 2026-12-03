@@ -4369,6 +4369,7 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", "*a*_*_\n"],
     ["legacy", "**#a**_a_\n"],
     ["legacy", "**_a_**_a_\n"],
+    ["legacy", "_a_***a***\n"],
     // A highlight whose body holds escaped `*`, inside strong.
     ["strict", "**==**a==**\n"],
     ["strict", "**==a *==**\n"],

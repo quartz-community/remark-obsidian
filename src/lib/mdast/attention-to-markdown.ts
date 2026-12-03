@@ -156,6 +156,25 @@ function rawHolds(node: Node, marker: string): boolean {
   return false;
 }
 
+/**
+ * Whether `node` is written with `*` whatever it holds (below): it ends in a tag, it is a strong
+ * around emphasis alone, or emphasis around emphasis around strong. Attention before it cannot
+ * leave it `_`: `_a_***a***` was written `*a****a***`.
+ */
+function pinnedToStar(node: Node): boolean {
+  const children = (node as { children?: Node[] }).children ?? [];
+  const only = children.length === 1 ? children[0] : undefined;
+  if (lastLeaf(node as Emphasis)?.type === "tag") return true;
+  if (node.type === "strong" && only?.type === "emphasis") return true;
+  const inner = (only as { children?: Node[] } | undefined)?.children;
+  return (
+    node.type === "emphasis" &&
+    only?.type === "emphasis" &&
+    inner?.length === 1 &&
+    inner[0]?.type === "strong"
+  );
+}
+
 /** Whether a footnote reference under `node` has a label holding `marker`. */
 function labelHolds(node: Node, marker: string): boolean {
   for (const child of (node as { children?: Node[] }).children ?? []) {
@@ -229,6 +248,7 @@ export function attentionToMarkdown(options: {
   const wantsUnderscore = (node: Node | undefined): boolean =>
     node !== undefined &&
     isAttention(node) &&
+    !pinnedToStar(node) &&
     ((node.type === "emphasis" &&
       endsInStar((node as Emphasis).children.at(-1))) ||
       (holdsStar(node) && !underscoreUnsafe(node as Emphasis, false)));
