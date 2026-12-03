@@ -2,7 +2,7 @@ import type { Root, RootContent } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
 
-import { shiftByMap, type LineMap } from "./line-map.js";
+import { shiftByMap, splitLines, type LineMap } from "./line-map.js";
 
 /** A definition line ending at its colon, with nothing after it at all. */
 const BARE_COLON = /^[ \t]*\[\^[^\]\n]*\]:$/u;
@@ -119,7 +119,11 @@ export function definitionLazyTransform(tree: Root, source: string): void {
       const definitionStart = definition.position?.start?.offset;
       if (definitionEnd === undefined || from === undefined) continue;
       if (definitionStart === undefined) continue;
-      if (source.slice(definitionEnd, from) !== "\n") continue;
+      // One line ending, whichever: with `\r\n` the gap is two characters, and `[^2]:---` /
+      // `b` kept `b` out of the definition (a line-ending metamorphic check, 8 of 300
+      // `structure` seeds).
+      if (!/^(?:\r\n|\r|\n)$/u.test(source.slice(definitionEnd, from)))
+        continue;
 
       // ...and the definition's OWN END LINE must not be blank, which the gap test above
       // cannot see. A definition holding an indented block runs THROUGH the blank line that
@@ -130,7 +134,11 @@ export function definitionLazyTransform(tree: Root, source: string): void {
       //
       // Obsidian ends the definition at its content: `broad-20261004.json#13` has `ch2*`
       // spanning 15..16 where we ran to 18, taking a paragraph and its reference with it.
-      const endLineStart = source.lastIndexOf("\n", definitionEnd - 1) + 1;
+      const endLineStart =
+        Math.max(
+          source.lastIndexOf("\n", definitionEnd - 1),
+          source.lastIndexOf("\r", definitionEnd - 1),
+        ) + 1;
       if (source.slice(endLineStart, definitionEnd).trim() === "") continue;
 
       // Something has to follow the colon, even if only a space. A **bare**
@@ -143,8 +151,7 @@ export function definitionLazyTransform(tree: Root, source: string): void {
         definitionStart,
         definitionEnd === definitionStart
           ? definitionEnd
-          : (source.indexOf("\n", definitionStart) + 1 || definitionEnd + 1) -
-              1,
+          : lineEndFrom(source, definitionStart, definitionEnd),
       );
       if (BARE_COLON.test(firstLine)) continue;
 
@@ -184,7 +191,7 @@ function dedent(
   end: number,
   startLine: number,
 ): LineMap {
-  const raw = source.slice(start, end).split("\n");
+  const { lines: raw, endings } = splitLines(source.slice(start, end));
   const text: string[] = [];
   const starts: number[] = [];
   const lines: number[] = [];
@@ -196,8 +203,14 @@ function dedent(
     starts.push(offset + indent.length);
     lines.push(startLine + index);
     text.push(line.slice(indent.length));
-    offset += line.length + 1;
+    offset += line.length + (endings[index]?.length ?? 0);
   }
 
   return { text: text.join("\n"), starts, lines };
+}
+
+/** Where the line holding `from` ends, at any line ending, or `fallback`. */
+function lineEndFrom(source: string, from: number, fallback: number): number {
+  const match = /\r\n|\r|\n/u.exec(source.slice(from));
+  return match ? from + match.index : fallback;
 }

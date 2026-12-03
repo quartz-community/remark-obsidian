@@ -4607,3 +4607,46 @@ describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
 });
+
+describe("census families, round 6", () => {
+  // Each settles with its words and tree under formatting; every case failed before its fix.
+  it.each([
+    // A label's unpaired `$` or `[` pairs with the first one in the text after it.
+    ["quartz-strict", "[^$[]a$$a$\n"],
+    ["quartz-strict", "[^[[]a[[[[]]]]\n"],
+    // A tag before attention opening with `~~` (strict).
+    ["strict", "#aa*~~*\n"],
+    // Whitespace opening strong or emphasis before a tag stays under `legacy`.
+    ["legacy", "a **\t#a**\n"],
+    ["legacy", "a _ #a_\n"],
+    ["legacy", "a\n**\t#a**\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+
+  it("settles a quoted $$ block with lineOffsets off (strict)", async () => {
+    expect(
+      await invariantViolations("> $$\n> > a\n", {
+        ...CONFIGS.strict!,
+        lineOffsets: false,
+      } as never),
+    ).toEqual([]);
+  });
+
+  it.each(["\r\n", "\r"])(
+    "reads a definition's lazy line after a break the same with %j",
+    (ending) => {
+      const processor = unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset: "strict" });
+      const md = `[^2]:---${ending}b`;
+      const tree = processor.runSync(processor.parse(md), md) as {
+        children: Array<{ type: string }>;
+      };
+      expect(tree.children.map((child) => child.type)).toEqual([
+        "footnoteDefinition",
+      ]);
+    },
+  );
+});

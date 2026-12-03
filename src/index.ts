@@ -793,9 +793,11 @@ export default function remarkObsidian(
     });
   }
 
-  if (opts.lineOffsets) {
-    data.fromMarkdownExtensions.push(lineOffsetsFromMarkdown());
-  }
+  // Recorded whatever the option says: the passes that strip container prefixes read them
+  // (`mathFenceTransform`), and without them `> $$` / `> > a` grew a `>` every format under
+  // `strict` with `lineOffsets: false` (66 of 300 `structure` seeds). With the option off, the
+  // table is removed from the finished tree.
+  data.fromMarkdownExtensions.push(lineOffsetsFromMarkdown());
   if (opts.frontmatter) {
     data.micromarkExtensions.push(frontmatterSyntax(["yaml"]));
     data.fromMarkdownExtensions.push(frontmatterFromMarkdown(["yaml"]));
@@ -1136,6 +1138,10 @@ export default function remarkObsidian(
     // After every pass that can rewrite a callout title's children.
     if (opts.callouts) syncCalloutTitlesTransform(tree);
     normalizePointsTransform(tree, String(file));
+    if (!opts.lineOffsets && tree.data) {
+      delete tree.data.lineOffsets;
+      if (Object.keys(tree.data).length === 0) delete tree.data;
+    }
   };
 
   /**
