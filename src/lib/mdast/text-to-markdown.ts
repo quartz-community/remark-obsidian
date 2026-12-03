@@ -76,7 +76,47 @@ export function textToMarkdown(
           parent?.type === "link" &&
           parent.children.length === 1 &&
           (parent.url === node.value || parent.url === `mailto:${node.value}`);
-        if (highlights && !ownAddress) written = guardEqualsRuns(written);
+        // Every `$` in text is escaped while single-dollar math is on (`mdast-util-math`'s phrasing
+        // rule), but the writer drops that escape when the next character is escaped too:
+        // `\$_$a$` came back `$\_$a$`, a formula (mutant census seeds, both presets).
+        if (
+          !ownAddress &&
+          state.unsafe.some(
+            (pattern) =>
+              pattern.character === "$" &&
+              pattern.inConstruct === "phrasing" &&
+              pattern.after === undefined &&
+              pattern.before === undefined,
+          )
+        ) {
+          const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+          const closerAfter =
+            info.after === "$" ||
+            siblingsOf[siblingsOf.indexOf(node as never) + 1]?.type ===
+              "inlineMath";
+          written = units
+            .map((unit, index) =>
+              unit === "$" &&
+              units[index + 1]?.startsWith("\\") &&
+              (closerAfter || units.indexOf("$", index + 1) !== -1)
+                ? "\\$"
+                : unit,
+            )
+            .join("");
+        }
+        // A text ending in `=` before a highlight runs into its opening `==` (`a\===a==`, about
+        // 45 mutant census seeds, both presets): the highlight's `==` counts as what follows.
+        // Only a single `=`, and only before a highlight whose content does not open with `=`:
+        // `a =` before `==` + `=mark` + `==` reads back as written.
+        const following = siblingsOf[siblingsOf.indexOf(node as never) + 1] as
+          { type: string; children?: Array<{ value?: string }> } | undefined;
+        const beforeHighlight =
+          following?.type === "highlight" &&
+          !(following.children?.[0]?.value ?? "").startsWith("=") &&
+          /(?:^|[^=])=$/u.test((node as { value: string }).value);
+        if (highlights && !ownAddress) {
+          written = guardEqualsRuns(written, beforeHighlight);
+        }
         // A `~~~` starting a line opens a fence once the line's indent is gone, and so does
         // strikethrough whose text starts with `~` (`~~` + `~~del` at a line start): ~155 seeds
         // of the million-seed census, `wor` / `········~~~~d` (legacy).
@@ -314,14 +354,16 @@ function guardAmpersands(written: string): string {
  * million-seed census, under both presets). Every `=` with another `=` and then a non-space
  * after it is escaped; the last pair of a run, before whitespace or the end, opens nothing.
  */
-function guardEqualsRuns(written: string): string {
-  const units = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
-  for (let index = 0; index < units.length; index++) {
+function guardEqualsRuns(written: string, beforeHighlight = false): string {
+  const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  const length = units.length;
+  if (beforeHighlight) units.push("=", "=", "x");
+  for (let index = 0; index < length; index++) {
     if (units[index] !== "=" || units[index + 1] !== "=") continue;
     const after = units[index + 2];
     if (after !== undefined && !/^\s$/u.test(after)) units[index] = "\\=";
   }
-  return units.join("");
+  return units.slice(0, length).join("");
 }
 
 /**

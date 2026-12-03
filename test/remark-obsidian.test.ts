@@ -4343,6 +4343,16 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", "<a@.a>a\n"],
     // A `]` closing an earlier text's `[` before a tag stays bare.
     ["legacy", "[\n]#a~~]~~\n"],
+    // An empty wikilink target before an alias keeps its space.
+    ["strict", "[[ |a]]\n"],
+    ["legacy", "[[\\|a]]\n"],
+    ["legacy", "[[#|a]]\n"],
+    // A text's last `=` before a highlight stays escaped.
+    ["strict", "a\\===a==\n"],
+    ["legacy", "a\\===a==\n"],
+    // A `$` whose escape the writer drops before another escape.
+    ["strict", "\\$_$a$\n"],
+    ["legacy", "\\$_$a$\n"],
     // A definition interrupting a one-line callout title holds its empty list item.
     ["strict", ">[!a]\n>\n>[^a]:0.\n"],
     // A comment closer behind indentation, with a tail.
