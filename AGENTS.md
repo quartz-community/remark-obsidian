@@ -1315,6 +1315,42 @@ found, so that baseline was written from the run directly. Two traps: a backgrou
 command line holds kills the shell running it (use `[f]uzz/census.ts`), and a census restarted
 after such a kill ran on the worktree's OLD checkout -- confirm the commit it printed.
 
+**Round 3, from those three censuses' clusters** (2026-12-03). Fixed, each with a pin that fails
+on the previous commit:
+
+- **Escapes `mdast-util-to-markdown` drops.** `safe()` skips an escape conditioned on the next
+  character when that character is escaped unconditionally, so a `$` before an escaped
+  character (only where math's `$` rule exists and a closer follows) and a single `=` straight
+  before a highlight lost theirs. Unsafe patterns compile `after` as consumed, so overlapping
+  matches are missed: the `<` pattern is a lookahead now.
+- **Wikilinks:** an empty target before an alias is written `[[ |a]]` (`[[|a]]` links to `|a`);
+  a body opening with a single `]` keeps a space before it (`- [[ ] a]]` is a task box of `[`
+  to `legacy`). A first version for any `]` broke `![[]]~~]]`, 87 seeds.
+- **Lazy joins:** a footnote definition ending in a paragraph joins like a quote; a quote opening
+  a list that cannot interrupt a paragraph (an ordered start other than 1, an empty first item)
+  under a tight paragraph gets `>` / blank. Under `strict` a callout body opening with such a list
+  takes a blank line after the title (under `legacy` too it moved 20 fingerprints for nothing).
+- **`strict` comment closer:** whitespace after a closer is its own token, so the tail parse no
+  longer absorbs it (a `devlop` assertion fired while it was consumed inside a check without a
+  token).
+- **`legacy`:** a `:` before `|` at a line start is escaped (a delimiter row); an autolink opener
+  `<` is escaped where rp8's reader would take the span; attention after attention whose first
+  marker was `*` takes `_`, except where it is pinned to `*` (a tag at the end, strong around
+  emphasis alone -- 5 `structure` seeds caught that first version).
+- **Highlights:** the body scan skips escapes, so `==\*a==` pairs no run.
+- **Task items:** an empty paragraph as the only child is written with the box and a no-break
+  space.
+- **Inline footnotes:** `balanceBrackets` returns early only on an unescaped backtick; an empty
+  note after a text ending in `[` is written `^[ ]` (`strict` only, it changed `legacy`'s tree).
+- **Tags:** `opensWithStrike` sees nested attention whose leaf text opens with a letter or digit.
+
+Against main `fc4f6f9`: 15 of 93,225 fingerprints moved, their invariant failures 7 -> 0, none
+new. Censuses against the round-2 baselines: structure (0-99,999) 356 -> **280** failing seeds,
+mutant 749 -> **509**, grammar 284 -> **227**, **0 new** in all three; the baselines are those runs.
+Left: the `%%` / `$` / `>$%%a` family (by decision), callout titles over lazy setext lines,
+`#aa*~*`, `[^~~]~]~` (quartz-strict), `$` formulas holding `$$`, structure seed 99870 (fails on
+`main` too).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
