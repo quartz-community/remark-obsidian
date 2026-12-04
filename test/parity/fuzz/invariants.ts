@@ -318,7 +318,7 @@ export function shapeOf(node: Node): unknown {
     return {
       type: "comment",
       value: String(rest.value ?? "")
-        .split("\n")
+        .split(/\r\n|\r|\n/u)
         .map((line, index, lines) =>
           index > 0 && index < lines.length - 1 && /^[ \t]+$/u.test(line)
             ? ""

@@ -4721,6 +4721,11 @@ describe("strict reads \\r and \\r\\n as it reads \\n (round 7)", () => {
     ["quartz-strict", "[^\n[]"],
     ["quartz-strict", "k\n [^1\\]"],
     ["quartz-strict", "[^1]: x\n\n    ```\n    a\n      \n    b\n    ```\n"],
+    // The reading pass's blank line went in as `\n`, which a lone `\r` above joined into one
+    // `\r\n`: the lazy `%%` stayed in the quote (the census's largest line-ending family).
+    ["strict", ">a\n %%\n"],
+    ["strict", ">a\n%%\n%%\n"],
+    ["strict", "[^a]:%%\n\n    a\n"],
   ] as const)("%s: %j", (config, md) => {
     const expected = shape(md, config);
     for (const ending of ["\r\n", "\r"]) {
