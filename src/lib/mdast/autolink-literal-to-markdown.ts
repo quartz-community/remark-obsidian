@@ -76,6 +76,18 @@ function isGfmLiteralEmail(value: string, strict = false): boolean {
   // LETTER. `strict` only: remark-parse 8 reads `<a@.a>` as a link, and bare, a closing `*`
   // before it encodes the address's first letter (`*]*&#x61;@.a`, 79 mutant census seeds).
   const domain = value.slice(at + 1);
+  // Under `strict` a second reader finds emails too: `mdast-util-gfm-autolink-literal`'s
+  // `findEmail` runs a pattern over every text, whose domain admits `_` after a dot. So
+  // `a@a._a` is a link there that micromark's tokenizer declined, and written `<a@a._a>` it
+  // was text inside angles, a pair more every format (5,078 `pool` census seeds).
+  if (
+    strict &&
+    /^[-.\w+]+$/u.test(value.slice(0, at)) &&
+    /^[-\w]+(?:\.[-\w]+)+$/u.test(domain) &&
+    !/[-\d_]$/u.test(domain)
+  ) {
+    return true;
+  }
   if (!domain.includes(".")) return false;
   if (!strict && domain.startsWith(".")) return false;
   if (

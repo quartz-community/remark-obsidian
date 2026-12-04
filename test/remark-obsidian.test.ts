@@ -4617,6 +4617,35 @@ describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
   });
 });
 
+describe("census families, round 8 (the pool seed space)", () => {
+  // Each settles with its words and tree under formatting; every case failed before its fix.
+  // Line endings are the census's to measure (AGENTS.md, round 7).
+  it.each([
+    // `mdast-util-gfm-autolink-literal`'s email pattern admits `_` after a dot (strict).
+    ["strict", "a@a._a\n"],
+    ["strict", "x a@b._c y\n"],
+    // A wikilink target ending in a backslash, before an alias.
+    ["strict", "[[\\\\|a]]\n"],
+    ["legacy", "[[\\\\|a]]\n"],
+    ["legacy", "[[a#b\\\\|c]]\n"],
+    // ...and in a table cell, where the pipe's escape holds it.
+    ["strict", "| [[a\\\\\\|b]] |\n|-|\n"],
+    // A paragraph an empty definition takes lazily is that definition's (strict).
+    ["strict", "[^a]: \na\n[^a]:\n"],
+    // A lazy line under a definition on a callout's title line is the callout's.
+    ["strict", ">[!a] [^a]:a\n[\n"],
+    // A block comment on a callout's title line ends with the line.
+    ["strict", ">[!a] [^a]:%%\n"],
+    ["legacy", ">[!a] [^a]:%%\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(
+      (await invariantViolations(md, CONFIGS[config]!)).filter(
+        (kind) => !kind.startsWith("line endings:"),
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("census families, round 6", () => {
   // Each settles with its words and tree under formatting; every case failed before its fix.
   it.each([
@@ -4726,6 +4755,9 @@ describe("strict reads \\r and \\r\\n as it reads \\n (round 7)", () => {
     ["strict", ">a\n %%\n"],
     ["strict", ">a\n%%\n%%\n"],
     ["strict", "[^a]:%%\n\n    a\n"],
+    // A frontmatter opener with trailing whitespace opens nothing, whatever ends its line.
+    ["strict", "--- \n---\n"],
+    ["strict", "--- \na: 1\n---\n"],
   ] as const)("%s: %j", (config, md) => {
     const expected = shape(md, config);
     for (const ending of ["\r\n", "\r"]) {

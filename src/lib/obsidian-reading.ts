@@ -1,3 +1,4 @@
+import { lazilyContinues } from "./definition-continuation.js";
 import type {
   Content,
   List,
@@ -355,7 +356,12 @@ function detect(
         );
         if (split) alone.push(split);
       }
+      // A paragraph an empty definition takes lazily (`[^a]: ` / `a`) is that definition's, so
+      // a label under it is a definition of its own, as in Obsidian, not this paragraph's text.
+      const previous =
+        index === undefined ? undefined : parent?.children[index - 1];
       const end = node.position.end.line;
+      if (previous && lazilyContinues(previous, node, source)) return;
       openParagraphEnds.set(end, [
         ...(openParagraphEnds.get(end) ?? []),
         node as Paragraph,

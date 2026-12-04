@@ -71,6 +71,68 @@ export function definitionContinuationTransform(
 }
 
 /**
+ * Whether `block`, the paragraph straight after `definition`, is that definition's lazy
+ * continuation (`definitionLazyTransform`, which moves it there). The reading pass asks too:
+ * a label under such a paragraph is no paragraph's text but a definition of its own, since the
+ * paragraph is the first definition's (`[^a]: ` / `a` / `[^a]:`, 3,503 `pool` census seeds).
+ */
+export function lazilyContinues(
+  definition: Node,
+  block: Node,
+  source: string,
+): boolean {
+  if (block.type !== "paragraph" || definition.type !== "footnoteDefinition")
+    return false;
+  // A definition ending in a paragraph continues it lazily by itself, so a paragraph beside it
+  // was set apart on purpose: under a callout title (`>[!a] [^a]:a` / `[`) the lazy line is the
+  // callout's, as in `legacy`, where absorbing it wrote a second paragraph the writer could only
+  // spell as code (1,786 `pool` census seeds).
+  const children = (definition as { children?: Node[] }).children ?? [];
+  if (children[children.length - 1]?.type === "paragraph") return false;
+  const definitionEnd = definition.position?.end?.offset;
+  const from = block.position?.start?.offset;
+  const definitionStart = definition.position?.start?.offset;
+  if (definitionEnd === undefined || from === undefined) return false;
+  if (definitionStart === undefined) return false;
+  // One line ending, whichever: with `\r\n` the gap is two characters, and `[^2]:---` /
+  // `b` kept `b` out of the definition (a line-ending metamorphic check, 8 of 300
+  // `structure` seeds).
+  if (!/^(?:\r\n|\r|\n)$/u.test(source.slice(definitionEnd, from)))
+    return false;
+
+  // ...and the definition's OWN END LINE must not be blank, which the gap test above
+  // cannot see. A definition holding an indented block runs THROUGH the blank line that
+  // follows it -- `[^a]: def` / `⟨4sp⟩```  ` / blank / `after` arrives as
+  // `footnoteDefinition@0..2` where line 2 is the blank -- so the gap to the next block
+  // really is one newline and the "no blank line before it" rule the docstring states
+  // was satisfied by a blank line that had been absorbed rather than by its absence.
+  //
+  // Obsidian ends the definition at its content: `broad-20261004.json#13` has `ch2*`
+  // spanning 15..16 where we ran to 18, taking a paragraph and its reference with it.
+  const endLineStart =
+    Math.max(
+      source.lastIndexOf("\n", definitionEnd - 1),
+      source.lastIndexOf("\r", definitionEnd - 1),
+    ) + 1;
+  if (source.slice(endLineStart, definitionEnd).trim() === "") return false;
+
+  // Something has to follow the colon, even if only a space. A **bare**
+  // `[^1]:` absorbs nothing -- `[^1]:` over `x` is a definition and a separate
+  // paragraph, where `[^1]: ` over `x` is one definition. The arbiter agrees on
+  // both, so this is `remark-footnotes@2`'s own boundary rather than an
+  // inference from rendered output, and it is why the docstring's examples all
+  // carry that trailing space.
+  const firstLine = source.slice(
+    definitionStart,
+    definitionEnd === definitionStart
+      ? definitionEnd
+      : lineEndFrom(source, definitionStart, definitionEnd),
+  );
+  if (BARE_COLON.test(firstLine)) return false;
+  return true;
+}
+
+/**
  * Take the line immediately below a footnote definition into it.
  *
  * A definition whose first line carries content already absorbs what follows, by
@@ -114,46 +176,7 @@ export function definitionLazyTransform(tree: Root, source: string): void {
       if (block?.type !== "paragraph") continue;
       if (definition?.type !== "footnoteDefinition") continue;
 
-      const definitionEnd = definition.position?.end?.offset;
-      const from = block.position?.start?.offset;
-      const definitionStart = definition.position?.start?.offset;
-      if (definitionEnd === undefined || from === undefined) continue;
-      if (definitionStart === undefined) continue;
-      // One line ending, whichever: with `\r\n` the gap is two characters, and `[^2]:---` /
-      // `b` kept `b` out of the definition (a line-ending metamorphic check, 8 of 300
-      // `structure` seeds).
-      if (!/^(?:\r\n|\r|\n)$/u.test(source.slice(definitionEnd, from)))
-        continue;
-
-      // ...and the definition's OWN END LINE must not be blank, which the gap test above
-      // cannot see. A definition holding an indented block runs THROUGH the blank line that
-      // follows it -- `[^a]: def` / `⟨4sp⟩```  ` / blank / `after` arrives as
-      // `footnoteDefinition@0..2` where line 2 is the blank -- so the gap to the next block
-      // really is one newline and the "no blank line before it" rule the docstring states
-      // was satisfied by a blank line that had been absorbed rather than by its absence.
-      //
-      // Obsidian ends the definition at its content: `broad-20261004.json#13` has `ch2*`
-      // spanning 15..16 where we ran to 18, taking a paragraph and its reference with it.
-      const endLineStart =
-        Math.max(
-          source.lastIndexOf("\n", definitionEnd - 1),
-          source.lastIndexOf("\r", definitionEnd - 1),
-        ) + 1;
-      if (source.slice(endLineStart, definitionEnd).trim() === "") continue;
-
-      // Something has to follow the colon, even if only a space. A **bare**
-      // `[^1]:` absorbs nothing -- `[^1]:` over `x` is a definition and a separate
-      // paragraph, where `[^1]: ` over `x` is one definition. The arbiter agrees on
-      // both, so this is `remark-footnotes@2`'s own boundary rather than an
-      // inference from rendered output, and it is why the docstring's examples all
-      // carry that trailing space.
-      const firstLine = source.slice(
-        definitionStart,
-        definitionEnd === definitionStart
-          ? definitionEnd
-          : lineEndFrom(source, definitionStart, definitionEnd),
-      );
-      if (BARE_COLON.test(firstLine)) continue;
+      if (!lazilyContinues(definition, block, source)) continue;
 
       // Into the trailing LIST ITEM when there is one, not beside it. The docstring
       // above used to say nesting would be inventing structure nothing measures, and

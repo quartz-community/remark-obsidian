@@ -12,6 +12,14 @@ const FLOW = new Set([
   "comment",
 ]);
 
+/**
+ * Blocks the callout writer puts ON its title line (`> [!a] [^a]: %%`). That line stands alone
+ * in both presets, so a block comment in such a block ended with the line, unclosed, and is
+ * written so: its closer on a line of its own was a body line, indented code under the callout
+ * (`>[!a] [^a]:%%`, `pool` census seeds, both presets).
+ */
+export const ON_TITLE_LINE = new WeakSet<object>();
+
 export function commentToMarkdown(): Options {
   return {
     // A `%%` that is text must stay text: written bare, `\\%%note%%` came back from a format as a
@@ -35,6 +43,9 @@ export function commentToMarkdown(): Options {
           )
           .join("\n");
         if (value !== node.value) node = { ...node, value };
+        if (parent && ON_TITLE_LINE.has(parent) && !node.value.includes("\n")) {
+          return `%%${node.value}`;
+        }
         // A block comment written on one line reads as a paragraph holding an inline comment:
         // straight under a paragraph it joins that one (`1. a` / `   %%note%%`, found by
         // `fuzz/invariant-sweep.ts`), and anywhere else it becomes a paragraph of its own (about

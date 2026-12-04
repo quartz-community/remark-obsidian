@@ -1,6 +1,7 @@
 import type { Options, State, Info } from "mdast-util-to-markdown";
 import type { Parents, Root, RootContent } from "mdast";
 import type { Callout, CalloutTitle } from "../types.js";
+import { ON_TITLE_LINE } from "./comment-to-markdown.js";
 import { opensUninterruptingList } from "./quote-before-lazy-to-markdown.js";
 
 /** A blockquote's own line prefix: `>` alone on a blank line, `> ` otherwise. */
@@ -82,6 +83,7 @@ export function calloutToMarkdown(
           empty &&
           body.length > 0 &&
           !BELOW_TITLE_LINE.has(body[0]?.type ?? "");
+        if (onTitleLine && body[0]) ON_TITLE_LINE.add(body[0]);
         const head = `[!${node.calloutType}]${fold}${
           title ? ` ${title}` : onTitleLine ? " " : empty ? " &#x20;" : ""
         }`;
