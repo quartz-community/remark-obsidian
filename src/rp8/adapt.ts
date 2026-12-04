@@ -311,7 +311,13 @@ function convert(
   if (
     !ctx.options.keepComments &&
     EMPTIED.has(node.type) &&
-    converted.length === 0 &&
+    // Or holding only whitespace and line breaks between the comments (`%%%%` / `%%%%`,
+    // `\` / `%%%%`): no writing spells that either (`pool` census seeds, drawn options).
+    converted.every(
+      (kid) =>
+        kid.type === "break" ||
+        (kid.type === "text" && /^\s*$/u.test(String(kid.value ?? ""))),
+    ) &&
     (node.children?.length ?? 0) > 0 &&
     holdsComment(node)
   ) {

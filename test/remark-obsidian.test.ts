@@ -4675,6 +4675,110 @@ describe("census families, round 8 (the pool seed space)", () => {
     ).toEqual([]);
   });
 
+  // A literal URL in a bare reference's label: GFM's spliced nodes are placed through a
+  // character reference, a quote's item indent and `\r`, and never past the next placed node.
+  it.each([
+    "[^http://.a] \\\na\n",
+    "[^http://.p]\n[$]\n[$\n",
+    ">- a\n[^http://.p]\n",
+    "[^http://.p]\n x\n",
+    // A quote inside a definition inside a quote: whitespace between the markers.
+    "2) >[^a]:>a\n   >  [^http://.a]\n",
+    ">>>-\n>>>   >a\n>  [^http://.a]\n",
+  ])("keeps a bare reference to a URL in %j (quartz-strict)", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+
+  it.each([
+    // An undefined `[^x]` before a tag: its label is read raw (legacy, no bare references).
+    ["legacy", { bareFootnoteRefs: false }, "[^\\]#a\n"],
+    ["legacy", { bareFootnoteRefs: false }, "[^&amp;]#a\n"],
+    // ...and `[^]`, no call and no pair, keeps its escapes (legacy).
+    ["legacy", {}, "\\[^\\]#a\n"],
+    // Whitespace closing emphasis before a line ending and a tag, the break spelled either way.
+    ["legacy", { escapedLineBreaks: true }, "*a *\n#a\n"],
+    ["legacy", { positionedBreaks: false }, "*a *\n#a\n"],
+    // An item a removed comment empties, under a paragraph (strict).
+    ["strict", { keepComments: false }, "1. a\n   * %%\n"],
+    // An HTML block in a definition closing on an earlier lazy line (strict).
+    ["strict", {}, "[^1]:<!--\n-->\n->\n"],
+    ["strict", {}, "[^1]:<!--\nx\n-->\n**a**\n"],
+    // A lazy `%%` line under a comment two quotes deep opens a comment of its own (strict).
+    ["strict", { parseComments: false }, ">>%%\n%%\n"],
+    // A `$$` a definition in a list item takes leaves the list's later items in it (strict).
+    ["strict", {}, "- [^y]:\n  $$\n\n-\n"],
+    // A paragraph left holding only whitespace by removing its comments goes too.
+    ["legacy", { keepComments: false }, "%%%%\n%%%%\n"],
+    ["legacy", { keepComments: false }, "\\\n%%%%\n"],
+    // A destination opening with `<` keeps its escape.
+    ["strict", {}, "[a]:\\<>\n"],
+    ["legacy", {}, "[a]:\\<>\n"],
+    ["strict", {}, "[x](\\<>)\n"],
+    ["legacy", {}, "![x](\\<a)\n"],
+    // A lone surrogate beside a marker stays raw (legacy).
+    ["legacy", {}, "_=_\udd34\n"],
+    // An email literal after a bare backslash stays bare (legacy).
+    ["legacy", {}, "\\o@_.a>\n"],
+    // A whitespace run closing emphasis before a line ending and a tag (legacy).
+    ["legacy", {}, "*a  *\n#a\n"],
+    // An `=` run before a break written `\` + line ending.
+    ["legacy", { escapedLineBreaks: true }, "===\n==a\n"],
+    [
+      "strict",
+      { escapedLineBreaks: true, positionedBreaks: true },
+      ">===\n==\n",
+    ],
+    // A `^` opening a link reference's text (legacy).
+    ["legacy", {}, "[\\^][a]\n"],
+    // A label over lines, written as spelled.
+    ["legacy", {}, "[\n>]:a\n"],
+    ["strict", {}, "[\n~]:a\n"],
+    // A `#` straight after a tag (both).
+    ["legacy", {}, "#a\\#a\n"],
+    ["strict", {}, "#a\\#a\n"],
+    // A definition over lines under an empty callout title stays below it (strict).
+    ["strict", {}, ">[!a] \n>[^a]:a\n$\n"],
+    // An upper-case protocol after an escaped character stays text (legacy).
+    ["legacy", {}, "<HTTP://a.a\n"],
+    // A `$$` formula's closer after a tab, on a lazy line under a quote (strict).
+    ["strict", {}, ">$$\n\t$$\n\t$$\n"],
+    ["strict", {}, ">a$$a\n\t$$\n"],
+    ["strict", {}, ">a$$\n\t$$\n"],
+    // A quote opening with code, under an empty callout title, goes below the title (legacy).
+    ["legacy", {}, ">[!a] >\ta\n"],
+    // An escaped `[` or `<` before a bare reference (quartz-strict).
+    ["quartz-strict", {}, "[^%%%%\\]\n"],
+    ["quartz-strict", {}, "<!\\--[^a]-->\n"],
+    // A comment removed after a line ending leaves no break ending the paragraph (strict).
+    [
+      "strict",
+      { keepComments: false, positionedBreaks: true, escapedLineBreaks: true },
+      "a\n%%%%\n",
+    ],
+    // A break written `\` + line ending before inline HTML (legacy).
+    ["legacy", { escapedLineBreaks: true }, ".\n    <div>\n"],
+    // A paragraph then a table in a tight item (strict).
+    ["strict", {}, ">- [|b\n-|-\n>   -|-\n"],
+    // A shortcut reference whose text opens with an escaped `^` keeps its form (legacy).
+    ["legacy", {}, "[\\^1]:a\n[\\^1]\n"],
+    ["legacy", {}, "[\\^1]:a\n[\\^1][]\n"],
+    // A task item a removed comment empties keeps its box (strict).
+    ["strict", { keepComments: false }, "- [ ] %%%%\n"],
+    ["strict", { keepComments: false }, "- [ ] %%a%% %%b%%\n"],
+    // Not where the item holds more: the box moves onto the next block (both presets).
+    ["strict", { keepComments: false }, "- [ ] [\n\n  %%%%\n"],
+    ["legacy", { keepComments: false }, "- [ ] %%%%\n\n  u\n"],
+    ["strict", { keepComments: false }, ">2) [ ] =\n>\n>    %%%%\n"],
+    // A `$$` closer after a tab outside a quote keeps the tab (strict).
+    ["strict", {}, "a$$\na\n\t$$\n"],
+  ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
+    expect(
+      await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
+    ).toEqual([]);
+  });
+
   it("reads an absorbed HTML line's indent the same at any line ending (strict)", async () => {
     expect(
       await invariantViolations("[^1]:<!--\na\n a\n", CONFIGS.strict!),

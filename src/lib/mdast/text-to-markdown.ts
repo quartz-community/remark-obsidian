@@ -176,6 +176,19 @@ export function textToMarkdown(
           (nextLink.url === nextText || nextLink.url === `mailto:${nextText}`);
         if (legacy && !ownAddress) {
           written = guardAutoLinkOpeners(written, beforeAngles);
+          // remark-parse 8 locates a URL by `http://` in lower case and reads one in any case, so
+          // `HTTP://` is a link only where a token ends straight before it, as an escape does:
+          // `<HTTP://a.a`, text, came back `\<HTTP://a.a`, a link (`pool` census seeds). The
+          // first letter as a reference keeps it text there.
+          written = written.replace(
+            /[Hh][Tt][Tt][Pp][Ss]?:\/\//gu,
+            (protocol: string, at: number) =>
+              /^https?:/u.test(protocol) ||
+              !/[!-/:-@[-`{-~]/u.test(written[at - 1] ?? "") ||
+              !escapedAt(written, at - 1)
+                ? protocol
+                : `&#x${protocol.charCodeAt(0).toString(16)};${protocol.slice(1)}`,
+          );
         }
         // `strict`: a `[` ending the text before an inline footnote makes a footnote call of the
         // two, `[^[a]`, which dissolves the note whether the `[` is escaped or not (`[` then
@@ -223,7 +236,7 @@ export function textToMarkdown(
           !(following.children?.[0]?.value ?? "").startsWith("=") &&
           /(?:^|[^=])=$/u.test((node as { value: string }).value);
         if (highlights && !ownAddress) {
-          written = guardEqualsRuns(written, beforeHighlight);
+          written = guardEqualsRuns(written, beforeHighlight, info.after);
         }
         // `%` runs, as `=` runs: the writer escapes a `%` before `%` but drops the escape on the
         // next, so `%%%a%%` (text) came back `\%%%a\%%`, whose `%%` opened a comment (mutant
@@ -326,7 +339,14 @@ export function textToMarkdown(
           // Any other tag character continues it too, and a letter takes no escape: the text was
           // a reference (`#a&ap;` read `#a` and `≈`, written `#a≈`: mutant census seeds).
           const first = String.fromCodePoint(written.codePointAt(0) ?? 32);
-          if (first !== "\\" && first !== "&" && isTagCharacter(first)) {
+          // A `#` opens a tag straight after one, under both presets: `#a\#a` came back
+          // `#a#a`, two tags (`pool` census seeds).
+          // Not before whitespace, where none opens (`#tag# `).
+          if (first === "#" && !/^#+(?:\s|$)/u.test(written)) {
+            written = written.replace(/^#+/u, (run) =>
+              run.replaceAll("#", "\\#"),
+            );
+          } else if (first !== "\\" && first !== "&" && isTagCharacter(first)) {
             const rest = written.slice(first.length);
             written = `&#x${first.codePointAt(0)!.toString(16).toUpperCase()};${legacy ? guardAmpersands(rest, true) : rest}`;
           }
@@ -341,6 +361,17 @@ export function textToMarkdown(
             !(next as { embedded?: boolean }).embedded);
         if (bracketed && /(?<!\\)(?:\\\\)*\^$/u.test(written)) {
           written = `${written.slice(0, -1)}\\^`;
+        }
+        // And a `^` opening a link reference's text, after its `[`: remark-parse 8 reads `[^` as a
+        // footnote call first, so `[\^][a]` came back `[^][a]`, text (`pool` census seeds,
+        // `legacy`). An inline link wins over the call (`[^1](u)`), so it needs none.
+        if (
+          legacy &&
+          parent?.type === "linkReference" &&
+          parent.children[0] === node &&
+          written.startsWith("^")
+        ) {
+          written = `\\${written}`;
         }
         if (!tags) return written;
         // A `#` opening the text right after punctuation the writer wrote outside it -- a link's
@@ -459,8 +490,15 @@ export function textToMarkdown(
           legacy &&
           (parent?.type === "emphasis" || parent?.type === "strong") &&
           parent.children.at(-1) === node &&
-          /\S[ \t]$/u.test(written) &&
-          parentNext[0]?.type === "break" &&
+          // Any run of it, the last character standing in (`*a··*` / `#a`).
+          /[ \t]$/u.test(written) &&
+          /\S/u.test(written) &&
+          // A break, or with `positionedBreaks` off the line ending itself.
+          (parentNext[0]?.type === "break" ||
+            (parentNext[0]?.type === "text" &&
+              /^(?:\r\n|\r|\n)$/u.test(
+                (parentNext[0] as unknown as { value?: string }).value ?? "",
+              ))) &&
           (parentNext[1]?.type === "tag" ||
             // Or an `&` the reference would arm (`_a _` / `&-` read `\n\n-`).
             (parentNext[1]?.type === "text" &&
@@ -491,13 +529,27 @@ export function textToMarkdown(
           if (
             opener !== -1 &&
             opener + 3 < written.length &&
-            !written.slice(opener + 2, -1).includes("]")
+            !written.slice(opener + 2, -1).includes("]") &&
+            // Nor `[^]`, which remark-parse 8 reads as no call and no pair (`\[^\]#a`).
+            !(legacy && written.slice(opener + 2, -1) === "^")
           ) {
             const caret =
               written[opener - 1] === "^" && written[opener - 2] !== "\\";
+            // A bare `[^x]` is remark-parse 8's footnote call, whose label it reads raw, and an
+            // undefined one goes back to text as written (`bareFootnoteRefs` off): escaped,
+            // `[^\]#a` came back `[^\\]#a` and grew a backslash every format (`pool` census
+            // seeds). Its label is not whitespace and ends at the first `]`; not where a raw
+            // character could pair with something outside it.
+            const label = /\[\^([^\s[\]`*_~=$<]+)\]$/u.exec(
+              (node as { value: string }).value,
+            )?.[1];
             written = caret
               ? `${written.slice(0, opener - 1)}\\^${written.slice(opener + 1)}`
-              : written.slice(0, opener) + written.slice(opener + 1);
+              : legacy &&
+                  label !== undefined &&
+                  written.slice(opener + 2, opener + 3) === "^"
+                ? `${written.slice(0, opener)}[^${label}]`
+                : written.slice(0, opener) + written.slice(opener + 1);
           }
         }
         // Any ASCII punctuation before a tag holds it off as literal text (`x ^#a`, `x (#a`, both
@@ -634,10 +686,18 @@ function guardAmpersands(written: string, armedBefore = false): string {
  * million-seed census, under both presets). Every `=` with another `=` and then a non-space
  * after it is escaped; the last pair of a run, before whitespace or the end, opens nothing.
  */
-function guardEqualsRuns(written: string, beforeHighlight = false): string {
+function guardEqualsRuns(
+  written: string,
+  beforeHighlight = false,
+  // What the writer puts after the text: a break written `\` + line ending with
+  // `escapedLineBreaks` follows `===` as a non-space (`===` / `==a` paired `==\` and `\==`).
+  after = "",
+): string {
   const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
   const length = units.length;
   if (beforeHighlight) units.push("=", "=", "x");
+  // Only that backslash: any construct after would escape `a==` before `*b*` for nothing.
+  else if (after.startsWith("\\")) units.push("\\");
   for (let index = 0; index < length; index++) {
     if (units[index] !== "=" || units[index + 1] !== "=") continue;
     const after = units[index + 2];

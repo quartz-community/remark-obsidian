@@ -317,6 +317,11 @@ function rejoinSplitReferences(tree: Root, source: string): void {
       if (openerEnd === undefined) continue;
       const markerAt = openerEnd - hanging[0].length;
       if (source.slice(markerAt, markerAt + 2) !== "[^") continue;
+      // Nor an escaped `[`: `\[^%%%%]` held a reference once rejoined (`[^%%%%\]` written back,
+      // `pool` census seeds, `quartz-strict`).
+      let slashes = 0;
+      while (source[markerAt - 1 - slashes] === "\\") slashes += 1;
+      if (slashes % 2 === 1) continue;
 
       // The closer is the next text sibling holding a `]`; the constructs between
       // are what took it out of reach.
@@ -598,6 +603,14 @@ function inClosedComment(source: string, offset: number | undefined): boolean {
   const column = offset - from;
 
   for (let at = line.indexOf("<!--"); at !== -1;) {
+    // An escaped `<` opens no comment: `\<!--[^a]-->` holds a reference (the writer's spelling of
+    // text `<!--` before one, `pool` census seeds, `quartz-strict`).
+    let slashes = 0;
+    while (line[at - 1 - slashes] === "\\") slashes += 1;
+    if (slashes % 2 === 1) {
+      at = line.indexOf("<!--", at + 1);
+      continue;
+    }
     const close = line.indexOf("-->", at + 4);
     if (close === -1) return false;
     if (column > at && column < close + 3) return true;

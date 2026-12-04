@@ -1,5 +1,6 @@
 import type { Root, RootContent } from "mdast";
 import type { Node } from "unist";
+import { decodeString } from "micromark-util-decode-string";
 import { visit } from "./visit.js";
 
 import { pointAt } from "./normalize-points.js";
@@ -28,32 +29,46 @@ function locate(
   source: string,
   text: string,
   cursor: number,
+  limit: number,
   tolerant: boolean,
 ): [number, number] | undefined {
   const at = source.indexOf(text, cursor);
-  if (at !== -1) return [at, at + text.length];
+  if (at !== -1 && at + text.length <= limit) return [at, at + text.length];
   // Not an autolink literal's text: it is decoded (`<foo\+@bar.example.com>`), and placing it
   // moved a spec example away from stock, which leaves it unplaced.
   if (!tolerant) return undefined;
-  // ASCII punctuation may have been escaped in the source: `!\[\[i` holds the text `![[i`.
+  // ASCII punctuation may have been escaped in the source: `!\[\[i` holds the text `![[i`. And
+  // any character may be a character reference (`[^http://.a]&#x20;`), checked by decoding the
+  // match: a text holding one stayed unplaced, so its reference was never rejoined.
+  const lines = text.split(/\r\n|\r|\n/u);
   const pattern = new RegExp(
-    text
-      .split("\n")
+    lines
       .map((line) =>
         [...line]
-          .map((character) =>
-            /[!-/:-@[-`{-~]/u.test(character)
+          .map((character) => {
+            const plain = /[!-/:-@[-`{-~]/u.test(character)
               ? `\\\\?${character.replace(/[.*+?^${}()|[\]\\]/u, "\\$&")}`
-              : character,
-          )
+              : character.replace(/[.*+?^${}()|[\]\\]/u, "\\$&");
+            return `(?:${plain}|&#?[0-9A-Za-z]{1,32};)`;
+          })
           .join(""),
       )
-      .join("\\n[ \\t]*(?:>[ \\t]?)*"),
+      .map((line) => `(${line})`)
+      // Whitespace around each marker: a quote inside a definition inside one is `>·····>`.
+      .join("(?:\\r\\n|\\r|\\n)[ \\t]*(?:>[ \\t]*)*"),
     "gu",
   );
   pattern.lastIndex = cursor;
-  const match = pattern.exec(source);
-  return match ? [match.index, match.index + match[0].length] : undefined;
+  for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
+    if (match.index + match[0].length > limit) break;
+    if (
+      lines.every((line, index) => decodeString(match[index + 1]!) === line)
+    ) {
+      return [match.index, match.index + match[0].length];
+    }
+    pattern.lastIndex = match.index + 1;
+  }
+  return undefined;
 }
 
 /**
@@ -95,7 +110,7 @@ export function restoreInlinePositionsTransform(
 
     const spans: Array<[number, number]> = [];
     let cursor = from;
-    for (const child of parent.children) {
+    for (const [index, child] of parent.children.entries()) {
       if (child.position !== undefined) {
         const at = child.position.start?.offset;
         const end = child.position.end?.offset;
@@ -106,8 +121,14 @@ export function restoreInlinePositionsTransform(
       }
       const text = written(child);
       if (text === undefined || text === "") return;
-      const found = locate(source, text, cursor, child.type === "text");
-      if (found === undefined || found[1] > to) return;
+      // Never past the next placed sibling: `[^http://.p]` / `\\[$]` / `[$` found the text
+      // `]` / `[` inside the formula after it.
+      const next = parent.children
+        .slice(index + 1)
+        .find((sibling) => sibling.position?.start?.offset !== undefined);
+      const limit = next?.position?.start?.offset ?? to;
+      const found = locate(source, text, cursor, limit, child.type === "text");
+      if (found === undefined) return;
       spans.push(found);
       cursor = found[1];
     }

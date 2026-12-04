@@ -2,6 +2,7 @@ import { defaultHandlers } from "mdast-util-to-markdown";
 import { balanceBrackets } from "./inline-footnote-to-markdown.js";
 import { legacyDefaults, parseLegacy8 } from "../../rp8/adapt.js";
 import { parentOf } from "./attention-to-markdown.js";
+import { withEscapedAngle } from "./opening-angle.js";
 import type { Handle, Options, State } from "mdast-util-to-markdown";
 import type { Link, LinkReference, Node, Parents, Text } from "mdast";
 
@@ -347,7 +348,16 @@ export function autolinkLiteralToMarkdown(
           const angled = options.strict
             ? undefined
             : rp8AutoLinkSpelling(node, text);
-          return angled !== undefined && /^[^\s]/u.test(info.after)
+          // Not after a backslash the text before left bare, which would escape the `<`: the
+          // peek, given no `after`, saw the bare spelling (`\o@_.a>` came back `\<o@_.a>>`,
+          // `pool` census seeds). Bare is how the source had it.
+          let escapes = 0;
+          while (info.before[info.before.length - 1 - escapes] === "\\") {
+            escapes += 1;
+          }
+          return angled !== undefined &&
+            /^[^\s]/u.test(info.after) &&
+            escapes % 2 === 0
             ? angled
             : text;
         }
@@ -376,11 +386,8 @@ export function autolinkLiteralToMarkdown(
           const spelled = rp8AutoLinkSpelling(node, text);
           if (spelled !== undefined) return spelled;
         }
-        const written = (defaultHandlers.link as Handle)(
-          node,
-          parent,
-          state,
-          info,
+        const written = withEscapedAngle(node, (own) =>
+          (defaultHandlers.link as Handle)(own, parent, state, info),
         );
         return balanceLabel(node, state, written, options.strict);
       },

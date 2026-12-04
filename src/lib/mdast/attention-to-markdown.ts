@@ -446,7 +446,10 @@ export function attentionToMarkdown(options: {
     try {
       recordParents(args[0]);
       if (options.legacy) markAdjacent(args[0]);
-      return restoreEdgeSpaces(removeTagEnds(defaultHandlers.root(...args)));
+      const written = restoreEdgeSpaces(
+        removeTagEnds(defaultHandlers.root(...args)),
+      );
+      return options.legacy ? rawSurrogates(written) : written;
     } finally {
       restoreEmptyDeletes();
     }
@@ -459,3 +462,17 @@ export function attentionToMarkdown(options: {
     },
   };
 }
+
+/**
+ * A lone surrogate the attention encoder spelled as a character reference, next to a marker,
+ * written raw again under `legacy`. A reference to a surrogate decodes to U+FFFD (CommonMark and
+ * remark-parse 8 alike), so `_=_` before a lone low surrogate came back with U+FFFD (`pool` census
+ * seeds); remark-parse 8 pairs markers without CommonMark's flanking, which is all the encoding
+ * was for. `strict` has no spelling for it.
+ */
+const SURROGATE_BESIDE_MARKER =
+  /(?<=[*_])&#x(D[89A-F][\dA-F]{2});|&#x(D[89A-F][\dA-F]{2});(?=[*_])/giu;
+const rawSurrogates = (written: string): string =>
+  written.replace(SURROGATE_BESIDE_MARKER, (_match, after, before) =>
+    String.fromCharCode(Number.parseInt(String(after ?? before), 16)),
+  );

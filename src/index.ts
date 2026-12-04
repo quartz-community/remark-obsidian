@@ -4,7 +4,7 @@
 import { decodeString } from "micromark-util-decode-string";
 import type { Options as ToMarkdownOptions } from "mdast-util-to-markdown";
 import { legacyDefaults, parseLegacy8 } from "./rp8/adapt.js";
-import type { Node } from "unist";
+import type { Node, Position } from "unist";
 import type { Root, RootContent } from "mdast";
 import type { Processor } from "unified";
 import { SKIP, visit } from "./lib/visit.js";
@@ -378,6 +378,7 @@ function displayAwareMathToMarkdown(
     // family). So is a line opening a quote, a comment or a `$$` block within three columns:
     // its formula lost the columns of a tab an item's indent split, which the value no longer
     // holds (`+ $` / `⇥··>$` holds `\n··>`; about 10 `structure` census seeds).
+    const quoted = state.stack.includes("blockquote");
     const value = node.value
       .replace(
         /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
@@ -396,9 +397,20 @@ function displayAwareMathToMarkdown(
           // each format where its tabs settled (structure seed 2211): left by decision. Nor on
           // a last line of whitespace alone, the closer's indent: `strict` closes `$a` / `⇥$`
           // after a tab and not after spaces (mutant and structure census seeds).
-          node.value.trim() === "" || offset + match.length === whole.length
-            ? ending + indent
-            : ending + indent.replaceAll("\t", "    "),
+          // That is the `$` fence's: a `$$` closer after a tab is written four columns in like
+          // any line, since after `> ` the tab reaches three and `$$` opened a block there
+          // (`>a$$a` / `⇥$$`, `pool` census seeds).
+          // Only an indent of tabs alone: spaces before it lose a column each format inside a
+          // definition in a list item, where a tab settles (structure seed 2211).
+          // And only under a quote: elsewhere the tab is what `strict` reads, and four spaces lost
+          // the formula's opening line ending (`a$$` / `a` / `⇥$$`, `pool` census seeds).
+          offset + match.length === whole.length
+            ? fence === "$" || !quoted || !/^\t+$/u.test(indent)
+              ? ending + indent
+              : ending + indent.replaceAll("\t", "    ")
+            : node.value.trim() === ""
+              ? ending + indent
+              : ending + indent.replaceAll("\t", "    "),
       );
     // Padded where both ends hold whitespace, as below, for a formula holding a `$` too: the
     // default handler wrote `a$$ $ $$` for ` $ `, which reads back `$` (a `structure` census
@@ -957,7 +969,48 @@ export default function remarkObsidian(
       while (holder) {
         const at = holder.children.indexOf(child);
         if (at !== -1) holder.children.splice(at, 1);
-        if (!wrappers.has(holder.type) || holder.children.length > 0) break;
+        // A break the comment followed, left ending a paragraph, has no spelling there: written
+        // `\`, it was text (`a` / `%%%%` with `positionedBreaks`, `pool` census seeds).
+        // Nor a line ending a text then ends it, which `positionedBreaks` makes that break.
+        if (holder.type === "paragraph" && at === holder.children.length) {
+          const last = holder.children.at(-1) as
+            (Node & { value?: string; position?: Position }) | undefined;
+          if (last?.type === "break") holder.children.pop();
+          else if (last?.type === "text" && typeof last.value === "string") {
+            const trimmed = last.value.replace(/(?:\r\n|\r|\n)[ \t]*$/u, "");
+            if (trimmed !== last.value && trimmed !== "") {
+              const cut = last.value.length - trimmed.length;
+              last.value = trimmed;
+              const end = last.position?.end;
+              if (end?.offset !== undefined) {
+                last.position!.end = { ...end, offset: end.offset - cut };
+              }
+            }
+          }
+        }
+        // Left holding whitespace and line breaks alone, it is as empty (`%%%%` / `%%%%`).
+        // Not a task box's only paragraph, which stays with what is left: GFM builds a task only
+        // over one, and with none (or with its space gone) `- [ ] %%a%% %%b%%` was written as the
+        // text `[ ]` (census seeds, `keepComments: false`). Only the item's only child: with a
+        // block after it the box moves onto that block, and a later paragraph kept empty was
+        // written as nothing (`- [ ] [` / blank / `  %%%%`).
+        const box = parents.get(holder) as
+          { checked?: unknown; children?: Node[] } | undefined;
+        if (
+          !wrappers.has(holder.type) ||
+          (holder.type === "paragraph" &&
+            typeof box?.checked === "boolean" &&
+            box.children?.length === 1) ||
+          !holder.children.every(
+            (kid) =>
+              kid.type === "break" ||
+              (kid.type === "text" &&
+                /^\s*$/u.test(String((kid as { value?: unknown }).value))),
+          )
+        ) {
+          break;
+        }
+        holder.children.length = 0;
         child = holder;
         holder = parents.get(child) as typeof holder;
       }

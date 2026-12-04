@@ -1,6 +1,7 @@
 import type { Root, RootContent } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
+import { pointAt } from "./normalize-points.js";
 
 import {
   paragraphSlice,
@@ -262,6 +263,26 @@ export function definitionLazyTransform(tree: Root, source: string): void {
           parent.children.splice(index, 1);
           continue;
         }
+        // Closing on an earlier line of the paragraph, the block takes the lines up to its
+        // closer and the rest stays a paragraph of the definition, as Obsidian (`legacy`) reads
+        // `[^1]:<!--` / `-->` / `->`; whole, the paragraph was written under the comment and
+        // read back inside it (about 90 `pool` census seeds, on `main` too).
+        const closing =
+          htmlBlockEnd(last.value) === -1
+            ? closingLineEnd(source, last.position.end.offset, last.value, to)
+            : -1;
+        const rest =
+          closing === -1 ? undefined : paragraphAfter(block, source, closing);
+        if (rest) {
+          last.value += paragraphSlice(
+            source.slice(last.position.end.offset, closing),
+          );
+          last.position.end = pointAt(source, closing);
+          definition.children.push(rest as never);
+          definition.position!.end = { ...block.position!.end };
+          parent.children.splice(index, 1);
+          continue;
+        }
       }
 
       // Into the trailing LIST ITEM when there is one, not beside it. The docstring
@@ -291,6 +312,73 @@ export function definitionLazyTransform(tree: Root, source: string): void {
       parent.children.splice(index, 1);
     }
   });
+}
+
+/**
+ * The end of the first line, from `from` to before `to`, at which an open HTML block holding
+ * `value` meets its end condition, or -1.
+ */
+function closingLineEnd(
+  source: string,
+  from: number,
+  value: string,
+  to: number,
+): number {
+  const ending = /\r\n|\r|\n/gu;
+  ending.lastIndex = from + 1;
+  for (let match = ending.exec(source); match; match = ending.exec(source)) {
+    if (match.index >= to) return -1;
+    const read = value + paragraphSlice(source.slice(from, match.index));
+    if (htmlBlockEnd(read) !== -1) return match.index;
+  }
+  return -1;
+}
+
+/**
+ * The part of `paragraph` on the lines after the line ending at `cut`, as a paragraph of its own,
+ * or nothing where a node other than text or a break crosses that line ending, or nothing is left.
+ */
+function paragraphAfter(
+  paragraph: RootContent,
+  source: string,
+  cut: number,
+): RootContent | undefined {
+  const lead = /^(?:\r\n|\r|\n)[ \t]*(?:>[ \t]?)*[ \t]*/u.exec(
+    source.slice(cut),
+  );
+  const end = paragraph.position?.end;
+  if (!lead || !end || !("children" in paragraph)) return undefined;
+  const restStart = cut + lead[0].length;
+  const kept: RootContent[] = [];
+  for (const child of paragraph.children as RootContent[]) {
+    const from = child.position?.start?.offset;
+    const to = child.position?.end?.offset;
+    if (from === undefined || to === undefined) return undefined;
+    if (to <= cut) continue;
+    if (from >= restStart) {
+      kept.push(child);
+      continue;
+    }
+    if (child.type !== "text" && child.type !== "break") return undefined;
+    if (to <= restStart) continue;
+    if (child.type !== "text") return undefined;
+    // A text crossing the cut keeps what follows its line ending there.
+    const lines = (source.slice(from, cut).match(/\r\n|\r|\n/gu) ?? []).length;
+    const parts = child.value.split(/(\r\n|\r|\n)/u);
+    const value = parts.slice((lines + 1) * 2).join("");
+    if (value === "") return undefined;
+    kept.push({
+      type: "text",
+      value,
+      position: { start: pointAt(source, restStart), end: child.position!.end },
+    });
+  }
+  if (kept.length === 0) return undefined;
+  return {
+    type: "paragraph",
+    children: kept,
+    position: { start: pointAt(source, restStart), end: { ...end } },
+  } as RootContent;
 }
 
 /** Strip the continuation indent, remembering where each line really began. */

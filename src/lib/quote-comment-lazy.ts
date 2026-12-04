@@ -30,6 +30,14 @@ const ENDS_CONTAINER =
 const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/u;
 
 /**
+ * A line opening a `%%` comment of its own, which ends the quote rather than closing the comment
+ * in it: `> > %%` / `%%` is an empty comment in the quote and an unclosed one at root, as `legacy`
+ * reads it, while `> > %%` / `x%%` closes. Spaces alone or a leading tab before the `%%` (`····%%`
+ * is code at root); one to three spaces and then a tab make no opener (the syntax audit's F1-F6).
+ */
+const COMMENT_LINE = /^(?: *|\t[ \t]*)%%/u;
+
+/**
  * An unclosed `%%` opened inside a quote at depth TWO OR MORE swallows the lines below it.
  *
  * `comment-quote-extent.ts` owns depth one and cannot reach this. It requires the comment NOT
@@ -209,7 +217,13 @@ function containerBound(source: string, from: number): number {
     const ending = lineEndAt(source, at);
     const end = ending ? ending.at : source.length;
     const line = source.slice(at, end);
-    if (line.trim() === "" || ENDS_CONTAINER.test(line)) return previous;
+    if (
+      line.trim() === "" ||
+      ENDS_CONTAINER.test(line) ||
+      COMMENT_LINE.test(line)
+    ) {
+      return previous;
+    }
     if (!ending) return source.length;
     // A lazy line over a setext underline is a heading at root, which ends the quote above:
     // `> > %%note` / `note%%` / `---` is a comment and a heading `note%%`, as `legacy` reads it

@@ -31,6 +31,45 @@ const prefix = (line: string, _index: number, blank: boolean): string =>
  */
 const BELOW_TITLE_LINE = new Set(["code", "comment", "paragraph"]);
 
+/**
+ * Whether a footnote definition holds more than one line: on a callout's title line it takes no
+ * lazy line under either preset (round 8), so `>[!a]·` / `>[^a]:a` / `$` written
+ * `> [!a] [^a]: a` / `>     \$` lost the `$` from it (`pool` census seeds). It goes below the
+ * title then, behind `&#x20;`.
+ */
+/**
+ * Whether a quote opens with code through its first children: a fence written on the title line
+ * inside it never settled, as one directly there did (`>[!a] >⇥a`, `legacy`: a fence a format,
+ * `pool` census seeds).
+ */
+function opensWithCode(node: RootContent | undefined): boolean {
+  let at: RootContent | undefined = node;
+  while (at?.type === "blockquote") at = at.children[0];
+  return at !== node && at?.type === "code";
+}
+
+function overLines(node: RootContent | undefined): boolean {
+  if (node?.type !== "footnoteDefinition") return false;
+  if (node.children.length > 1) return true;
+  let lines = false;
+  const pending: unknown[] = [...node.children];
+  while (pending.length > 0 && !lines) {
+    const at = pending.pop() as {
+      type?: string;
+      value?: unknown;
+      children?: unknown[];
+    };
+    if (
+      at.type === "break" ||
+      (typeof at.value === "string" && /[\r\n]/u.test(at.value))
+    ) {
+      lines = true;
+    }
+    pending.push(...(at.children ?? []));
+  }
+  return lines;
+}
+
 export function calloutToMarkdown(
   options: { readonly strict?: boolean } = {},
 ): Options {
@@ -82,7 +121,9 @@ export function calloutToMarkdown(
         const onTitleLine =
           empty &&
           body.length > 0 &&
-          !BELOW_TITLE_LINE.has(body[0]?.type ?? "");
+          !BELOW_TITLE_LINE.has(body[0]?.type ?? "") &&
+          !overLines(body[0]) &&
+          !opensWithCode(body[0]);
         if (onTitleLine && body[0]) ON_TITLE_LINE.add(body[0]);
         const head = `[!${node.calloutType}]${fold}${
           title ? ` ${title}` : onTitleLine ? " " : empty ? " &#x20;" : ""
