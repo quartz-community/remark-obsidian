@@ -4743,6 +4743,8 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["strict", {}, ">$$\n\t$$\n\t$$\n"],
     ["strict", {}, ">a$$a\n\t$$\n"],
     ["strict", {}, ">a$$\n\t$$\n"],
+    // A quote opening with code, under an empty callout title, goes below the title (legacy).
+    ["legacy", {}, ">[!a] >\ta\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

@@ -37,6 +37,17 @@ const BELOW_TITLE_LINE = new Set(["code", "comment", "paragraph"]);
  * `> [!a] [^a]: a` / `>     \$` lost the `$` from it (`pool` census seeds). It goes below the
  * title then, behind `&#x20;`.
  */
+/**
+ * Whether a quote opens with code through its first children: a fence written on the title line
+ * inside it never settled, as one directly there did (`>[!a] >⇥a`, `legacy`: a fence a format,
+ * `pool` census seeds).
+ */
+function opensWithCode(node: RootContent | undefined): boolean {
+  let at: RootContent | undefined = node;
+  while (at?.type === "blockquote") at = at.children[0];
+  return at !== node && at?.type === "code";
+}
+
 function overLines(node: RootContent | undefined): boolean {
   if (node?.type !== "footnoteDefinition") return false;
   if (node.children.length > 1) return true;
@@ -111,7 +122,8 @@ export function calloutToMarkdown(
           empty &&
           body.length > 0 &&
           !BELOW_TITLE_LINE.has(body[0]?.type ?? "") &&
-          !overLines(body[0]);
+          !overLines(body[0]) &&
+          !opensWithCode(body[0]);
         if (onTitleLine && body[0]) ON_TITLE_LINE.add(body[0]);
         const head = `[!${node.calloutType}]${fold}${
           title ? ` ${title}` : onTitleLine ? " " : empty ? " &#x20;" : ""

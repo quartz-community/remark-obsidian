@@ -17,3 +17,5 @@ A `#` straight after a tag keeps its escape (`#a\#a` came back as two tags), and
 Under `legacy`, an upper-case `HTTP://` after a character the writer escapes stays text, as remark-parse 8 read it (`<HTTP://a.a` came back a link).
 
 A `$$` formula whose closing line is indented with tabs alone, as on a lazy line under a quote, has that indent written as spaces, so the closer stays inside the paragraph rather than opening a math block (`>a$$a` / `⇥$$`).
+
+A quote opening with code under an empty callout title is written below the title, where a fence settles (`>[!a] >⇥a` grew a fence every format under `legacy`).
