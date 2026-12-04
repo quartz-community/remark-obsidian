@@ -176,6 +176,19 @@ export function textToMarkdown(
           (nextLink.url === nextText || nextLink.url === `mailto:${nextText}`);
         if (legacy && !ownAddress) {
           written = guardAutoLinkOpeners(written, beforeAngles);
+          // remark-parse 8 locates a URL by `http://` in lower case and reads one in any case, so
+          // `HTTP://` is a link only where a token ends straight before it, as an escape does:
+          // `<HTTP://a.a`, text, came back `\<HTTP://a.a`, a link (`pool` census seeds). The
+          // first letter as a reference keeps it text there.
+          written = written.replace(
+            /[Hh][Tt][Tt][Pp][Ss]?:\/\//gu,
+            (protocol: string, at: number) =>
+              /^https?:/u.test(protocol) ||
+              !/[!-/:-@[-`{-~]/u.test(written[at - 1] ?? "") ||
+              !escapedAt(written, at - 1)
+                ? protocol
+                : `&#x${protocol.charCodeAt(0).toString(16)};${protocol.slice(1)}`,
+          );
         }
         // `strict`: a `[` ending the text before an inline footnote makes a footnote call of the
         // two, `[^[a]`, which dissolves the note whether the `[` is escaped or not (`[` then

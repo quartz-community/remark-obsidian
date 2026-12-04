@@ -13,3 +13,5 @@ Under `legacy`, a lone surrogate beside an emphasis marker is written raw rather
 Formatting keeps a few more shapes: a run of whitespace closing emphasis before a line ending and a tag (`legacy`), a run of `=` before a line break written with a backslash (`escapedLineBreaks`), a `^` opening a link reference's text (`[\^][a]`, `legacy`), and a link label spanning lines, now written as spelled under both presets (`[` / `>]: a` lost its definition's identifier).
 
 A `#` straight after a tag keeps its escape (`#a\#a` came back as two tags), and a footnote definition over lines under an empty callout title is written below the title, where it keeps its lines, rather than on it (`strict`).
+
+Under `legacy`, an upper-case `HTTP://` after a character the writer escapes stays text, as remark-parse 8 read it (`<HTTP://a.a` came back a link).
