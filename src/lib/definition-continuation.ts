@@ -16,6 +16,25 @@ const BARE_COLON = /^[ \t]*\[\^[^\]\n]*\]:$/u;
 const SWALLOWING_HTML =
   /^[ \t]*(?:<(?:script|pre|style|textarea)(?:[\s>]|$)|<!--|<\?|<![A-Za-z]|<!\[CDATA\[)/iu;
 
+/**
+ * Where an HTML block of types 1-5 meets its end condition, as the offset after it, or -1
+ * (`<!-->`, `<?>`, `<!a>` close where they open, as micromark reads them).
+ */
+function htmlBlockEnd(value: string): number {
+  const start = Math.max(0, value.indexOf("<"));
+  const rest = value.slice(start).toLowerCase();
+  const after = (needle: string, from: number): number => {
+    const at = rest.indexOf(needle, from);
+    return at === -1 ? -1 : start + at + needle.length;
+  };
+  if (rest.startsWith("<!--")) return after("-->", 2);
+  if (rest.startsWith("<?")) return after("?>", 1);
+  if (rest.startsWith("<![cdata[")) return after("]]>", 9);
+  if (rest.startsWith("<!")) return after(">", 2);
+  const closer = /<\/(?:script|pre|style|textarea)>/u.exec(rest);
+  return closer ? start + closer.index + closer[0].length : -1;
+}
+
 /** The continuation indent a footnote definition's later blocks sit at. */
 const CONTINUATION_INDENT = /^ {0,4}/u;
 
@@ -211,13 +230,24 @@ export function definitionLazyTransform(tree: Root, source: string): void {
         from !== undefined &&
         to !== undefined
       ) {
-        last.value =
+        // ...only while it is still open, and only where it stays open to the paragraph's last
+        // line: `[^1]:<!-->` / `o` holds a closed comment and a paragraph, and `[^1]: one` /
+        // `····<!--` / `-->` / `-->` a comment closing on its second line and a paragraph after
+        // it; absorbed, both went into the comment (63 `pool` census seeds).
+        const value =
           last.value +
           paragraphSlice(source.slice(last.position.end.offset, to));
-        last.position.end = { ...block.position!.end };
-        definition.position!.end = { ...block.position!.end };
-        parent.children.splice(index, 1);
-        continue;
+        const end = htmlBlockEnd(value);
+        if (
+          htmlBlockEnd(last.value) === -1 &&
+          (end === -1 || !/[\r\n]/u.test(value.slice(end)))
+        ) {
+          last.value = value;
+          last.position.end = { ...block.position!.end };
+          definition.position!.end = { ...block.position!.end };
+          parent.children.splice(index, 1);
+          continue;
+        }
       }
 
       // Into the trailing LIST ITEM when there is one, not beside it. The docstring

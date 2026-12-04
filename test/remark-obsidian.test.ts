@@ -4649,6 +4649,12 @@ describe("census families, round 8 (the pool seed space)", () => {
     // An HTML block a blank line cannot end takes a definition's lazy line (strict).
     ["strict", "[^a]:<!a\na\n"],
     ["strict", "[^a]:<!a\n--\n"],
+    // ...but not one already closed.
+    ["strict", "[^1]:<!-->\no\n"],
+    // A label line ends a definition only where its span can end there (strict).
+    ["strict", "[^a]:a\n[a]:a\t#a\n"],
+    ["strict", "[^a]:- a\n%%\n[^a]:-\n"],
+    ["strict", "[^a]:- a\n[==a==]:a\n"],
     // A formula ending in a backslash, or holding `⇥$`, written as a reader reads it back.
     ["strict", "$\n\\\n$\n"],
     ["strict", "$\n\t$\n$\n"],
@@ -4657,6 +4663,12 @@ describe("census families, round 8 (the pool seed space)", () => {
       (await invariantViolations(md, CONFIGS[config]!)).filter(
         (kind) => !kind.startsWith("line endings:"),
       ),
+    ).toEqual([]);
+  });
+
+  it("reads an absorbed HTML line's indent the same at any line ending (strict)", async () => {
+    expect(
+      await invariantViolations("[^1]:<!--\na\n a\n", CONFIGS.strict!),
     ).toEqual([]);
   });
 

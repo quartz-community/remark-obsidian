@@ -136,7 +136,7 @@ export function shiftByMap(node: unknown, map: LineMap, from: number): void {
  * grew a `>` with every format (found by the million-seed census).
  */
 export function paragraphSlice(slice: string): string {
-  return slice.replace(/(\r?\n)[ \t]*(?:>[ \t]?)*[ \t]*/gu, "$1");
+  return slice.replace(/(\r\n|\r|\n)[ \t]*(?:>[ \t]?)*[ \t]*/gu, "$1");
 }
 
 /**

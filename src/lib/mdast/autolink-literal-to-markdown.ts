@@ -57,6 +57,23 @@ function isCommonMarkEmail(value: string): boolean {
  * punctuation -- so `a@b_c.com` and `a@b-.com` are links to GFM and addresses
  * CommonMark would never autolink.
  */
+/**
+ * Whether micromark's email tokenizer takes a domain prefix: it reads up to the first dot not
+ * followed by a letter or digit, and keeps what it read when that holds a dot and ends in a
+ * letter.
+ */
+function tokenizerTakesPrefix(domain: string): boolean {
+  let end = domain.length;
+  for (let index = 0; index < domain.length; index++) {
+    if (domain[index] === "." && !isAlphanumeric(domain[index + 1] ?? "")) {
+      end = index;
+      break;
+    }
+  }
+  const prefix = domain.slice(0, end);
+  return prefix.includes(".") && /[a-z]$/iu.test(prefix);
+}
+
 function isGfmLiteralEmail(value: string, strict = false): boolean {
   const at = value.lastIndexOf("@");
   if (at < 1 || at === value.length - 1) return false;
@@ -84,7 +101,10 @@ function isGfmLiteralEmail(value: string, strict = false): boolean {
     strict &&
     /^[-.\w+]+$/u.test(value.slice(0, at)) &&
     /^[-\w]+(?:\.[-\w]+)+$/u.test(domain) &&
-    !/[-\d_]$/u.test(domain)
+    !/[-\d_]$/u.test(domain) &&
+    // ...where the tokenizer declines it, since it runs first and the pattern never sees its
+    // links: `+@a.a._a` written bare is the tokenizer's `+@a.a` and a text `._a`.
+    !tokenizerTakesPrefix(domain)
   ) {
     return true;
   }
