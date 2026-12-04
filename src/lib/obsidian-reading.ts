@@ -110,7 +110,15 @@ export function obsidianReadingTransform(
     let found = unseen(detected.alone);
     if (found.length === 0) found = unseen(detected.edits);
     if (found.length === 0) found = unseen(detected.late);
-    if (found.length === 0) found = unseen(detected.settled);
+    // ...and of those only the first: each one turns a `%%` into text, which re-pairs every `%%`
+    // below it. `[^b]:a` / `%%` / `%%` / blank / `%%` / `[^a]:a` / `%%` reads its second `%%` as a
+    // closer until the first is text, and the comment the last one opened then closed at a
+    // `%%` already taken as `[^a]`'s text (739 `pool` census seeds).
+    if (found.length === 0) {
+      found = unseen(detected.settled)
+        .sort((a, b) => a.offset - b.offset)
+        .slice(0, 1);
+    }
     if (found.length === 0) return;
     for (const edit of found) seen.add(`${edit.kind}@${String(edit.offset)}`);
     edits.push(...found);
