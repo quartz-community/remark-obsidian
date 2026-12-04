@@ -496,7 +496,12 @@ function displayAwareMathToMarkdown(
     // most. So the spelling written is asked of the preset's reader, with the characters
     // around; where it does not read back as this formula, the first candidate that does is
     // written instead (about 50 mutant and grammar census seeds, both presets).
-    if (node.value.includes("$") && !/[\r\n]/u.test(node.value)) {
+    // And one ending in a backslash, which escapes a closer written against it (`$\$`: `$` /
+    // `\` / `$` holds `\`, `pool` census seeds).
+    if (
+      (node.value.includes("$") || node.value.endsWith("\\")) &&
+      !/[\r\n]/u.test(node.value)
+    ) {
       // A neighbour that is whitespace, or none, decides nothing and is trimmed by the paragraph.
       // A `$` there is text's, which is written escaped while math is on, but `info` holds the
       // last character only.
@@ -554,7 +559,15 @@ function mathSpelling(
   written: string,
   parse: (markdown: string) => Root,
 ): string | undefined {
-  const all = [`$${value}$`, `$$${value}$$`, `$$ ${value} $$`, `$ ${value} $`];
+  // Last, the value on a line of its own between single dollars, as `$` / `⇥$` / `$` spells a
+  // formula holding `⇥$` that no one-line spelling can (35 `pool` census seeds).
+  const all = [
+    `$${value}$`,
+    `$$${value}$$`,
+    `$$ ${value} $$`,
+    `$ ${value} $`,
+    `$\n${value}\n$`,
+  ];
   // What the writer chose first, kept wherever it reads back.
   const candidates = [
     written,

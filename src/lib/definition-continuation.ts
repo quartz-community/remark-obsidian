@@ -2,10 +2,19 @@ import type { Root, RootContent } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
 
-import { shiftByMap, splitLines, type LineMap } from "./line-map.js";
+import {
+  paragraphSlice,
+  shiftByMap,
+  splitLines,
+  type LineMap,
+} from "./line-map.js";
 
 /** A definition line ending at its colon, with nothing after it at all. */
 const BARE_COLON = /^[ \t]*\[\^[^\]\n]*\]:$/u;
+
+/** An HTML block CommonMark ends only at its own end condition, never a blank line (types 1-5). */
+const SWALLOWING_HTML =
+  /^[ \t]*(?:<(?:script|pre|style|textarea)(?:[\s>]|$)|<!--|<\?|<![A-Za-z]|<!\[CDATA\[)/iu;
 
 /** The continuation indent a footnote definition's later blocks sit at. */
 const CONTINUATION_INDENT = /^ {0,4}/u;
@@ -177,6 +186,31 @@ export function definitionLazyTransform(tree: Root, source: string): void {
       if (definition?.type !== "footnoteDefinition") continue;
 
       if (!lazilyContinues(definition, block, source)) continue;
+
+      // Into an HTML block the definition ends with, as text of it, where the block is one
+      // CommonMark ends only at its end condition (types 1-5: `<!a` at `>`, `<!--` at `-->`):
+      // written under it, a separate paragraph went into the block (397 + 395 `pool` census
+      // seeds). Obsidian (`legacy`) reads `[^a]: <!a` / `a` as one block too. Not a block a blank
+      // line ends (`<span>`, `<div>`), which the writer spells apart: absorbed, the paragraph's
+      // references were HTML (`pins.json#44`, a strict referee reference lost).
+      const last = definition.children[definition.children.length - 1];
+      const from = block.position?.start?.offset;
+      const to = block.position?.end?.offset;
+      if (
+        last?.type === "html" &&
+        SWALLOWING_HTML.test(last.value) &&
+        last.position?.end?.offset !== undefined &&
+        from !== undefined &&
+        to !== undefined
+      ) {
+        last.value =
+          last.value +
+          paragraphSlice(source.slice(last.position.end.offset, to));
+        last.position.end = { ...block.position!.end };
+        definition.position!.end = { ...block.position!.end };
+        parent.children.splice(index, 1);
+        continue;
+      }
 
       // Into the trailing LIST ITEM when there is one, not beside it. The docstring
       // above used to say nesting would be inventing structure nothing measures, and

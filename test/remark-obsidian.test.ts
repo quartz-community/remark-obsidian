@@ -4646,12 +4646,30 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["legacy", "**a\n** #a\n"],
     // A lifted `%%` takes what follows it out of every container (strict).
     ["strict", "- [^a]:a\n%%\n  a\n"],
+    // An HTML block a blank line cannot end takes a definition's lazy line (strict).
+    ["strict", "[^a]:<!a\na\n"],
+    ["strict", "[^a]:<!a\n--\n"],
+    // A formula ending in a backslash, or holding `⇥$`, written as a reader reads it back.
+    ["strict", "$\n\\\n$\n"],
+    ["strict", "$\n\t$\n$\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(
       (await invariantViolations(md, CONFIGS[config]!)).filter(
         (kind) => !kind.startsWith("line endings:"),
       ),
     ).toEqual([]);
+  });
+
+  it("writes a break closing emphasis without a backslash, escapedLineBreaks or not", async () => {
+    for (const md of ["_é\n_\n", "*=\n*=\n"]) {
+      expect(
+        await invariantViolations(md, {
+          preset: "legacy",
+          escapedLineBreaks: true,
+        }),
+        md,
+      ).toEqual([]);
+    }
   });
 });
 

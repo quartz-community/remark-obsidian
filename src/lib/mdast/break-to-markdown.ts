@@ -115,7 +115,10 @@ export function breakToMarkdown(escaped = false): Options {
             (previous?.type === "text" &&
               typeof previous.value === "string" &&
               /[\r\n]$/u.test(previous.value)));
-        const ending = escaped || opens || startsLine ? "\\\n" : "\n";
+        // `escapedLineBreaks` too: a break closing attention as `\` + `&#xA;` reads as an
+        // escaped `&` whatever the option (383 `pool` census seeds, all drawn option sets).
+        const ending =
+          !closes && (escaped || opens || startsLine) ? "\\\n" : "\n";
         // An empty strikethrough at a line start is written `~~~~`, a fence: remark-parse 8 reads
         // `wor` / `········~~~~d` as one, and the line's indent is what kept it so (the
         // million-seed census). It is written after an encoded space instead.
