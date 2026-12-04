@@ -4766,6 +4766,11 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["legacy", {}, "[\\^1]:a\n[\\^1][]\n"],
     // A task item a removed comment empties keeps its box (strict).
     ["strict", { keepComments: false }, "- [ ] %%%%\n"],
+    ["strict", { keepComments: false }, "- [ ] %%a%% %%b%%\n"],
+    // Not where the item holds more: the box moves onto the next block (both presets).
+    ["strict", { keepComments: false }, "- [ ] [\n\n  %%%%\n"],
+    ["legacy", { keepComments: false }, "- [ ] %%%%\n\n  u\n"],
+    ["strict", { keepComments: false }, ">2) [ ] =\n>\n>    %%%%\n"],
     // A `$$` closer after a tab outside a quote keeps the tab (strict).
     ["strict", {}, "a$$\na\n\t$$\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {

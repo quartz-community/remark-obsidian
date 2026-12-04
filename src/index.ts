@@ -989,13 +989,18 @@ export default function remarkObsidian(
           }
         }
         // Left holding whitespace and line breaks alone, it is as empty (`%%%%` / `%%%%`).
-        // Not a task box's paragraph, which stays with what is left: GFM builds a task only over
-        // one, and with none (or with its space gone) `- [ ] %%a%% %%b%%` was written as the text
-        // `[ ]` (census seeds, `keepComments: false`).
-        const box = parents.get(holder) as { checked?: unknown } | undefined;
+        // Not a task box's only paragraph, which stays with what is left: GFM builds a task only
+        // over one, and with none (or with its space gone) `- [ ] %%a%% %%b%%` was written as the
+        // text `[ ]` (census seeds, `keepComments: false`). Only the item's only child: with a
+        // block after it the box moves onto that block, and a later paragraph kept empty was
+        // written as nothing (`- [ ] [` / blank / `  %%%%`).
+        const box = parents.get(holder) as
+          { checked?: unknown; children?: Node[] } | undefined;
         if (
           !wrappers.has(holder.type) ||
-          (holder.type === "paragraph" && typeof box?.checked === "boolean") ||
+          (holder.type === "paragraph" &&
+            typeof box?.checked === "boolean" &&
+            box.children?.length === 1) ||
           !holder.children.every(
             (kid) =>
               kid.type === "break" ||

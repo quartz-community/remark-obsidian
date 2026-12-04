@@ -26,4 +26,4 @@ With `keepComments: false`, a comment removed after a line ending leaves no line
 
 A table under a paragraph in a tight list item is written after a blank line, so the paragraph does not become its header row (`strict`).
 
-A `legacy` shortcut or collapsed link reference whose text opens with `\^` keeps its form: `[\^1]` over `[\^1]: a` was written `[\^1][^1]`, which reads as a footnote call. With `keepComments: false`, a task item's paragraph keeps what its comments leave, so the box survives (`- [ ] %%a%% %%b%%`). A `$$` closer indented with a tab keeps the tab outside a quote (`strict`).
+A `legacy` shortcut or collapsed link reference whose text opens with `\^` keeps its form: `[\^1]` over `[\^1]: a` was written `[\^1][^1]`, which reads as a footnote call. With `keepComments: false`, a task item's only paragraph keeps what its comments leave, so the box survives (`- [ ] %%a%% %%b%%`). A `$$` closer indented with a tab keeps the tab outside a quote (`strict`).
