@@ -4675,6 +4675,19 @@ describe("census families, round 8 (the pool seed space)", () => {
     ).toEqual([]);
   });
 
+  // A literal URL in a bare reference's label: GFM's spliced nodes are placed through a
+  // character reference, a quote's item indent and `\r`, and never past the next placed node.
+  it.each([
+    "[^http://.a] \\\na\n",
+    "[^http://.p]\n[$]\n[$\n",
+    ">- a\n[^http://.p]\n",
+    "[^http://.p]\n x\n",
+  ])("keeps a bare reference to a URL in %j (quartz-strict)", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+
   it("reads an absorbed HTML line's indent the same at any line ending (strict)", async () => {
     expect(
       await invariantViolations("[^1]:<!--\na\n a\n", CONFIGS.strict!),
