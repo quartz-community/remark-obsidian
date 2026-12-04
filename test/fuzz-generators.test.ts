@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { generate } from "./parity/fuzz/generate.js";
 import { GENERATORS, mutant, POOL } from "./parity/fuzz/mutate.js";
+import { pool } from "./parity/fuzz/pool.js";
 import { structure } from "./parity/fuzz/structure.js";
 
 /**
@@ -39,10 +40,18 @@ describe("fuzz generators", () => {
     );
   });
 
+  // `pool.json` is part of this generator: regenerating it renames every seed too.
+  it("keeps pool's documents, seed for seed", () => {
+    expect(digest(pool)).toBe(
+      "c118e93dacb4553979491fb1dda2f957fa704b3def93922f16107031b53d3536",
+    );
+  });
+
   it("names every seed space for the census", () => {
     expect(GENERATORS.grammar).toBe(generate);
     expect(GENERATORS.mutant).toBe(mutant);
     expect(GENERATORS.structure).toBe(structure);
+    expect(GENERATORS.pool).toBe(pool);
   });
 
   // Container shapes the grammar's one-prefix-per-block cannot write: a quote three deep inside

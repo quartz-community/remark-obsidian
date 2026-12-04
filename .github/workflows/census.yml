@@ -89,12 +89,16 @@ jobs:
             grammar: { count: 1000000, cost: 11400 },
             mutant: { count: 1000000, cost: 10500 },
             structure: { count: 100000, cost: 4100 },
+            // Estimated from local timing against the others (13.5 ms a seed, grammar 50); the
+            // first runs will measure it.
+            pool: { count: 1000000, cost: 3100 },
           };
           // A pull request's census: the start of each range, one job each, about five minutes.
           if (process.env.SMALL === "true") {
             SPACES.grammar = { count: 20000, cost: 1 };
             SPACES.mutant = { count: 20000, cost: 1 };
             SPACES.structure = { count: 5000, cost: 1 };
+            SPACES.pool = { count: 20000, cost: 1 };
           }
           const chosen = process.env.GENERATORS.split(",").map((g) => g.trim()).filter(Boolean);
           for (const g of chosen) if (!SPACES[g]) throw new Error(`unknown generator ${g}`);
@@ -192,7 +196,12 @@ jobs:
               grammar) baseline=test/parity/goldens/census-baseline.json ;;
               mutant) baseline=test/parity/goldens/census-mutant-baseline.json ;;
               structure) baseline=test/parity/goldens/census-structure-baseline.json ;;
+              pool) baseline=test/parity/goldens/census-pool-baseline.json ;;
             esac
+            # A seed space's first run has no baseline: it is compared with nothing, and its
+            # candidate baseline is the one to commit.
+            against=()
+            if [ -f "$baseline" ]; then against=(--baseline "$baseline"); fi
             count=$(node -e "console.log(JSON.parse(process.env.COUNTS)['$generator'])")
             # A partial range's candidate would drop every baseline entry outside it.
             update=()
@@ -211,7 +220,7 @@ jobs:
             fi
             npx tsx --conditions=development test/parity/fuzz/census.ts 0 "$count" \
               --generator "$generator" --merge "$dirs" --out merged/"$generator" \
-              --baseline "$baseline" "${update[@]}" || status=1
+              "${against[@]}" "${update[@]}" || status=1
             cat merged/"$generator"/report.md >> "$GITHUB_STEP_SUMMARY"
           done
           exit "$status"
