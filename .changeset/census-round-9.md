@@ -19,3 +19,5 @@ Under `legacy`, an upper-case `HTTP://` after a character the writer escapes sta
 A `$$` formula whose closing line is indented with tabs alone, as on a lazy line under a quote, has that indent written as spaces, so the closer stays inside the paragraph rather than opening a math block (`>a$$a` / `⇥$$`).
 
 A quote opening with code under an empty callout title is written below the title, where a fence settles (`>[!a] >⇥a` grew a fence every format under `legacy`).
+
+With `bareFootnoteRefs`, an escaped `[` or `<` before a footnote label stays escaped text: `\[^%%%%]` no longer reads as a reference, and `\<!--[^a]-->` keeps its reference, which a comment it never opened had hidden.
