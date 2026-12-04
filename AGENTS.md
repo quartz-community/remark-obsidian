@@ -1617,6 +1617,61 @@ email literal with `_` before its domain's last dot (`a@a._a`, words and no fixe
 census runs it weekly and on pull requests (20,000 seeds), about 68 minutes for all four spaces
 on 19 jobs.
 
+**Round 8: the pool census's families** (2026-12-04). Its first run held 28,442 failing seeds in
+80 clusters. Fixed, each with a pin that fails on the commit before:
+
+- **Line endings in four more `strict` passes** (the largest family, 14,254 seeds, a lone `\r`):
+  `commentInDefinition`, `adjacentIndentedCode`, `definitionMathAbsorb`,
+  `definitionEndBeforeLabel`, `mapLines`, the reading pass's callout check and `paragraphSlice`
+  found line starts or ends on `\n` alone; an indented block after one blank line joined a
+  definition only after exactly `\n\n`.
+- **`a@a._a` (`strict`, 5,078):** `mdast-util-gfm-autolink-literal`'s email pattern admits `_`
+  after a dot, so `strict` reads a link micromark's tokenizer declined; written bare now, but only
+  where the tokenizer declines (`+@a.a._a` written bare is the tokenizer's `+@a.a`).
+- **`[[\\|a]]` (both, 2,607):** a backslash before `|` is the pipe's escape, so a target ending in
+  one keeps it behind another; not in a table cell.
+- **Definitions taking lazy lines (`strict`):** a paragraph an empty definition takes lazily is
+  that definition's, so a label below it defines (`[^a]: ` / `a` / `[^a]:`, rule 1 skips it,
+  `lazilyContinues` shared with `definitionLazy`); a definition on a callout's title line takes
+  none, with text after its label or without (`>[!a] [^a]: ` / `a` / `[`), as `legacy` reads it.
+- **An HTML block a blank line cannot end takes a definition's lazy line** (`[^a]:<!a` / `a`,
+  types 1-5, as Obsidian reads it), while it is still open: `<!-->` closes where it opens, and a
+  block closing before the paragraph's last line keeps the paragraph. A block a blank line ends
+  keeps it too (absorbing it lost `pins.json#44`'s reference).
+- **Rules 1 and 2 decided off one tree:** a label below a `2)` list rule 2 dissolves into a
+  definition's text is a definition of its own (`[^a]:a` / `2)⇥a` / `[^a]:`, 833 seeds).
+- **`definitionEndBeforeLabel`** ends a definition at a link label only where CommonMark reads a
+  link definition there (`[a]:` and `[a]:a⇥#a` are text; asked of `mdast-util-from-markdown`),
+  never at a line inside the definition's own comment, code or math, and not where a leaf would
+  start past the clamped end (the label line read as the paragraph's text). Its line-ending fix
+  had exposed in `\r` spellings what `\n` already failed.
+- **One D5 edit a round:** each `%%` under a definition's text that turns into text re-pairs every
+  `%%` below it, so an edit decided on the same round's tree closed nothing (739 seeds).
+- **Writer:** a title-line comment ends with its line (written unclosed); a frontmatter opener
+  with trailing whitespace under `\r\n` opens nothing; `legacy` whitespace between attention and a
+  tag, a line's leading whitespace before one, and a line ending opening attention before one
+  (U+2E7C, a third edge stand-in) go out raw; a break closing emphasis takes no backslash, and
+  none inside an inline note, whatever `escapedLineBreaks` says; a formula ending in `\`, holding
+  `⇥$`, or over lines opening with whitespace is asked of the reader; a lifted `%%` takes what
+  follows it out of every container; a `strict` label that decoding changes (`[\%]`) is written as
+  spelled, kept beside the tree (`spelledLabels`, a `WeakMap`: as `data` it moved three spec
+  examples).
+
+strict-measure: recorded 2,965 -> **2,966** (`hunt/definition-block-owns-region-opener/3`),
+definitions 5,343 -> **5,344** (`fuzz-20261003.json#473`), references 1,526, spec 8. Censuses
+(CI, on `133cadf`) against round 7's baselines: grammar 916 -> **633**, mutant 1,326 -> **699**,
+structure 837 -> **291**, pool 28,442 -> **2,695**. The first run on the round found 63 new `pool`
+seeds, all this round's own rules applied too widely (the HTML absorption, the email branch, the
+`\r` spellings above); the one left, `legacy` `**a` / `⇥*⇥#a⇥*⇥#a**`, failed the words on `main`
+and now fails only the tree (emphasis opening a line with whitespace, unwritable, round 6), so
+that baseline was written from the run.
+
+Left: the bare-reference URL family (`[^http://.a]` / `a·` / `b`, `quartz-strict`, about 1,000
+seeds): a literal autolink forms or not depending on text later in the paragraph; `>$$` /
+`⇥$$` / `⇥$$` (321), round 6's open `$$`-across-lazy-lines family; `[^\]#a` under `legacy` with
+`bareFootnoteRefs` off (the writer escapes a raw label's backslash); `a@a.a` emails and `\a@_.a>`
+autolinks in rarer shapes.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

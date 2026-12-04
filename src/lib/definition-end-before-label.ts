@@ -2,14 +2,18 @@ import type { Root } from "mdast";
 import type { Node } from "unist";
 import { visitParents } from "unist-util-visit-parents";
 import { visit } from "./visit.js";
+import { splitLines } from "./line-map.js";
 
 /**
  * A footnote or link label starting a line, which is what E1 calls "another label". The label
  * holds something other than whitespace: `[]:`, `[ ]:` and `[^]:` label nothing, and Obsidian
  * (`legacy`) carries a definition over them as text. Matching them ended the definition on the
  * line above while its lazy text ran on (`[^a]: x` / `[]:`, a `structure` census family).
+ * A link label ends one only as a link definition, with a destination: `[^a]: x` / `[a]:`
+ * holds `[a]:` as text in `legacy`, where `[a]: u` ends it (623 `pool` census seeds).
  */
-const LABEL = /^\[(?:\^(?=[^\]\s])|(?!\^)(?=[^\]]*[^\]\s]))[^\]]*\]:/u;
+const LABEL =
+  /^\[(?:\^(?=[^\]\s])[^\]]*\]:|(?!\^)(?=[^\]]*[^\]\s])[^\]]*\]:[ \t]*\S)/u;
 /**
  * A run of quote markers, each consuming at most one following SPACE -- never a tab.
  *
@@ -113,6 +117,17 @@ function pastQuotes(line: string, depth: number): string | undefined {
   return rest;
 }
 
+/** Nodes whose lines are their own text. */
+const VERBATIM = new Set(["comment", "code", "math"]);
+
+/** Whether `markdown` opens with a CommonMark link reference definition, read by `parse`. */
+function isLinkDefinition(
+  markdown: string,
+  parse: (markdown: string) => Root,
+): boolean {
+  return parse(markdown).children[0]?.type === "definition";
+}
+
 /** Four columns of indentation: the definition's own content, never a block at its level. */
 const INDENTED = /^(?: {4}| {0,3}\t)/u;
 
@@ -159,10 +174,19 @@ interface Point {
 export function definitionEndBeforeLabelTransform(
   tree: Root,
   source: string,
+  // The processor's own parser: importing `mdast-util-from-markdown` bundled micromark into
+  // `dist` a second time.
+  parse: (markdown: string) => Root,
 ): void {
   if (source === "") return;
 
-  const lines = source.split("\n");
+  // Lines and their endings as micromark counts them, `\r` and `\r\n` too.
+  const { lines, endings } = splitLines(source);
+  const lineOffsets: number[] = [];
+  for (let at = 0, offset = 0; at < lines.length; at++) {
+    lineOffsets.push(offset);
+    offset += (lines[at] ?? "").length + (endings[at]?.length ?? 1);
+  }
   visitParents(tree, "footnoteDefinition", (node: Node, ancestors: Node[]) => {
     const start = node.position?.start;
     const end = node.position?.end;
@@ -181,8 +205,22 @@ export function definitionEndBeforeLabelTransform(
     // `·······>>`; the ancestors alone ended four `structure` seeds' definitions that way).
     const lineDepth = quoteDepth(lines[start.line - 1] ?? "");
     const ownDepth = lineDepth > 0 ? Math.max(lineDepth, quotes) : 0;
+    // Spans a line inside of which is that node's own text, never a block of the definition's:
+    // `[^a]:- a` / `%%` / `[^a]:-` holds the label in an unclosed comment, and ending the
+    // definition there left the comment's parsed body past its end (`pool` census seeds).
+    const verbatim: Array<[number, number]> = [];
+    visit(node, (inner: Node) => {
+      if (!VERBATIM.has(inner.type)) return;
+      const from = inner.position?.start?.offset;
+      const to = inner.position?.end?.offset;
+      if (from !== undefined && to !== undefined) verbatim.push([from, to]);
+    });
     for (let line = start.line; line < end.line; line++) {
       const text = lines[line] ?? "";
+      const lineStart = lineOffsets[line] ?? 0;
+      if (verbatim.some(([from, to]) => from < lineStart && lineStart < to)) {
+        continue;
+      }
       // A QUOTED line ends it too, and on a WIDER set of openers.
       //
       // Fourteen probes on quoted-definition extent, eleven agreeing. We already end a quoted
@@ -233,12 +271,18 @@ export function definitionEndBeforeLabelTransform(
         // An INDENTED label is content, not an ender.
         if (/^[ \t]/u.test(text)) continue;
         if (!LABEL.test(text)) continue;
+        // A link label ends it only as a link definition, which CommonMark decides: `[a]:a⇥#a`
+        // is text, since no title opens with `#` (its tag then lay past the clamped end, 5 `pool`
+        // census seeds once this pass counted lines at `\r`).
+        if (
+          !text.startsWith("[^") &&
+          !isLinkDefinition(lines.slice(line, end.line).join("\n"), parse)
+        ) {
+          continue;
+        }
       }
 
-      let offset = 0;
-      for (let at = 0; at < line - 1; at++) {
-        offset += (lines[at] ?? "").length + 1;
-      }
+      const offset = lineOffsets[line - 1] ?? 0;
       const previous = lines[line - 1] ?? "";
       const reach: Point = {
         line,
@@ -246,6 +290,18 @@ export function definitionEndBeforeLabelTransform(
         offset: offset + previous.length,
       };
       if ((end.offset ?? 0) <= (reach.offset ?? 0)) break;
+      // A text node starting past the reach is the label line read as the definition's own text
+      // (`[^a]:- a` / `[==a==]:a`, a lazy line of the item's paragraph): no clamp can place it.
+      let orphans = false;
+      visit(node, (inner: Node) => {
+        if (
+          (inner.position?.start?.offset ?? 0) > (reach.offset ?? 0) &&
+          !("children" in inner)
+        ) {
+          orphans = true;
+        }
+      });
+      if (orphans) break;
 
       node.position!.end = { ...reach };
       visit(node, (inner: Node) => {

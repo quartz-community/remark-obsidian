@@ -1,3 +1,5 @@
+import { lazilyContinues } from "./definition-continuation.js";
+import { lineStartOf } from "./line-map.js";
 import type {
   Content,
   List,
@@ -108,7 +110,15 @@ export function obsidianReadingTransform(
     let found = unseen(detected.alone);
     if (found.length === 0) found = unseen(detected.edits);
     if (found.length === 0) found = unseen(detected.late);
-    if (found.length === 0) found = unseen(detected.settled);
+    // ...and of those only the first: each one turns a `%%` into text, which re-pairs every `%%`
+    // below it. `[^b]:a` / `%%` / `%%` / blank / `%%` / `[^a]:a` / `%%` reads its second `%%` as a
+    // closer until the first is text, and the comment the last one opened then closed at a
+    // `%%` already taken as `[^a]`'s text (739 `pool` census seeds).
+    if (found.length === 0) {
+      found = unseen(detected.settled)
+        .sort((a, b) => a.offset - b.offset)
+        .slice(0, 1);
+    }
     if (found.length === 0) return;
     for (const edit of found) seen.add(`${edit.kind}@${String(edit.offset)}`);
     edits.push(...found);
@@ -267,6 +277,10 @@ function detect(
   const alone: Edit[] = [];
   /** Paragraphs with no definition among their ancestors, by the line they end on. */
   const openParagraphEnds = new Map<number, Paragraph[]>();
+  /** The list item nearest each of those paragraphs. */
+  const paragraphItems = new Map<Paragraph, Node>();
+  /** The items of lists rule 2 dissolves into a definition's text this round. */
+  const dissolving = new Set<Node>();
   /** Which of those open with a callout title, since callouts are built later. */
   const calloutTitles = new Set<Paragraph>();
   /** Ordered lists, by the line they start on, with the list item holding each. */
@@ -355,11 +369,17 @@ function detect(
         );
         if (split) alone.push(split);
       }
+      // A paragraph an empty definition takes lazily (`[^a]: ` / `a`) is that definition's, so
+      // a label under it is a definition of its own, as in Obsidian, not this paragraph's text.
+      const previous =
+        index === undefined ? undefined : parent?.children[index - 1];
       const end = node.position.end.line;
+      if (previous && lazilyContinues(previous, node, source)) return;
       openParagraphEnds.set(end, [
         ...(openParagraphEnds.get(end) ?? []),
         node as Paragraph,
       ]);
+      if (item) paragraphItems.set(node as Paragraph, item);
     }
     if (node.type === "listItem") {
       const unbox = taskBox(node as ListItem, source, options.tasks);
@@ -477,6 +497,10 @@ function detect(
     const above = (openParagraphEnds.get(labelLine - 1) ?? []).filter(
       (paragraph) =>
         (paragraph.position?.end.offset ?? Infinity) < position.start.offset! &&
+        // Not a paragraph in a list rule 2 dissolves this round: `[^a]:a` / `2)⇥a` / `[^a]:`
+        // makes `2)⇥a` the first definition's text, and the label under it a definition of its
+        // own, as `legacy` reads it (833 `pool` census seeds, spans past their parent).
+        !dissolving.has(paragraphItems.get(paragraph) as Node) &&
         !(
           calloutTitles.has(paragraph) &&
           titleLeavesLabel(paragraph, labelLine, lines, parse)
@@ -524,6 +548,7 @@ function detect(
         const delimiter = orderedDelimiter(list, source);
         if (delimiter !== undefined) {
           edits.push({ kind: "neutralize", offset: delimiter });
+          for (const child of list.children) dissolving.add(child);
         }
       }
     }
@@ -929,7 +954,7 @@ function titleStandsAlone(
     paragraph.position?.start?.offset ?? at,
   );
   if (atMarkerColumn(line)) return true;
-  const before = source.slice(source.lastIndexOf("\n", at - 1) + 1, at);
+  const before = source.slice(lineStartOf(source, at), at);
   const quote = before.lastIndexOf(">");
   return (
     quote !== -1 &&

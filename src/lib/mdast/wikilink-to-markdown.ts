@@ -59,10 +59,21 @@ export function wikilinkToMarkdown(
         // So does an empty target before an alias: `[[|a]]` is a link to `|a`, where `[[ |a]]`,
         // `[[#|a]]` and `[[\|a]]` all hold an empty target and the alias `a` (about 70 mutant
         // census seeds, both presets).
+        // A backslash straight before the `|` is the pipe's escape, which reading drops (as in a
+        // table), so a target ENDING in one keeps it only behind another: `[[\\|a]]` links to
+        // `\`, and written `[[\|a]]` it linked to nothing (2,656 `pool` census seeds, both
+        // presets). Not in a table cell, where the pipe's own escape below already holds it.
+        const guard =
+          alias !== "" &&
+          stripped === undefined &&
+          !state.stack.includes("tableCell") &&
+          /\\$/u.test(path + heading)
+            ? "\\"
+            : "";
         const body =
           path === "" && heading === ""
             ? ` ${alias}`
-            : `${path}${heading}${alias}`;
+            : `${path}${heading}${guard}${alias}`;
         // A body ending in `]` closed at that `]` and the next: `[[a] ]]` (target `a]`, trailing
         // whitespace trimmed) was written `[[a]]]`, a link to `a` and a `]` (about 100 mutant
         // census seeds). The space is trimmed again on reading. A lone `]` needs none: the empty

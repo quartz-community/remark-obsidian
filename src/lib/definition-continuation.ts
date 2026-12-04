@@ -2,10 +2,38 @@ import type { Root, RootContent } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
 
-import { shiftByMap, splitLines, type LineMap } from "./line-map.js";
+import {
+  paragraphSlice,
+  shiftByMap,
+  splitLines,
+  type LineMap,
+} from "./line-map.js";
 
 /** A definition line ending at its colon, with nothing after it at all. */
 const BARE_COLON = /^[ \t]*\[\^[^\]\n]*\]:$/u;
+
+/** An HTML block CommonMark ends only at its own end condition, never a blank line (types 1-5). */
+const SWALLOWING_HTML =
+  /^[ \t]*(?:<(?:script|pre|style|textarea)(?:[\s>]|$)|<!--|<\?|<![A-Za-z]|<!\[CDATA\[)/iu;
+
+/**
+ * Where an HTML block of types 1-5 meets its end condition, as the offset after it, or -1
+ * (`<!-->`, `<?>`, `<!a>` close where they open, as micromark reads them).
+ */
+function htmlBlockEnd(value: string): number {
+  const start = Math.max(0, value.indexOf("<"));
+  const rest = value.slice(start).toLowerCase();
+  const after = (needle: string, from: number): number => {
+    const at = rest.indexOf(needle, from);
+    return at === -1 ? -1 : start + at + needle.length;
+  };
+  if (rest.startsWith("<!--")) return after("-->", 2);
+  if (rest.startsWith("<?")) return after("?>", 1);
+  if (rest.startsWith("<![cdata[")) return after("]]>", 9);
+  if (rest.startsWith("<!")) return after(">", 2);
+  const closer = /<\/(?:script|pre|style|textarea)>/u.exec(rest);
+  return closer ? start + closer.index + closer[0].length : -1;
+}
 
 /** The continuation indent a footnote definition's later blocks sit at. */
 const CONTINUATION_INDENT = /^ {0,4}/u;
@@ -48,7 +76,15 @@ export function definitionContinuationTransform(
       const definitionEnd = definition.position?.end?.offset;
       if (from === undefined || to === undefined) continue;
       if (startLine === undefined || definitionEnd === undefined) continue;
-      if (source.slice(definitionEnd, from) !== "\n\n") continue;
+      // Exactly one blank line, whatever ends the lines (`\r\n\r\n`, `\r\r`: 727 `pool` census
+      // seeds, the line-ending invariant).
+      if (
+        !/^(?:\r\n|\r(?!\n)|\n)(?:\r\n|\r(?!\n)|\n)$/u.test(
+          source.slice(definitionEnd, from),
+        )
+      ) {
+        continue;
+      }
       // Indented, not fenced. Both are `code` in mdast and an unclosed fence
       // has no language either, so the opening delimiter is the only thing
       // that tells them apart -- and swallowing a fence hides content
@@ -68,6 +104,68 @@ export function definitionContinuationTransform(
       parent.children.splice(index, 1);
     }
   });
+}
+
+/**
+ * Whether `block`, the paragraph straight after `definition`, is that definition's lazy
+ * continuation (`definitionLazyTransform`, which moves it there). The reading pass asks too:
+ * a label under such a paragraph is no paragraph's text but a definition of its own, since the
+ * paragraph is the first definition's (`[^a]: ` / `a` / `[^a]:`, 3,503 `pool` census seeds).
+ */
+export function lazilyContinues(
+  definition: Node,
+  block: Node,
+  source: string,
+): boolean {
+  if (block.type !== "paragraph" || definition.type !== "footnoteDefinition")
+    return false;
+  // A definition ending in a paragraph continues it lazily by itself, so a paragraph beside it
+  // was set apart on purpose: under a callout title (`>[!a] [^a]:a` / `[`) the lazy line is the
+  // callout's, as in `legacy`, where absorbing it wrote a second paragraph the writer could only
+  // spell as code (1,786 `pool` census seeds).
+  const children = (definition as { children?: Node[] }).children ?? [];
+  if (children[children.length - 1]?.type === "paragraph") return false;
+  const definitionEnd = definition.position?.end?.offset;
+  const from = block.position?.start?.offset;
+  const definitionStart = definition.position?.start?.offset;
+  if (definitionEnd === undefined || from === undefined) return false;
+  if (definitionStart === undefined) return false;
+  // One line ending, whichever: with `\r\n` the gap is two characters, and `[^2]:---` /
+  // `b` kept `b` out of the definition (a line-ending metamorphic check, 8 of 300
+  // `structure` seeds).
+  if (!/^(?:\r\n|\r|\n)$/u.test(source.slice(definitionEnd, from)))
+    return false;
+
+  // ...and the definition's OWN END LINE must not be blank, which the gap test above
+  // cannot see. A definition holding an indented block runs THROUGH the blank line that
+  // follows it -- `[^a]: def` / `⟨4sp⟩```  ` / blank / `after` arrives as
+  // `footnoteDefinition@0..2` where line 2 is the blank -- so the gap to the next block
+  // really is one newline and the "no blank line before it" rule the docstring states
+  // was satisfied by a blank line that had been absorbed rather than by its absence.
+  //
+  // Obsidian ends the definition at its content: `broad-20261004.json#13` has `ch2*`
+  // spanning 15..16 where we ran to 18, taking a paragraph and its reference with it.
+  const endLineStart =
+    Math.max(
+      source.lastIndexOf("\n", definitionEnd - 1),
+      source.lastIndexOf("\r", definitionEnd - 1),
+    ) + 1;
+  if (source.slice(endLineStart, definitionEnd).trim() === "") return false;
+
+  // Something has to follow the colon, even if only a space. A **bare**
+  // `[^1]:` absorbs nothing -- `[^1]:` over `x` is a definition and a separate
+  // paragraph, where `[^1]: ` over `x` is one definition. The arbiter agrees on
+  // both, so this is `remark-footnotes@2`'s own boundary rather than an
+  // inference from rendered output, and it is why the docstring's examples all
+  // carry that trailing space.
+  const firstLine = source.slice(
+    definitionStart,
+    definitionEnd === definitionStart
+      ? definitionEnd
+      : lineEndFrom(source, definitionStart, definitionEnd),
+  );
+  if (BARE_COLON.test(firstLine)) return false;
+  return true;
 }
 
 /**
@@ -114,46 +212,57 @@ export function definitionLazyTransform(tree: Root, source: string): void {
       if (block?.type !== "paragraph") continue;
       if (definition?.type !== "footnoteDefinition") continue;
 
-      const definitionEnd = definition.position?.end?.offset;
-      const from = block.position?.start?.offset;
-      const definitionStart = definition.position?.start?.offset;
-      if (definitionEnd === undefined || from === undefined) continue;
-      if (definitionStart === undefined) continue;
-      // One line ending, whichever: with `\r\n` the gap is two characters, and `[^2]:---` /
-      // `b` kept `b` out of the definition (a line-ending metamorphic check, 8 of 300
-      // `structure` seeds).
-      if (!/^(?:\r\n|\r|\n)$/u.test(source.slice(definitionEnd, from)))
+      if (!lazilyContinues(definition, block, source)) continue;
+      // Not a definition on a callout's title line: the lazy line is the callout's, as in
+      // `legacy` (`>[!a] [^a]: ` / `a` / `[`), and so it is under one holding text already. Taken,
+      // the writer could not spell the definition's later lines (`pool` census seeds).
+      const holder = node as Partial<{
+        type: string;
+        position: Node["position"];
+      }>;
+      if (
+        holder.type === "callout" &&
+        parent.children[index - 2]?.type === ("calloutTitle" as string) &&
+        definition.position?.start.line === holder.position?.start.line
+      ) {
         continue;
+      }
 
-      // ...and the definition's OWN END LINE must not be blank, which the gap test above
-      // cannot see. A definition holding an indented block runs THROUGH the blank line that
-      // follows it -- `[^a]: def` / `⟨4sp⟩```  ` / blank / `after` arrives as
-      // `footnoteDefinition@0..2` where line 2 is the blank -- so the gap to the next block
-      // really is one newline and the "no blank line before it" rule the docstring states
-      // was satisfied by a blank line that had been absorbed rather than by its absence.
-      //
-      // Obsidian ends the definition at its content: `broad-20261004.json#13` has `ch2*`
-      // spanning 15..16 where we ran to 18, taking a paragraph and its reference with it.
-      const endLineStart =
-        Math.max(
-          source.lastIndexOf("\n", definitionEnd - 1),
-          source.lastIndexOf("\r", definitionEnd - 1),
-        ) + 1;
-      if (source.slice(endLineStart, definitionEnd).trim() === "") continue;
-
-      // Something has to follow the colon, even if only a space. A **bare**
-      // `[^1]:` absorbs nothing -- `[^1]:` over `x` is a definition and a separate
-      // paragraph, where `[^1]: ` over `x` is one definition. The arbiter agrees on
-      // both, so this is `remark-footnotes@2`'s own boundary rather than an
-      // inference from rendered output, and it is why the docstring's examples all
-      // carry that trailing space.
-      const firstLine = source.slice(
-        definitionStart,
-        definitionEnd === definitionStart
-          ? definitionEnd
-          : lineEndFrom(source, definitionStart, definitionEnd),
-      );
-      if (BARE_COLON.test(firstLine)) continue;
+      // Into an HTML block the definition ends with, as text of it, where the block is one
+      // CommonMark ends only at its end condition (types 1-5: `<!a` at `>`, `<!--` at `-->`):
+      // written under it, a separate paragraph went into the block (397 + 395 `pool` census
+      // seeds). Obsidian (`legacy`) reads `[^a]: <!a` / `a` as one block too. Not a block a blank
+      // line ends (`<span>`, `<div>`), which the writer spells apart: absorbed, the paragraph's
+      // references were HTML (`pins.json#44`, a strict referee reference lost).
+      const last = definition.children[definition.children.length - 1];
+      const from = block.position?.start?.offset;
+      const to = block.position?.end?.offset;
+      if (
+        last?.type === "html" &&
+        SWALLOWING_HTML.test(last.value) &&
+        last.position?.end?.offset !== undefined &&
+        from !== undefined &&
+        to !== undefined
+      ) {
+        // ...only while it is still open, and only where it stays open to the paragraph's last
+        // line: `[^1]:<!-->` / `o` holds a closed comment and a paragraph, and `[^1]: one` /
+        // `····<!--` / `-->` / `-->` a comment closing on its second line and a paragraph after
+        // it; absorbed, both went into the comment (63 `pool` census seeds).
+        const value =
+          last.value +
+          paragraphSlice(source.slice(last.position.end.offset, to));
+        const end = htmlBlockEnd(value);
+        if (
+          htmlBlockEnd(last.value) === -1 &&
+          (end === -1 || !/[\r\n]/u.test(value.slice(end)))
+        ) {
+          last.value = value;
+          last.position.end = { ...block.position!.end };
+          definition.position!.end = { ...block.position!.end };
+          parent.children.splice(index, 1);
+          continue;
+        }
+      }
 
       // Into the trailing LIST ITEM when there is one, not beside it. The docstring
       // above used to say nesting would be inventing structure nothing measures, and

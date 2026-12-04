@@ -4,6 +4,7 @@ import type { Node } from "unist";
 import { visit } from "./visit.js";
 
 import { span } from "./normalize-points.js";
+import { splitLines } from "./line-map.js";
 
 interface CommentNode {
   readonly type: "comment";
@@ -67,13 +68,15 @@ function pushCommentLines(
   to: number,
   reparse?: (markdown: string) => Root,
 ): void {
-  const lines = source.slice(from, to).split("\n");
+  // Lines as micromark ends them, `\r\n` and `\r` too (the line-ending invariant).
+  const { lines, endings } = splitLines(source.slice(from, to));
   let cursor = from;
 
   for (let offset = 0; offset < lines.length; offset++) {
     const line = lines[offset] ?? "";
     if (offset > 0) {
-      host.children.push(lineEnding(source, cursor - 1, cursor));
+      const ending = endings[offset - 1]!.length;
+      host.children.push(lineEnding(source, cursor - ending, cursor));
     }
     const indent =
       offset === 0 ? 0 : (CONTINUATION_INDENT.exec(line)?.[0].length ?? 0);
@@ -114,7 +117,7 @@ function pushCommentLines(
         ),
       );
     }
-    cursor = contentTo + 1;
+    cursor = contentTo + (endings[offset]?.length ?? 0);
   }
 }
 
@@ -211,7 +214,7 @@ export function commentInDefinitionTransform(
     if (
       hostEnd === undefined ||
       commentStart === undefined ||
-      !/^\r?\n[ \t>]*$/u.test(source.slice(hostEnd, commentStart))
+      !/^(?:\r\n|\r|\n)[ \t>]*$/u.test(source.slice(hostEnd, commentStart))
     ) {
       continue;
     }
@@ -241,7 +244,7 @@ export function commentInDefinitionTransform(
         next?.type !== "paragraph" ||
         gapFrom === undefined ||
         gapTo === undefined ||
-        source.slice(gapFrom, gapTo) !== "\n"
+        !/^(?:\r\n|\r|\n)$/u.test(source.slice(gapFrom, gapTo))
       ) {
         break;
       }

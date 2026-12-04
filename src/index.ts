@@ -18,6 +18,7 @@ import { doubledFootnoteOpenerTransform } from "./lib/doubled-footnote-opener.js
 import { definitionNestedLabelTransform } from "./lib/definition-nested-label.js";
 import { definitionMathAbsorbTransform } from "./lib/definition-math-absorb.js";
 import { definitionEndBeforeLabelTransform } from "./lib/definition-end-before-label.js";
+import { spelledLabelTransform } from "./lib/spelled-label.js";
 import { tagAgainstTextTransform } from "./lib/tag-against-text.js";
 import { colourMarkerTagTransform } from "./lib/colour-marker.js";
 import { wikilinkAfterLabelTransform } from "./lib/wikilink-after-label.js";
@@ -496,7 +497,21 @@ function displayAwareMathToMarkdown(
     // most. So the spelling written is asked of the preset's reader, with the characters
     // around; where it does not read back as this formula, the first candidate that does is
     // written instead (about 50 mutant and grammar census seeds, both presets).
-    if (node.value.includes("$") && !/[\r\n]/u.test(node.value)) {
+    // And one ending in a backslash, which escapes a closer written against it (`$\$`: `$` /
+    // `\` / `$` holds `\`, `pool` census seeds).
+    // And, under `strict`, one over lines opening with whitespace, where a `$` before whitespace
+    // opens nothing (`$` / `·1` / `a` / `$` holds `·1\na`, written `$ 1\na$`: text; `pool` census
+    // seeds).
+    const spaced =
+      strict &&
+      /[\r\n]/u.test(node.value) &&
+      /^[ \t]/u.test(node.value) &&
+      (node as { data?: { display?: boolean } }).data?.display !== true;
+    if (
+      spaced ||
+      ((node.value.includes("$") || node.value.endsWith("\\")) &&
+        !/[\r\n]/u.test(node.value))
+    ) {
       // A neighbour that is whitespace, or none, decides nothing and is trimmed by the paragraph.
       // A `$` there is text's, which is written escaped while math is on, but `info` holds the
       // last character only.
@@ -554,7 +569,15 @@ function mathSpelling(
   written: string,
   parse: (markdown: string) => Root,
 ): string | undefined {
-  const all = [`$${value}$`, `$$${value}$$`, `$$ ${value} $$`, `$ ${value} $`];
+  // Last, the value on a line of its own between single dollars, as `$` / `⇥$` / `$` spells a
+  // formula holding `⇥$` that no one-line spelling can (35 `pool` census seeds).
+  const all = [
+    `$${value}$`,
+    `$$${value}$$`,
+    `$$ ${value} $$`,
+    `$ ${value} $`,
+    `$\n${value}\n$`,
+  ];
   // What the writer chose first, kept wherever it reads back.
   const candidates = [
     written,
@@ -1070,7 +1093,11 @@ export default function remarkObsidian(
     // An unclosed `$$` directly under a definition in a list item is the definition's.
     definitionMathAbsorbTransform(tree, String(file));
     // A definition's text ends before a column-0 label or block opener.
-    definitionEndBeforeLabelTransform(tree, String(file));
+    definitionEndBeforeLabelTransform(tree, String(file), (markdown) =>
+      self.parse(markdown),
+    );
+    // A label's spelling, where decoding changed it, for the writer: `[\%]:a` defines `\%`.
+    spelledLabelTransform(tree, String(file));
     // A `#` against literal text is no tag: `a*#t`, `&amp;#t` and `x]#t` hold none.
     tagAgainstTextTransform(tree, String(file));
     // A tag straight after a highlight's colour marker: `==🔴#t==` holds one.

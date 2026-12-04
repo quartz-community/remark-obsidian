@@ -41,6 +41,8 @@ export function removeTagEnds(written: string): string {
  */
 export const EDGE_SPACE = "\u2E7E";
 export const EDGE_TAB = "\u2E7D";
+/** ...and a line ending, which remark-parse 8 opens attention before too (`a*` / `#a*`). */
+export const EDGE_LINE = "\u2E7C";
 
 /**
  * The written document with every edge stand-in between a marker and a `#` restored, and every
@@ -49,8 +51,16 @@ export const EDGE_TAB = "\u2E7D";
  */
 export function restoreEdgeSpaces(written: string): string {
   return written.replace(
-    /(?<=[*_])[\u2E7D\u2E7E](?=#)|[\u2E7D\u2E7E](?=[*_]+\r?\n)/gu,
-    (match: string) => (match === EDGE_TAB ? "\t" : " "),
+    // The encoder may spell a stand-in after a closer as a reference, where whitespace inside it
+    // makes it encode the outside too (`**a&#xA;**&#x2E7D;#a`); a literal one in the text is
+    // written in decimal (`textToMarkdown`), so the hex spelling is only ever a stand-in.
+    /(?<=[*_])(?:[\u2E7C-\u2E7E]|&#x2E7[CDE];)(?=[ \t]*#)|[\u2E7D\u2E7E](?=[*_]+\r?\n)/gu,
+    (match: string) =>
+      match === EDGE_TAB || match === "&#x2E7D;"
+        ? "\t"
+        : match === EDGE_LINE || match === "&#x2E7C;"
+          ? "\n"
+          : " ",
   );
 }
 

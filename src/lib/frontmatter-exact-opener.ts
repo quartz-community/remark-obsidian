@@ -1,6 +1,8 @@
 import type { Root } from "mdast";
 
-const OPENER = /^---[ \t]+(?:\n|$)/u;
+// Any line ending ends the line: `--- ` over `\r\n` opened frontmatter that `--- ` over `\n`
+// did not (3,019 `pool` census seeds, the line-ending invariant).
+const OPENER = /^---[ \t]+(?:\r\n|\r|\n|$)/u;
 
 /**
  * Frontmatter opens only on an EXACT `---` first line.

@@ -177,6 +177,15 @@ function liftContainerComment(tree: Root, source: string): void {
     if (source.slice(from + MARKER.length).includes(MARKER)) continue;
 
     host.children.splice(at);
+    // ...and every ancestor drops what follows its child on the path, which the comment now
+    // swallows too: `- [^a]:a` / `%%` / `··a` held the comment in the definition and `a` in the
+    // item, so `a` was both the item's paragraph and the comment's body (442 `pool` census
+    // seeds, siblings overlapping).
+    for (let depth = 0; depth < path.length - 1; depth++) {
+      const ancestor = path[depth]!;
+      const onPath = ancestor.children.indexOf(path[depth + 1] as never);
+      if (onPath !== -1) ancestor.children.splice(onPath + 1);
+    }
     // Deepest first, so each ancestor shrinks onto a child that has already shrunk.
     for (const ancestor of [...path].reverse()) pullBack(ancestor);
     tree.children.splice(index + 1, 0, comment as unknown as RootContent);

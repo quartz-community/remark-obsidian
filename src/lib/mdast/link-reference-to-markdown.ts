@@ -3,6 +3,7 @@ import { balanceLabel } from "./autolink-literal-to-markdown.js";
 import type { Options, State, Info } from "mdast-util-to-markdown";
 import type { Definition, ImageReference, LinkReference, Parents } from "mdast";
 import { decodeString } from "micromark-util-decode-string";
+import { spelledLabels } from "../spelled-label.js";
 
 /** A label that is whitespace and nothing else. */
 const BLANK = /^[ \t\n]+$/u;
@@ -50,7 +51,9 @@ function withSpelledLabel<T extends LinkReference | ImageReference>(
   // A label with nothing decoded carries no spelling: it is its own. Through upstream its escapes
   // changed the identifier too: `[][` / `=]` came back `[][` / `\=]` (mutant census seeds).
   const spelled =
-    node.data?.spelledLabel ?? (legacy ? (node.label ?? undefined) : undefined);
+    node.data?.spelledLabel ??
+    spelledLabels.get(node) ??
+    (legacy ? (node.label ?? undefined) : undefined);
   if (
     spelled === undefined ||
     node.referenceType !== "full" ||
@@ -138,7 +141,7 @@ export function linkReferenceToMarkdown(
         state: State,
         info: Info,
       ) {
-        const spelled = node.data?.spelledLabel;
+        const spelled = node.data?.spelledLabel ?? spelledLabels.get(node);
         const write = (own: Definition) =>
           defaultHandlers.definition(own, parent, state, info);
         if (spelled === undefined || decodeString(spelled) !== node.label) {

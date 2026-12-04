@@ -4617,6 +4617,115 @@ describe("strict $ and $$ as Obsidian reads them (round 5)", () => {
   });
 });
 
+describe("census families, round 8 (the pool seed space)", () => {
+  // Each settles with its words and tree under formatting; every case failed before its fix.
+  // Line endings are the census's to measure (AGENTS.md, round 7).
+  it.each([
+    // `mdast-util-gfm-autolink-literal`'s email pattern admits `_` after a dot (strict).
+    ["strict", "a@a._a\n"],
+    ["strict", "x a@b._c y\n"],
+    // A wikilink target ending in a backslash, before an alias.
+    ["strict", "[[\\\\|a]]\n"],
+    ["legacy", "[[\\\\|a]]\n"],
+    ["legacy", "[[a#b\\\\|c]]\n"],
+    // ...and in a table cell, where the pipe's escape holds it.
+    ["strict", "| [[a\\\\\\|b]] |\n|-|\n"],
+    // A paragraph an empty definition takes lazily is that definition's (strict).
+    ["strict", "[^a]: \na\n[^a]:\n"],
+    // A lazy line under a definition on a callout's title line is the callout's.
+    ["strict", ">[!a] [^a]:a\n[\n"],
+    // A block comment on a callout's title line ends with the line.
+    ["strict", ">[!a] [^a]:%%\n"],
+    ["legacy", ">[!a] [^a]:%%\n"],
+    // A label under a list rule 2 dissolves into a definition's text is a definition (strict).
+    ["strict", "[^a]:a\n2)\ta\n[^a]:\n"],
+    // A link label ends a definition only as a link definition (strict).
+    ["strict", "[^a]: \n[a]:\n"],
+    // Whitespace between attention and a tag stays whitespace (legacy).
+    ["legacy", "**a\n**\t#a\n"],
+    ["legacy", "**a\n** #a\n"],
+    // A lifted `%%` takes what follows it out of every container (strict).
+    ["strict", "- [^a]:a\n%%\n  a\n"],
+    // An HTML block a blank line cannot end takes a definition's lazy line (strict).
+    ["strict", "[^a]:<!a\na\n"],
+    ["strict", "[^a]:<!a\n--\n"],
+    // ...but not one already closed.
+    ["strict", "[^1]:<!-->\no\n"],
+    // A label line ends a definition only where its span can end there (strict).
+    ["strict", "[^a]:a\n[a]:a\t#a\n"],
+    ["strict", "[^a]:- a\n%%\n[^a]:-\n"],
+    ["strict", "[^a]:- a\n[==a==]:a\n"],
+    // A `%%` under a definition's text, then a comment below: one D5 edit a round (strict).
+    ["strict", "[^a]:a\n%%\n%%\n\n%%\n[^a]:a\n%%\n"],
+    // A label decoding changes is written as spelled (strict).
+    ["strict", "[\\%]:a\n"],
+    ["strict", "[x][a&amp;]\n\n[a&amp;]: u\n"],
+    // A lazy line under an empty definition on a callout's title line is the callout's (strict).
+    ["strict", ">[!a] [^a]: \na\n[\n"],
+    // A formula over lines opening with whitespace keeps its own lines (strict).
+    ["strict", "$\n 1\na\n$\n"],
+    // A formula ending in a backslash, or holding `⇥$`, written as a reader reads it back.
+    ["strict", "$\n\\\n$\n"],
+    ["strict", "$\n\t$\n$\n"],
+  ] as const)("%s: formats %j keeping it", async (config, md) => {
+    expect(
+      (await invariantViolations(md, CONFIGS[config]!)).filter(
+        (kind) => !kind.startsWith("line endings:"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reads an absorbed HTML line's indent the same at any line ending (strict)", async () => {
+    expect(
+      await invariantViolations("[^1]:<!--\na\n a\n", CONFIGS.strict!),
+    ).toEqual([]);
+  });
+
+  it("keeps a line's leading whitespace before a tag raw (legacy, positionedBreaks off)", async () => {
+    // ...and a line ending opening attention before one (`a*` / `#a*`).
+    for (const md of [
+      "a\n #a\n",
+      "[\n #a\n",
+      "a\n\t#a\n",
+      "a*\n#a*\n",
+      "**\n#a*\n",
+    ]) {
+      expect(
+        await invariantViolations(md, {
+          preset: "legacy",
+          positionedBreaks: false,
+        }),
+        md,
+      ).toEqual([]);
+    }
+  });
+
+  it("writes a break closing emphasis without a backslash, escapedLineBreaks or not", async () => {
+    for (const md of ["_é\n_\n", "*=\n*=\n"]) {
+      expect(
+        await invariantViolations(md, {
+          preset: "legacy",
+          escapedLineBreaks: true,
+        }),
+        md,
+      ).toEqual([]);
+    }
+  });
+
+  it("writes a line ending inside an inline note without a backslash (strict, escapedLineBreaks)", async () => {
+    for (const md of ["^[\n]\n", "^[a\nb]\n"]) {
+      expect(
+        await invariantViolations(md, {
+          preset: "strict",
+          positionedBreaks: true,
+          escapedLineBreaks: true,
+        }),
+        md,
+      ).toEqual([]);
+    }
+  });
+});
+
 describe("census families, round 6", () => {
   // Each settles with its words and tree under formatting; every case failed before its fix.
   it.each([
@@ -4726,6 +4835,16 @@ describe("strict reads \\r and \\r\\n as it reads \\n (round 7)", () => {
     ["strict", ">a\n %%\n"],
     ["strict", ">a\n%%\n%%\n"],
     ["strict", "[^a]:%%\n\n    a\n"],
+    // A frontmatter opener with trailing whitespace opens nothing, whatever ends its line.
+    ["strict", "--- \n---\n"],
+    ["strict", "--- \na: 1\n---\n"],
+    // `%%` folded back into a definition's text; a fence after indented code; a `$$` opener
+    // under a definition (round 8, from the `pool` census).
+    ["strict", " [^a]:a\n%%\n"],
+    ["strict", "\ta\n```\n"],
+    ["strict", "1. [^a]:\n   $$\n\n\n$$\n"],
+    // An indented block after one blank line under a definition, in a comment's tail.
+    ["strict", "%%\n%%[^1]:\n\n    a\n"],
   ] as const)("%s: %j", (config, md) => {
     const expected = shape(md, config);
     for (const ending of ["\r\n", "\r"]) {

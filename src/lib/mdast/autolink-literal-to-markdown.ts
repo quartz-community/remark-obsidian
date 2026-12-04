@@ -57,6 +57,23 @@ function isCommonMarkEmail(value: string): boolean {
  * punctuation -- so `a@b_c.com` and `a@b-.com` are links to GFM and addresses
  * CommonMark would never autolink.
  */
+/**
+ * Whether micromark's email tokenizer takes a domain prefix: it reads up to the first dot not
+ * followed by a letter or digit, and keeps what it read when that holds a dot and ends in a
+ * letter.
+ */
+function tokenizerTakesPrefix(domain: string): boolean {
+  let end = domain.length;
+  for (let index = 0; index < domain.length; index++) {
+    if (domain[index] === "." && !isAlphanumeric(domain[index + 1] ?? "")) {
+      end = index;
+      break;
+    }
+  }
+  const prefix = domain.slice(0, end);
+  return prefix.includes(".") && /[a-z]$/iu.test(prefix);
+}
+
 function isGfmLiteralEmail(value: string, strict = false): boolean {
   const at = value.lastIndexOf("@");
   if (at < 1 || at === value.length - 1) return false;
@@ -76,6 +93,21 @@ function isGfmLiteralEmail(value: string, strict = false): boolean {
   // LETTER. `strict` only: remark-parse 8 reads `<a@.a>` as a link, and bare, a closing `*`
   // before it encodes the address's first letter (`*]*&#x61;@.a`, 79 mutant census seeds).
   const domain = value.slice(at + 1);
+  // Under `strict` a second reader finds emails too: `mdast-util-gfm-autolink-literal`'s
+  // `findEmail` runs a pattern over every text, whose domain admits `_` after a dot. So
+  // `a@a._a` is a link there that micromark's tokenizer declined, and written `<a@a._a>` it
+  // was text inside angles, a pair more every format (5,078 `pool` census seeds).
+  if (
+    strict &&
+    /^[-.\w+]+$/u.test(value.slice(0, at)) &&
+    /^[-\w]+(?:\.[-\w]+)+$/u.test(domain) &&
+    !/[-\d_]$/u.test(domain) &&
+    // ...where the tokenizer declines it, since it runs first and the pattern never sees its
+    // links: `+@a.a._a` written bare is the tokenizer's `+@a.a` and a text `._a`.
+    !tokenizerTakesPrefix(domain)
+  ) {
+    return true;
+  }
   if (!domain.includes(".")) return false;
   if (!strict && domain.startsWith(".")) return false;
   if (
