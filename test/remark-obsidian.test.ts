@@ -4675,7 +4675,14 @@ describe("census families, round 8 (the pool seed space)", () => {
   });
 
   it("keeps a line's leading whitespace before a tag raw (legacy, positionedBreaks off)", async () => {
-    for (const md of ["a\n #a\n", "[\n #a\n", "a\n\t#a\n"]) {
+    // ...and a line ending opening attention before one (`a*` / `#a*`).
+    for (const md of [
+      "a\n #a\n",
+      "[\n #a\n",
+      "a\n\t#a\n",
+      "a*\n#a*\n",
+      "**\n#a*\n",
+    ]) {
       expect(
         await invariantViolations(md, {
           preset: "legacy",

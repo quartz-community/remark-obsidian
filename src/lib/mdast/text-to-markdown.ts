@@ -3,7 +3,7 @@ import type { Node } from "unist";
 import { defaultHandlers, type Options } from "mdast-util-to-markdown";
 import { colourMarkerLength } from "../colour-marker.js";
 import { parentOf } from "./attention-to-markdown.js";
-import { EDGE_SPACE, EDGE_TAB } from "./tag-to-markdown.js";
+import { EDGE_LINE, EDGE_SPACE, EDGE_TAB } from "./tag-to-markdown.js";
 import { rp8AutoLink } from "./autolink-literal-to-markdown.js";
 
 /**
@@ -67,7 +67,8 @@ export function textToMarkdown(
         written = written
           .replace(/\u2E7F/gu, "&#11903;")
           .replace(/\u2E7E/gu, "&#11902;")
-          .replace(/\u2E7D/gu, "&#11901;");
+          .replace(/\u2E7D/gu, "&#11901;")
+          .replace(/\u2E7C/gu, "&#11900;");
         // The attention encoder may write the character touching emphasis or strong as a
         // reference (`&#xA;`, `&#x61;`), and the tilde guard one touching strikethrough, which
         // arms the `&` rule as one written here does: `*\n&.*` came back `*&#xA;&.*`, read
@@ -406,6 +407,18 @@ export function textToMarkdown(
           return (node as { value: string }).value.startsWith("\t")
             ? EDGE_TAB
             : EDGE_SPACE;
+        }
+        // And a line ending opening it, with `positionedBreaks` off (a break node otherwise):
+        // remark-parse 8 reads `a*` / `#a*` as emphasis holding the line ending and the tag, and
+        // the encoder spelled it `&#xA;`, which no tag follows (`pool` census seeds, drawn options).
+        if (
+          legacy &&
+          next?.type === "tag" &&
+          (node as { value: string }).value === "\n" &&
+          (parent?.type === "emphasis" || parent?.type === "strong") &&
+          parent.children[0] === node
+        ) {
+          return EDGE_LINE;
         }
         // And whitespace between attention and a tag, as stand-ins too: encoded after a closer
         // whose flanking needed the line ending inside it encoded, `**a` / `**⇥#a` came back
