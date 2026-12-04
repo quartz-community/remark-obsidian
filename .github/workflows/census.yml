@@ -9,6 +9,7 @@ name: Invariant census
 #   grammar    seeds 0-999,999  goldens/census-baseline.json            (`generate.ts`)
 #   mutant     seeds 0-999,999  goldens/census-mutant-baseline.json     (`mutate.ts`)
 #   structure  seeds 0-99,999   goldens/census-structure-baseline.json  (`structure.ts`)
+#   pool       seeds 0-999,999  goldens/census-pool-baseline.json       (`pool.ts`)
 #
 # Fanned out over 19 jobs, weighted by measured cost, against about 110 minutes on a 16-thread
 # workstation. A merge job then reads every shard as one run (`census.ts --merge`): one report
@@ -20,8 +21,11 @@ name: Invariant census
 #     EPYC 9V45, 118/67/62/60 on a Xeon 6975P-C, 177/101/100/100 on an EPYC 7763). The census
 #     keeps one worker per thread, which costs nothing.
 #   - Runners differ about 1.7x by CPU model, so identical shards took 605-1,159 s.
-#   - The whole census is about 26,000 runner-seconds: grammar 11,400, mutant 10,500, structure
-#     4,100 (its documents are longer and more of its seeds fail, so they shrink).
+#   - The whole census was about 26,000 runner-seconds: grammar 11,400, mutant 10,500, structure
+#     4,100 (its documents are longer and more of its seeds fail, so they shrink). With the drawn
+#     configuration and the line-endings check (2026-12-04): grammar 20,100, mutant 18,600,
+#     structure 7,000, and pool 31,500 (2.84% of its seeds fail), about 77,000 in all, so about
+#     68 minutes a shard on 19.
 #   - The free plan runs 20 jobs at once. 29 shards ran in two waves for 38 minutes, a heavy
 #     structure shard in the second wave on the critical path. 19 run in one wave, about 23
 #     minutes a shard and the slowest runner's on top, and leave a runner for CI on other pull
@@ -38,8 +42,8 @@ name: Invariant census
 # one.
 #
 # On a pull request that touches the parser, the writer or the census, a small census runs
-# instead: one job per seed space, grammar and mutant 0-19,999 and structure 0-4,999 (about five
-# minutes), each held to the committed baseline over its own range. Any new seed is then shrunk
+# instead: one job per seed space, grammar, mutant and pool 0-19,999 and structure 0-4,999 (about
+# ten minutes), each held to the committed baseline over its own range. Any new seed is then shrunk
 # against `main` by `regress.ts` (up to five per space), to the form that fails here and passes
 # there, in the job summary. The last rounds' regressions all surfaced only in a full census run
 # by hand; this catches the dense ones before review.
@@ -57,7 +61,7 @@ on:
     inputs:
       generators:
         description: "Seed spaces to run, comma-separated"
-        default: "grammar,mutant,structure"
+        default: "grammar,mutant,structure,pool"
       shards:
         description: "Jobs to spread them over"
         default: "19"
@@ -79,22 +83,25 @@ jobs:
     steps:
       - id: plan
         env:
-          GENERATORS: ${{ inputs.generators || 'grammar,mutant,structure' }}
-          SHARDS: ${{ github.event_name == 'pull_request' && '3' || inputs.shards || '19' }}
+          GENERATORS: ${{ inputs.generators || 'grammar,mutant,structure,pool' }}
+          SHARDS: ${{ github.event_name == 'pull_request' && '4' || inputs.shards || '19' }}
           SMALL: ${{ github.event_name == 'pull_request' }}
         run: |
           node - <<'EOF' >> "$GITHUB_OUTPUT"
           // Range and measured cost per seed space (runner-seconds over its whole range).
           const SPACES = {
-            grammar: { count: 1000000, cost: 11400 },
-            mutant: { count: 1000000, cost: 10500 },
-            structure: { count: 100000, cost: 4100 },
+            grammar: { count: 1000000, cost: 20100 },
+            mutant: { count: 1000000, cost: 18600 },
+            structure: { count: 100000, cost: 7000 },
+            // 2.84% of its seeds fail, so most of its cost is shrinking.
+            pool: { count: 1000000, cost: 31500 },
           };
           // A pull request's census: the start of each range, one job each, about five minutes.
           if (process.env.SMALL === "true") {
             SPACES.grammar = { count: 20000, cost: 1 };
             SPACES.mutant = { count: 20000, cost: 1 };
             SPACES.structure = { count: 5000, cost: 1 };
+            SPACES.pool = { count: 20000, cost: 1 };
           }
           const chosen = process.env.GENERATORS.split(",").map((g) => g.trim()).filter(Boolean);
           for (const g of chosen) if (!SPACES[g]) throw new Error(`unknown generator ${g}`);
@@ -192,7 +199,12 @@ jobs:
               grammar) baseline=test/parity/goldens/census-baseline.json ;;
               mutant) baseline=test/parity/goldens/census-mutant-baseline.json ;;
               structure) baseline=test/parity/goldens/census-structure-baseline.json ;;
+              pool) baseline=test/parity/goldens/census-pool-baseline.json ;;
             esac
+            # A seed space's first run has no baseline: it is compared with nothing, and its
+            # candidate baseline is the one to commit.
+            against=()
+            if [ -f "$baseline" ]; then against=(--baseline "$baseline"); fi
             count=$(node -e "console.log(JSON.parse(process.env.COUNTS)['$generator'])")
             # A partial range's candidate would drop every baseline entry outside it.
             update=()
@@ -211,7 +223,7 @@ jobs:
             fi
             npx tsx --conditions=development test/parity/fuzz/census.ts 0 "$count" \
               --generator "$generator" --merge "$dirs" --out merged/"$generator" \
-              --baseline "$baseline" "${update[@]}" || status=1
+              "${against[@]}" "${update[@]}" || status=1
             cat merged/"$generator"/report.md >> "$GITHUB_STEP_SUMMARY"
           done
           exit "$status"
