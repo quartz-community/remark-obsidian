@@ -626,14 +626,11 @@ describe("positioned oracle", () => {
     // `foo [bar](u)` where mdast's flattened `alt` gives `foo bar`, and
     // `![alt [^9]](/url)` displays `alt [^9]` against our `alt `. Sliced from the source
     // between the opener and the LAST `](`, since the alt may hold one itself.
-    // At its floor: one row is the `P1` cache defect (`fuzz/embed/24`) and the other is
-    // an ORDERING outlier that must not be chased. `fuzz/embed/75` lists `img.png` at
-    // 1:38 before `d.pdf#page=3` at 1:15, and of the 25 recorded link and embed arrays
-    // holding two or more entries, 24 are in source order and that one is the only
-    // exception. Its earlier embed is wrapped in `$...$` inside a callout, so the
-    // renderer resolves it late; matching it would mean inventing an ordering rule 24
-    // cases contradict.
-    embeds: 2,
+    // At its floor: the `P1` cache defect (`fuzz/embed/24`). `fuzz/embed/75` was read as an
+    // ordering outlier (`img.png` at 1:38 listed before `d.pdf#page=3` at 1:15); it is the
+    // rule the live differential found, an inline footnote's contents indexed after the
+    // rest of the note, and its earlier embed sits inside `^[`. It agrees now.
+    embeds: 1,
     tags: 0,
     // ZERO on arrival, and the arrival is the point. `referenceLinks` is Obsidian's own
     // answer for link reference definitions and the recorder has stored it on every case
@@ -963,7 +960,6 @@ describe("positioned oracle", () => {
   const CEILING_IDS: readonly string[] = [
     "fuzz/embed/24:embeds",
     "fuzz/embed/24:links",
-    "fuzz/embed/75:embeds",
     "hunt/aftercloser-chain-eats-referenced-definition/0:footnoteRefs",
     "hunt/continuation-masked-under-foreign-label/2:footnoteRefs",
     "hunt/inline-footnote-double-parse/0:blocks",

@@ -601,6 +601,55 @@ function rawPhrasingElement(
 }
 
 /** From mdast, not HTML: `wikilink`/`tag` have no hast handler and vanish when rendered. */
+/**
+ * A markdown link's display text as `metadataCache` reports it: the label's text as written,
+ * untrimmed, line endings and continuation indent kept (`[\na](u)`, `[ ](u)`, `[a\n  b](u)`);
+ * a formula, code span or wrapper gives its content (`[$x$](u)` displays `x`), and a footnote
+ * reference, a `%%` comment or raw HTML nothing (`[a %%c%% b](u)` displays `a  b`). Entities
+ * and escapes are decoded; a trailing line ending goes, and a label opening `[^` displays
+ * nothing (`[^1](u)`, the recorded `probe/caret-link` cases). Asked live (1.15.0) on 20 probes, after the live differential found
+ * the trimmed text projection wrong on 194 of 3,000 `structure` seeds.
+ */
+function linkDisplay(node: Node, source: string): string {
+  const value = (node as { value?: unknown }).value;
+  switch (node.type) {
+    case "footnoteReference":
+    case "footnote":
+    case "comment":
+    case "html":
+      return "";
+    case "break":
+      return "\n";
+    case "tag":
+      return `#${String(value ?? "")}`;
+    // An image gives its destination, an embed its target as written:
+    // `[![moon](moon.jpg)](/uri)` displays `moon.jpg`, `[![[#tag]]](u)` `#tag`.
+    case "image":
+      return String((node as { url?: unknown }).url ?? "");
+    case "wikilink": {
+      // A link displays its own text (`[[[a#h]]` gives `[a > h`), an embed its target.
+      if (!(node as { embedded?: boolean }).embedded)
+        return String(value ?? "");
+      const { start, end } = node.position ?? {};
+      if (start?.offset === undefined || end?.offset === undefined) return "";
+      return source
+        .slice(start.offset, end.offset)
+        .replace(/^!?\[\[/u, "")
+        .replace(/\]\]$/u, "")
+        .replace(/\|.*$/su, "");
+    }
+  }
+  const children = (node as { children?: Node[] }).children;
+  if (
+    Array.isArray(children) &&
+    node.type !== "inlineMath" &&
+    node.type !== "math"
+  ) {
+    return children.map((child) => linkDisplay(child, source)).join("");
+  }
+  return typeof value === "string" ? value : "";
+}
+
 export function mdastText(
   tree: Node,
   defined?: ReadonlySet<string>,
@@ -2360,10 +2409,13 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       const lastLine = /[^\r\n]*$/u.exec(
         source.slice(0, at).replace(/[\r\n]+$/u, ""),
       )![0];
+      // And only when that `$$` CLOSED it: `$$` / `$2$$` is unclosed (its value keeps the
+      // `$$`) and runs to the end of the note, `2:0` to Obsidian (live differential, 1.15.0).
       const contentClosedMath =
         child.type === "math" &&
         /\$\$[ \t]*$/u.test(lastLine) &&
-        !/^[ \t]*\$+[ \t]*$/u.test(lastLine);
+        !/^[ \t]*\$+[ \t]*$/u.test(lastLine) &&
+        !/\$\$[ \t]*$/u.test(String((child as { value?: string }).value ?? ""));
       if (
         (CLAMPED.includes(child.type) || contentClosedMath) &&
         at !== undefined
@@ -2472,7 +2524,7 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
         // hold the marker, while 341 `text` projections do -- so it belongs to `text`
         // alone. The renderer makes the marker its own anchor beside the link rather than
         // content of it, which is why `mdastText` is right to emit it and wrong here.
-        `${original}=>${resolved}|${mdastText(node).replaceAll("\u27e8fn\u27e9", "").trim()}@${spanOf(node)}`,
+        `${original}=>${resolved}|${original.startsWith("[^") ? "" : linkDisplay(node, source).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
       );
       return;
     }
@@ -2597,6 +2649,31 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       `${original}=>${target}|${shown}@${spanOf(node)}`,
     );
   });
+  // What an inline footnote holds is indexed after everything else: `^[#a]#b` lists `#b`
+  // first, `^[[[b]]] [[c]]` `c` first (live differential, 1.15.0; the largest ordering
+  // family left, links, embeds and tags alike). The note's own order is kept.
+  const notes: Array<readonly [number, number]> = [];
+  visit(tree, "footnote", (node: Node) => {
+    const { start, end } = node.position ?? {};
+    if (start?.offset !== undefined && end?.offset !== undefined) {
+      notes.push([start.offset, end.offset]);
+    }
+  });
+  if (notes.length > 0) {
+    const inNote = (entry: string): boolean => {
+      const at = /@(\d+):(\d+)(?:-\d+:\d+)?$/u.exec(entry);
+      if (!at) return false;
+      const offset = (lineStarts[Number(at[1])] ?? 0) + Number(at[2]);
+      return notes.some(([from, to]) => from <= offset && offset < to);
+    };
+    for (const list of [links, embeds, tags]) {
+      const later = list.filter(inNote);
+      if (later.length === 0) continue;
+      const first = list.filter((entry) => !inNote(entry));
+      list.length = 0;
+      list.push(...first, ...later);
+    }
+  }
 
   /**
    * A block identifier names the block it trails, and twelve probes fix every
@@ -2731,160 +2808,78 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     const to = child.position?.end?.offset;
     if (from === undefined || to === undefined) continue;
     const lineStart = source.lastIndexOf("\n", from - 1) + 1;
-    const lineEnd = source.indexOf("\n", to);
-    const full = source.slice(
-      lineStart,
-      lineEnd === -1 ? source.length : lineEnd,
-    );
-    const raw = full.replace(/\r?\n[ \t]*(?:>[ \t]*)*[=-]+[ \t]*$/u, "");
-    // Trailing inline markers are allowed between the identifier and the end of
-    // the line: `*^blk*` registers the block `blk`, as do `==^blk==` and
-    // `~~^blk~~`. The identifier is read from the raw line, so emphasis around it
-    // is invisible to the scan -- which `stripBlockIds` now mirrors.
-    //
-    // Whitespace may follow those markers but never the identifier itself. That is
-    // the whole difference between `*^blk* `, which registers, and `text ^blk `,
-    // which registers nothing.
-    // Scanned rather than anchored at the end of the line. What must sit straight
-    // after the identifier is a closing marker; what sits after *that* is
-    // unrestricted, because `*^blk* word` and `*^blk*, word` both register `blk` and
-    // render only their tail. Anchoring the whole tail at `$` could not express that
-    // -- it had to be free of letters, so a following word defeated it.
-    //
-    // The last candidate wins, which is the recorded rule for a line holding two.
+    // The identifier is read off the TREE: a text node ending in `^id`, where the caret starts
+    // the text node or follows whitespace (live differential, 1.15.0, against the raw-line scan
+    // this replaced). A construct ending at the caret frees it -- `[x](u)^a`, `[[w]]^a`,
+    // `` `c`^a ``, `$x$^a`, `#tag^a`, `[^1]^a` -- because the text after it is a node of its
+    // own, and so does an escape (`\[^1`), read off the source since the tree joins the text
+    // across it. So do a quote's prefix (`>^a`), a table cell's start (`|^a|`), a link's label
+    // (`[^1](u)`), a wrapper's (`*^a*`) and a comment's body (`%%^a%%`), all of them a text node
+    // starting at the caret. Text the caret sits in the middle of registers nothing: `~^a`,
+    // `[]^a`, `word^a`, `[^a](` with no link formed. Code, HTML and a link definition hold no
+    // text node. The caret starting a root paragraph is the standalone identifier, read above;
+    // only a setext heading registers it from there (`^blk` over `---`). The last one wins.
     let id: { name: string; index: number } | undefined;
-    for (const candidate of raw.matchAll(/\^([A-Za-z0-9-]+)/gu)) {
-      const at = candidate.index ?? 0;
-      const after = raw.slice(at + candidate[0].length);
-      if (after !== "") {
-        // A `]` run is let through to the escaped-bracket gate below, which is written
-        // for exactly this shape -- `closersAfter` and `bracketStillOpen` validate it --
-        // and was unreachable because this scan rejected the candidate first. It also
-        // skips the opener test underneath: a `]` is closing a bracket, not a wrapper, so
-        // there is no `]` earlier on the line to find. `[[\[^1]` and `[\[^1]]]` both
-        // register `1` in Obsidian.
-        // ...but an EMBED's bracket does not free one, which is the same asymmetry already
-        // measured for the markdown forms: `[^1](u)` registers the block `1` and
-        // `![^1](url)` registers nothing, because an image's alt is not a place a block
-        // identifier can live. `![[\[^1]]]` is the wikilink spelling of that, and it
-        // differs from the registering `[[\[^1]` by exactly the leading `!`.
-        //
-        // And a `]` can only CLOSE a bracket that opened, which is the identical argument
-        // the marker test below makes for `*_=~`. `  ^blk](![[...` has nothing but spaces
-        // before the caret, so its `]` closes nothing and Obsidian registers no block,
-        // where every registering form has its `[` run in front.
-        const before = raw.slice(0, at);
-        const closerRun =
-          after.startsWith("]") &&
-          !before.includes("![[") &&
-          before.includes("[");
-        if (!closerRun && !/^[*_=~]/u.test(after)) continue;
-        // A marker can only *close* something that opened, so the same marker has to
-        // appear before the caret somewhere on the line. `x ^a_b` has `_b` after the
-        // identifier and no `_` before it, so that one is part of a word rather than
-        // a closing run, and Obsidian registers no block. Without the test at all,
-        // widening the tail to allow a following word read `^a` as an identifier and
-        // cost two cases that had always been right.
-        //
-        // Anywhere before, not immediately before: `*x ^blk*` registers `blk` with
-        // its opener three characters back, so requiring adjacency cost that case
-        // instead. The wrapper opens where it opens.
-        if (!closerRun && !raw.slice(0, at).includes(after[0] ?? "")) continue;
+    visit(child, (node: Node, index, parent) => {
+      if (
+        node.type === "code" ||
+        node.type === "html" ||
+        node.type === "definition" ||
+        node.type === "wikilink"
+      ) {
+        return SKIP;
       }
-      id = { name: candidate[1] ?? "", index: at };
-    }
+      if (node.type !== "text" || !node.position) return;
+      // The text ends its parent: `^blk$x^2$` registers nothing, `*^blk* word` registers.
+      const siblings = (parent as ParentNode | undefined)?.children;
+      if (siblings && index !== undefined && index !== siblings.length - 1) {
+        return;
+      }
+      const value = String((node as ValueNode).value ?? "");
+      // A `]` run may follow an escaped bracket's identifier while it closes a bracket still
+      // open: `[\[^1]]]` and `[^[[a#` / `\[^1]` register `1`, `\[^1]` alone does not.
+      const match = /\^([A-Za-z0-9-]+)(\]*)$/u.exec(value);
+      if (!match) return;
+      const closers = match[2]!.length;
+      const end = node.position.end.offset! - closers;
+      const caret = end - match[0].length + closers;
+      // An escaped caret (`\^a`) is a literal one.
+      if (
+        source.slice(caret, end) !==
+          match[0].slice(0, match[0].length - closers) ||
+        source[caret - 1] === "\\"
+      )
+        return;
+      const before = value[match.index - 1];
+      const startsText = match.index === 0;
+      const escaped =
+        !startsText &&
+        source[caret - 2] === "\\" &&
+        source[caret - 1] === before &&
+        /[!-/:-@[-`{-~]/u.test(before ?? "");
+      if (
+        closers > 0 &&
+        !(
+          escaped &&
+          before === "[" &&
+          bracketStillOpen(source, from, caret - 2)
+        )
+      ) {
+        return;
+      }
+      if (!(startsText || escaped || (before && /\s/u.test(before)))) return;
+      if (
+        startsText &&
+        child.type === "paragraph" &&
+        source.slice(lineStart, caret).trim() === "" &&
+        caret === node.position.start.offset &&
+        caret === child.position!.start.offset
+      ) {
+        return;
+      }
+      id = { name: match[1]!, index: caret - lineStart };
+    });
     if (!id) continue;
-    // The caret must follow whitespace. Without that `$x^2` reports the block
-    // `2`, `[^1` reports `1` and `[[a#^blk` reports `blk` -- six false
-    // identifiers in the corpus, all of them a caret inside another construct.
-    // A setext heading is the measured exception: `^blk` over `---` registers
-    // from column zero, where the same line alone registers nothing.
-    // ...and before it, for the same reason. The caret must still not sit inside
-    // another construct, which is what this guard is for: `$x^2`, `[^1` and
-    // `[[a#^blk` would otherwise report six false identifiers.
-    const opener = /[*_=~]+$/u.exec(raw.slice(0, id.index));
-    const beforeAt = id.index - (opener?.[0].length ?? 0);
-    const before = raw[beforeAt - 1];
-    const setext = raw !== full;
-    // A wrapper counts as something preceding the caret, which is what separates
-    // `*^blk*` from a bare `^blk`. Only a line that is *exactly* an identifier
-    // registers nothing -- a leading space is enough to make ` ^blk` register, so
-    // the exclusion is narrow and the wrapper falls outside it.
-    const wrapped = opener !== null;
-    // An *escaped* bracket counts as something preceding the caret, where a bare one
-    // does not. The exclusion above exists because `[^1` opens a footnote reference
-    // and the reference claims the caret -- but `\[^1` leaves a literal `[`, so the
-    // caret is free and the trailing `^1` is an ordinary block identifier. Measured
-    // on both halves: nine recorded cases register with the escape, and the four
-    // without it -- `token/footnote-ref/no-closer` and its siblings -- register
-    // nothing and already matched.
-    const closersAfter = /^\]*$/u.test(raw.slice(id.index + 1 + id.name.length))
-      ? raw.slice(id.index + 1 + id.name.length).length
-      : 0;
-    const escapedBracket =
-      before === "[" &&
-      raw[beforeAt - 2] === "\\" &&
-      (closersAfter === 0 ||
-        bracketStillOpen(source, from, lineStart + id.index - 2));
-    // A bracket that becomes a LINK frees the caret without needing an escape, because
-    // the label is a label and never a footnote reference: `[^1](u)` registers the block
-    // `1` and `[^blk](u)` registers `blk`. An IMAGE does not -- `![^1](url)` registers
-    // nothing -- and probing separated those two, which the corpus could not: its only
-    // counter-example was both an image AND carried a definition for the label, so either
-    // could have been the discriminator. `probe/caret-link/image-no-def` and
-    // `/link-with-def` settled it as image-versus-link.
-    const linkLabel =
-      before === "[" &&
-      raw[beforeAt - 2] !== "!" &&
-      raw.slice(id.index + 1 + id.name.length).startsWith("](");
-    // An inline code span's CLOSING backtick frees the caret, where ordinary text does
-    // not. Found by `goldmark-obsidian`'s block-id suite and confirmed against the
-    // application: `` `Line.`^blk `` registers `blk` and renders only `Line.`, while
-    // `Line.^blk` and `` `Line`.^blk `` both register nothing and render the caret -- so
-    // it is the backtick itself and not merely the punctuation before the caret.
-    // `## `Title`^blk` registers too, so it is not paragraph-specific.
-    //
-    // The opener has to exist, by the same argument the `*_=~` test makes: a closer can
-    // only close something that opened. `probe/block-id-inline/code-wraps` is the other
-    // side of this and stays untouched -- an identifier INSIDE a span registers nothing.
-    const codeCloser =
-      before === "`" && raw.slice(0, beforeAt - 1).includes("`");
-    // The same rule for the two other inline closers that carry one, found by
-    // `compose.mts --inline` -- the inline-pair axis had seven divergences and every one
-    // was this: a caret directly after a construct's closing delimiter.
-    //
-    //     [[Note]]^blk   ![[Note]]^blk   ^[body]^blk   [^1]^blk    before = `]`
-    //     $x$^blk        $$y$$^blk                                 before = `$`
-    //
-    // Obsidian registers the identifier in all six and we registered none, while the
-    // `*_=~` run and the backtick were already handled -- so the rule was implemented for
-    // some closers and not the rest, which is why exactly those six failed.
-    //
-    // The opener must exist, by the identical argument: a closer can only close something
-    // that opened. That is what keeps the existing counter-examples dead -- `$x^2` has `x`
-    // before the caret rather than `$`, and `[[a#^blk` has `#`, so neither is reached.
-    const bracketCloser =
-      before === "]" && raw.slice(0, beforeAt - 1).includes("[");
-    const mathCloser =
-      before === "$" && raw.slice(0, beforeAt - 1).includes("$");
-    // A tag's END frees the caret, which is the same rule as a closing delimiter without a
-    // delimiter to close: a tag simply stops where its characters stop. `#tag^blk` registers
-    // `blk` while `word^blk` registers nothing, so it is the tag and not the word character.
-    // Asked of the tree rather than matched here, for the reason `tagEnds` records.
-    const tagCloser = tagEnds.has(lineStart + id.index);
-    if (
-      !(setext && beforeAt === 0) &&
-      !wrapped &&
-      !escapedBracket &&
-      !linkLabel &&
-      !codeCloser &&
-      !bracketCloser &&
-      !mathCloser &&
-      !tagCloser &&
-      !(before && /\s/u.test(before))
-    ) {
-      continue;
-    }
     // An identifier inside a NESTED list item names that item, not the root block.
     // Probed, because one corpus case could not say whether it was a rule or an outlier:
     //
@@ -3069,16 +3064,22 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
   // 4 are a same-line task re-parse (`- [ ] 1.`, where Obsidian reports the marker
   // column 6 and not the parent's 2) and 2 are tab-indented, where the column is counted
   // in characters. The seventh was this function's own separator bug, now fixed.
-  const walkList = (list: Node, parent: number, hostColumn?: number): void => {
+  const walkList = (
+    list: Node,
+    parent: number,
+    hostColumn?: number,
+    /** A list inside a footnote definition starts at its own column, with no root clamp. */
+    inDefinition = false,
+  ): void => {
     const kids = (list as unknown as { children: Node[] }).children;
     for (const [at, item] of kids.entries()) {
       if (item.type !== "listItem" || !item.position) continue;
       const hasSibling = at + 1 < kids.length;
-      // A checkbox with nothing after it on its own line is not a task: `- [ ]` over
-      // `![[*` reports the plain marker `-`, not `" "`. Measured on both sides of the
-      // predicate rather than inferred -- all 5 corpus entries whose line ends right
-      // after the checkbox report a plain marker, and of the 86 with content after it,
-      // 76 report a task.
+      // A checkbox that ends its line is not a task: `- [ ]` over `![[*` reports the plain
+      // marker `-`, not `" "`. Measured on both sides of the predicate rather than inferred
+      // -- all 5 corpus entries whose line ends right after the checkbox report a plain
+      // marker, and of the 86 with content after it, 76 report a task. Whitespace after the
+      // box is enough, though: `- [ ] ` and `- [ ]\t` are tasks (live differential, 1.15.0).
       const itemLineEnd = source.indexOf("\n", item.position.start.offset!);
       const itemLine = source.slice(
         item.position.start.offset!,
@@ -3097,7 +3098,7 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       // and an astral character such as an emoji, U+2029 or two spaces is not. The `[`
       // exclusion this used to carry is the trailing-whitespace rule's job: `1. [[]]` is
       // no task because `]` follows the box. (Found by `fuzz/charclass-sweep.ts`.)
-      const marker = /^(?:[-*+]|\d{1,9}[.)])[ \t]*\[.\][ \t]*$/.test(itemLine)
+      const marker = /^(?:[-*+]|\d{1,9}[.)])[ \t]*\[.\]$/.test(itemLine)
         ? null
         : /^(?:[-*+]|\d{1,9}[.)])\s*\[(.)\](?=[ \t])/.exec(
             source.slice(item.position.start.offset!),
@@ -3125,8 +3126,9 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       // its prefix moves 10 that agree at the marker today. So the quote prefix is not a
       // clamping context the way the start of a line is, and this one case wants its own
       // evidence rather than the analogy.
-      const startAt =
-        tabRun !== undefined
+      const startAt = inDefinition
+        ? atPoint(item.position.start)
+        : tabRun !== undefined
           ? `${item.position.start.line - 1}:${tabRun}`
           : hostColumn === undefined
             ? sectionStart(item.position.start)
@@ -3254,26 +3256,18 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     if ((parent as Node | null)?.type === "listItem") return;
     if (inComment.has(node)) return;
     if (!node.position) return;
-    // A list FOLDED into a footnote definition from a later line is not a list to
-    // Obsidian at all: `2.` cannot interrupt a paragraph, so `[^1]: body` / `2. item`
-    // is lazy continuation text and reports no item. `listUnderDefinitionTransform`
-    // folds it for the `text` projection and leaves a list node behind, which this
-    // collector then counted.
-    //
-    // Measured on both sides, because a list inside a definition is NOT generally
-    // unreported: of the cases whose tree has one, FOUR agree on the item count and all
-    // four have the list on the definition's OWN line (`[^1]: - x`), while the three we
-    // over-report have it on a later line. The line is the discriminator.
-    const host = parent as Node | null;
-    if (
-      host?.type === "footnoteDefinition" &&
-      host.position &&
-      node.position.start.line > host.position.start.line
-    ) {
-      return;
-    }
+    // A list inside a footnote definition is indexed as a root list, `parent` the negative of
+    // its own line: `[^1]: a` / `····- b` is `-|parent:-1@1:4-1:7` (live differential,
+    // 1.15.0; 69 of 3,000 `mutant` seeds). This collector skipped any list on a line after
+    // its definition's, for a micromark-era pass that left a folded `2.` list behind; under
+    // remark-parse 8 `[^1]: body` / `2. item` holds no list at all.
     const line = node.position.start.line - 1;
-    walkList(node, line === 0 ? -1 : -line);
+    walkList(
+      node,
+      line === 0 ? -1 : -line,
+      undefined,
+      (parent as Node | null)?.type === "footnoteDefinition",
+    );
   });
 
   const yaml = tree.children.find((child) => child.type === "yaml");
