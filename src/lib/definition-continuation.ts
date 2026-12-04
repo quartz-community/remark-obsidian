@@ -213,6 +213,20 @@ export function definitionLazyTransform(tree: Root, source: string): void {
       if (definition?.type !== "footnoteDefinition") continue;
 
       if (!lazilyContinues(definition, block, source)) continue;
+      // Not a definition on a callout's title line: the lazy line is the callout's, as in
+      // `legacy` (`>[!a] [^a]: ` / `a` / `[`), and so it is under one holding text already. Taken,
+      // the writer could not spell the definition's later lines (`pool` census seeds).
+      const holder = node as Partial<{
+        type: string;
+        position: Node["position"];
+      }>;
+      if (
+        holder.type === "callout" &&
+        parent.children[index - 2]?.type === ("calloutTitle" as string) &&
+        definition.position?.start.line === holder.position?.start.line
+      ) {
+        continue;
+      }
 
       // Into an HTML block the definition ends with, as text of it, where the block is one
       // CommonMark ends only at its end condition (types 1-5: `<!a` at `>`, `<!--` at `-->`):
