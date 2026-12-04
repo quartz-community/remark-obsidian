@@ -75,7 +75,7 @@ export function breakToMarkdown(escaped = false): Options {
       break(
         node: Break,
         parent: Parents | undefined,
-        _state: State,
+        state: State,
         info: Info,
       ): string {
         // Except where a break opens emphasis or strong: the writer encodes an edge line
@@ -117,8 +117,12 @@ export function breakToMarkdown(escaped = false): Options {
               /[\r\n]$/u.test(previous.value)));
         // `escapedLineBreaks` too: a break closing attention as `\` + `&#xA;` reads as an
         // escaped `&` whatever the option (383 `pool` census seeds, all drawn option sets).
+        // Not by the option inside an inline footnote: `strict` reads `^[a\` / `b]` as text, a
+        // backslash before its line ending ending no note (125 `pool` census seeds, drawn options).
+        const optional =
+          escaped && !state.stack.includes("inlineFootnote" as never);
         const ending =
-          !closes && (escaped || opens || startsLine) ? "\\\n" : "\n";
+          !closes && (optional || opens || startsLine) ? "\\\n" : "\n";
         // An empty strikethrough at a line start is written `~~~~`, a fence: remark-parse 8 reads
         // `wor` / `········~~~~d` as one, and the line's indent is what kept it so (the
         // million-seed census). It is written after an encoded space instead.

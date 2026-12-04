@@ -4709,6 +4709,19 @@ describe("census families, round 8 (the pool seed space)", () => {
       ).toEqual([]);
     }
   });
+
+  it("writes a line ending inside an inline note without a backslash (strict, escapedLineBreaks)", async () => {
+    for (const md of ["^[\n]\n", "^[a\nb]\n"]) {
+      expect(
+        await invariantViolations(md, {
+          preset: "strict",
+          positionedBreaks: true,
+          escapedLineBreaks: true,
+        }),
+        md,
+      ).toEqual([]);
+    }
+  });
 });
 
 describe("census families, round 6", () => {
