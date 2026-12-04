@@ -27,3 +27,7 @@ src/rp8/vendor/parse-entities
 src/rp8/vendor/entities-v1.ts
 src/rp8/list.ts
 src/rp8/remove-indentation.ts
+
+# Machine-written by `fuzz/evolve.ts` and frozen: every `pool` census seed names a document
+# through it, and `fuzz-generators.test.ts` pins its digest.
+test/parity/fuzz/pool.json
