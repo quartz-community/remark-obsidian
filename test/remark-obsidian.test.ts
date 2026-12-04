@@ -4761,6 +4761,13 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["legacy", { escapedLineBreaks: true }, ".\n    <div>\n"],
     // A paragraph then a table in a tight item (strict).
     ["strict", {}, ">- [|b\n-|-\n>   -|-\n"],
+    // A shortcut reference whose text opens with an escaped `^` keeps its form (legacy).
+    ["legacy", {}, "[\\^1]:a\n[\\^1]\n"],
+    ["legacy", {}, "[\\^1]:a\n[\\^1][]\n"],
+    // A task item a removed comment empties keeps its box (strict).
+    ["strict", { keepComments: false }, "- [ ] %%%%\n"],
+    // A `$$` closer after a tab outside a quote keeps the tab (strict).
+    ["strict", {}, "a$$\na\n\t$$\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

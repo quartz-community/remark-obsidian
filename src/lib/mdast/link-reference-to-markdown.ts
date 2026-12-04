@@ -111,6 +111,28 @@ function keptReference(
   );
 }
 
+/**
+ * A `legacy` shortcut or collapsed reference whose text opens with an escaped `^` keeps its own
+ * form. The text writer escapes that `^` (remark-parse 8 reads `[^` as a footnote call), so
+ * upstream's text no longer equals its reference and it writes the full form: `[\^1]` over
+ * `[\^1]: a` came back `[\^1][^1]`, a footnote call after the text (`pool` census seeds). The
+ * reader's identifier is the raw label, `\^1`, which the escaped text spells.
+ */
+function ownForm(node: LinkReference, written: string): string {
+  if (node.referenceType === "full" || !written.startsWith("[\\^")) {
+    return written;
+  }
+  let split = written.lastIndexOf("][");
+  while (split > 0 && written[split - 1] === "\\") {
+    split = written.lastIndexOf("][", split - 1);
+  }
+  if (split <= 0 || !written.endsWith("]")) return written;
+  const text = written.slice(1, split);
+  const identifier = text.replace(/[ \t\r\n]+/gu, " ").toLowerCase();
+  if (identifier !== node.identifier) return written;
+  return `[${text}]${node.referenceType === "collapsed" ? "[]" : ""}`;
+}
+
 export function linkReferenceToMarkdown(
   options: { readonly strict?: boolean } = {},
 ): Options {
@@ -138,7 +160,12 @@ export function linkReferenceToMarkdown(
           (own) => defaultHandlers.linkReference(own, parent, state, info),
           !options.strict,
         );
-        return balanceLabel(node, state, written, options.strict);
+        return balanceLabel(
+          node,
+          state,
+          options.strict ? written : ownForm(node, written),
+          options.strict,
+        );
       },
       // A definition's label as written, under `legacy` (`data.spelledLabel`): written
       // escaped or decoded, `[[]:a` came back `[\[]: a`, another identifier to remark-parse 8.

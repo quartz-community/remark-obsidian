@@ -378,6 +378,7 @@ function displayAwareMathToMarkdown(
     // family). So is a line opening a quote, a comment or a `$$` block within three columns:
     // its formula lost the columns of a tab an item's indent split, which the value no longer
     // holds (`+ $` / `⇥··>$` holds `\n··>`; about 10 `structure` census seeds).
+    const quoted = state.stack.includes("blockquote");
     const value = node.value
       .replace(
         /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
@@ -401,8 +402,10 @@ function displayAwareMathToMarkdown(
           // (`>a$$a` / `⇥$$`, `pool` census seeds).
           // Only an indent of tabs alone: spaces before it lose a column each format inside a
           // definition in a list item, where a tab settles (structure seed 2211).
+          // And only under a quote: elsewhere the tab is what `strict` reads, and four spaces lost
+          // the formula's opening line ending (`a$$` / `a` / `⇥$$`, `pool` census seeds).
           offset + match.length === whole.length
-            ? fence === "$" || !/^\t+$/u.test(indent)
+            ? fence === "$" || !quoted || !/^\t+$/u.test(indent)
               ? ending + indent
               : ending + indent.replaceAll("\t", "    ")
             : node.value.trim() === ""
@@ -986,8 +989,13 @@ export default function remarkObsidian(
           }
         }
         // Left holding whitespace and line breaks alone, it is as empty (`%%%%` / `%%%%`).
+        // Not a task box's paragraph, which stays with what is left: GFM builds a task only over
+        // one, and with none (or with its space gone) `- [ ] %%a%% %%b%%` was written as the text
+        // `[ ]` (census seeds, `keepComments: false`).
+        const box = parents.get(holder) as { checked?: unknown } | undefined;
         if (
           !wrappers.has(holder.type) ||
+          (holder.type === "paragraph" && typeof box?.checked === "boolean") ||
           !holder.children.every(
             (kid) =>
               kid.type === "break" ||
