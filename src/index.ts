@@ -957,7 +957,19 @@ export default function remarkObsidian(
       while (holder) {
         const at = holder.children.indexOf(child);
         if (at !== -1) holder.children.splice(at, 1);
-        if (!wrappers.has(holder.type) || holder.children.length > 0) break;
+        // Left holding whitespace and line breaks alone, it is as empty (`%%%%` / `%%%%`).
+        if (
+          !wrappers.has(holder.type) ||
+          !holder.children.every(
+            (kid) =>
+              kid.type === "break" ||
+              (kid.type === "text" &&
+                /^\s*$/u.test(String((kid as { value?: unknown }).value))),
+          )
+        ) {
+          break;
+        }
+        holder.children.length = 0;
         child = holder;
         holder = parents.get(child) as typeof holder;
       }

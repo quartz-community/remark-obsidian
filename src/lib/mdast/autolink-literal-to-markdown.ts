@@ -2,6 +2,7 @@ import { defaultHandlers } from "mdast-util-to-markdown";
 import { balanceBrackets } from "./inline-footnote-to-markdown.js";
 import { legacyDefaults, parseLegacy8 } from "../../rp8/adapt.js";
 import { parentOf } from "./attention-to-markdown.js";
+import { withEscapedAngle } from "./opening-angle.js";
 import type { Handle, Options, State } from "mdast-util-to-markdown";
 import type { Link, LinkReference, Node, Parents, Text } from "mdast";
 
@@ -376,11 +377,8 @@ export function autolinkLiteralToMarkdown(
           const spelled = rp8AutoLinkSpelling(node, text);
           if (spelled !== undefined) return spelled;
         }
-        const written = (defaultHandlers.link as Handle)(
-          node,
-          parent,
-          state,
-          info,
+        const written = withEscapedAngle(node, (own) =>
+          (defaultHandlers.link as Handle)(own, parent, state, info),
         );
         return balanceLabel(node, state, written, options.strict);
       },

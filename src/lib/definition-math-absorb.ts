@@ -113,7 +113,9 @@ export function definitionMathAbsorbTransform(
           children: RootContent[];
           position?: { start: Point; end: Point };
         };
-        if (!list.children.includes(item as unknown as RootContent)) return;
+        // Only the list's last item ends it: `- [^y]:` / `  $$` / blank / `-` ended the list
+        // before its second item (`pool` census seeds).
+        if (list.children.at(-1) !== (item as unknown as RootContent)) return;
         if (list.position && (list.position.end.offset ?? 0) > reach) {
           list.position.end = { ...end };
         }

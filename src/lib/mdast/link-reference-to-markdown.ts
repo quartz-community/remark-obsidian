@@ -1,7 +1,14 @@
 import { defaultHandlers } from "mdast-util-to-markdown";
 import { balanceLabel } from "./autolink-literal-to-markdown.js";
 import type { Options, State, Info } from "mdast-util-to-markdown";
-import type { Definition, ImageReference, LinkReference, Parents } from "mdast";
+import type {
+  Definition,
+  Image,
+  ImageReference,
+  LinkReference,
+  Parents,
+} from "mdast";
+import { withEscapedAngle } from "./opening-angle.js";
 import { decodeString } from "micromark-util-decode-string";
 import { spelledLabels } from "../spelled-label.js";
 
@@ -143,7 +150,9 @@ export function linkReferenceToMarkdown(
       ) {
         const spelled = node.data?.spelledLabel ?? spelledLabels.get(node);
         const write = (own: Definition) =>
-          defaultHandlers.definition(own, parent, state, info);
+          withEscapedAngle(own, (angled) =>
+            defaultHandlers.definition(angled, parent, state, info),
+          );
         if (spelled === undefined || decodeString(spelled) !== node.label) {
           return write(node);
         }
@@ -151,6 +160,11 @@ export function linkReferenceToMarkdown(
         return written.includes(LABEL)
           ? written.replace(LABEL, () => spelled)
           : write(node);
+      },
+      image(node: Image, parent: Parents | undefined, state: State, info) {
+        return withEscapedAngle(node, (own) =>
+          defaultHandlers.image(own, parent, state, info),
+        );
       },
       imageReference(
         node: ImageReference,

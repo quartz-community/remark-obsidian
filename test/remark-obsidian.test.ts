@@ -4702,6 +4702,18 @@ describe("census families, round 8 (the pool seed space)", () => {
     // An HTML block in a definition closing on an earlier lazy line (strict).
     ["strict", {}, "[^1]:<!--\n-->\n->\n"],
     ["strict", {}, "[^1]:<!--\nx\n-->\n**a**\n"],
+    // A lazy `%%` line under a comment two quotes deep opens a comment of its own (strict).
+    ["strict", { parseComments: false }, ">>%%\n%%\n"],
+    // A `$$` a definition in a list item takes leaves the list's later items in it (strict).
+    ["strict", {}, "- [^y]:\n  $$\n\n-\n"],
+    // A paragraph left holding only whitespace by removing its comments goes too.
+    ["legacy", { keepComments: false }, "%%%%\n%%%%\n"],
+    ["legacy", { keepComments: false }, "\\\n%%%%\n"],
+    // A destination opening with `<` keeps its escape.
+    ["strict", {}, "[a]:\\<>\n"],
+    ["legacy", {}, "[a]:\\<>\n"],
+    ["strict", {}, "[x](\\<>)\n"],
+    ["legacy", {}, "![x](\\<a)\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
