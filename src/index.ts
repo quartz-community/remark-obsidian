@@ -519,12 +519,14 @@ function displayAwareMathToMarkdown(
       /[\r\n]/u.test(node.value) &&
       /^[ \t]/u.test(node.value) &&
       (node as { data?: { display?: boolean } }).data?.display !== true;
-    // And one over lines holding `$`, whose fence the writer otherwise glues to a `$` opening
-    // the value (`$$$\$$` / `$$a$` holds `$\$$⏎`, and grew a `$` every format: `pool` census
-    // seeds, both presets).
+    // And, under `legacy`, one over lines holding `$`, whose fence the writer otherwise glues to
+    // a `$` opening the value (`$$$\$$` / `$$a$` holds `$\$$⏎`, and grew a `$` every format:
+    // `pool` census seeds). Not under `strict`, whose reading there depends on text past the one
+    // character checked, and where the candidates skip the default writer's tab conversion
+    // (`>$` / `⇥$$` / `$`: 20 census seeds).
     if (
       spaced ||
-      node.value.includes("$") ||
+      (node.value.includes("$") && !(strict && /[\r\n]/u.test(node.value))) ||
       (node.value.endsWith("\\") && !/[\r\n]/u.test(node.value))
     ) {
       // A neighbour that is whitespace, or none, decides nothing and is trimmed by the paragraph.

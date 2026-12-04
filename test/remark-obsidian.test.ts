@@ -4980,6 +4980,10 @@ describe("census families, round 10 (the pool seed space)", () => {
     ["strict", {}, "- a$$\n[^a]:$$\n"],
     // A formula over lines holding `$` is asked of the reader (legacy).
     ["legacy", {}, "$$$\\$$\n$$a$\n"],
+    // Not under strict, where the candidates skip the tab conversion and misread `$$` runs.
+    ["strict", {}, ">$\n\t$$\n$\n"],
+    ["strict", {}, ">$\n\t> $$\n"],
+    ["strict", {}, "$$a$\n$$$a $\n $$a$\n"],
     // A break opening a highlight is written `\` + line ending (both presets).
     ["strict", {}, "==\\\na==\n"],
     ["legacy", {}, "==\\\na==\n"],
