@@ -4718,6 +4718,20 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["legacy", {}, "_=_\udd34\n"],
     // An email literal after a bare backslash stays bare (legacy).
     ["legacy", {}, "\\o@_.a>\n"],
+    // A whitespace run closing emphasis before a line ending and a tag (legacy).
+    ["legacy", {}, "*a  *\n#a\n"],
+    // An `=` run before a break written `\` + line ending.
+    ["legacy", { escapedLineBreaks: true }, "===\n==a\n"],
+    [
+      "strict",
+      { escapedLineBreaks: true, positionedBreaks: true },
+      ">===\n==\n",
+    ],
+    // A `^` opening a link reference's text (legacy).
+    ["legacy", {}, "[\\^][a]\n"],
+    // A label over lines, written as spelled.
+    ["legacy", {}, "[\n>]:a\n"],
+    ["strict", {}, "[\n~]:a\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

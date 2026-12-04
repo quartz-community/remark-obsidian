@@ -148,7 +148,19 @@ export function linkReferenceToMarkdown(
         state: State,
         info: Info,
       ) {
-        const spelled = node.data?.spelledLabel ?? spelledLabels.get(node);
+        // A label over lines is its own spelling too: the writer escapes what opens its next
+        // line (`[` / `>]:a` came back `[` / `\>]: a`), and both readers match labels on the raw
+        // text, so that was another identifier (`pool` census seeds). Not one holding a bracket
+        // or a backslash, which the raw text cannot hold as such.
+        const multiline =
+          node.label !== undefined &&
+          node.label !== null &&
+          /[\r\n]/u.test(node.label) &&
+          !/[[\]\\]/u.test(node.label)
+            ? node.label
+            : undefined;
+        const spelled =
+          node.data?.spelledLabel ?? spelledLabels.get(node) ?? multiline;
         const write = (own: Definition) =>
           withEscapedAngle(own, (angled) =>
             defaultHandlers.definition(angled, parent, state, info),

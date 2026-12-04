@@ -223,7 +223,7 @@ export function textToMarkdown(
           !(following.children?.[0]?.value ?? "").startsWith("=") &&
           /(?:^|[^=])=$/u.test((node as { value: string }).value);
         if (highlights && !ownAddress) {
-          written = guardEqualsRuns(written, beforeHighlight);
+          written = guardEqualsRuns(written, beforeHighlight, info.after);
         }
         // `%` runs, as `=` runs: the writer escapes a `%` before `%` but drops the escape on the
         // next, so `%%%a%%` (text) came back `\%%%a\%%`, whose `%%` opened a comment (mutant
@@ -342,6 +342,17 @@ export function textToMarkdown(
         if (bracketed && /(?<!\\)(?:\\\\)*\^$/u.test(written)) {
           written = `${written.slice(0, -1)}\\^`;
         }
+        // And a `^` opening a link reference's text, after its `[`: remark-parse 8 reads `[^` as a
+        // footnote call first, so `[\^][a]` came back `[^][a]`, text (`pool` census seeds,
+        // `legacy`). An inline link wins over the call (`[^1](u)`), so it needs none.
+        if (
+          legacy &&
+          parent?.type === "linkReference" &&
+          parent.children[0] === node &&
+          written.startsWith("^")
+        ) {
+          written = `\\${written}`;
+        }
         if (!tags) return written;
         // A `#` opening the text right after punctuation the writer wrote outside it -- a link's
         // `[` -- loses its escape the same way: `[\\#tag](u)` came back with a tag in the link
@@ -459,7 +470,9 @@ export function textToMarkdown(
           legacy &&
           (parent?.type === "emphasis" || parent?.type === "strong") &&
           parent.children.at(-1) === node &&
-          /\S[ \t]$/u.test(written) &&
+          // Any run of it, the last character standing in (`*a··*` / `#a`).
+          /[ \t]$/u.test(written) &&
+          /\S/u.test(written) &&
           // A break, or with `positionedBreaks` off the line ending itself.
           (parentNext[0]?.type === "break" ||
             (parentNext[0]?.type === "text" &&
@@ -653,10 +666,18 @@ function guardAmpersands(written: string, armedBefore = false): string {
  * million-seed census, under both presets). Every `=` with another `=` and then a non-space
  * after it is escaped; the last pair of a run, before whitespace or the end, opens nothing.
  */
-function guardEqualsRuns(written: string, beforeHighlight = false): string {
+function guardEqualsRuns(
+  written: string,
+  beforeHighlight = false,
+  // What the writer puts after the text: a break written `\` + line ending with
+  // `escapedLineBreaks` follows `===` as a non-space (`===` / `==a` paired `==\` and `\==`).
+  after = "",
+): string {
   const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
   const length = units.length;
   if (beforeHighlight) units.push("=", "=", "x");
+  // Only that backslash: any construct after would escape `a==` before `*b*` for nothing.
+  else if (after.startsWith("\\")) units.push("\\");
   for (let index = 0; index < length; index++) {
     if (units[index] !== "=" || units[index + 1] !== "=") continue;
     const after = units[index + 2];
