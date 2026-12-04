@@ -1763,6 +1763,72 @@ the definition's offset, and moving it would make `strict` differ from stock on 
   quote's end over a root code block it no longer held, and 8 `structure` fingerprints newly
   failed (siblings overlapping). The bound has to move with it.
 
+**Round 10: the `pool` clusters after round 9** (2026-12-04). Round 9's census on its own head
+left 456 `pool` seeds in 62 clusters. Fixed, each with a pin that fails on the commit before:
+
+- **Several bracket-label references in one text** (`quartz-strict`, cluster 1's largest form,
+  47 seeds). `bracketLabelReferences` claimed the last `[^` of a text first and then stepped
+  past the text before it, so `[^a[]]x[^a[]` kept its first reference as text, where Obsidian
+  and `legacy` read two. A `#` after the `]` had split the text and hidden the defect until the
+  writer escaped the `#`. The text before a claimed reference is read again.
+- **A last-line `$$` in a definition inside a list item** (`strict`, 11 seeds). `legacy` reads
+  `1. [^a]: $` / `·······$$` as a formula; at the root a definition's `$$` is a block under both
+  presets. `lastLineMathOpener` skipped every definition; it now takes one with a list item
+  above it, and counts the ITEM's last line, not the definition's (`1. [^a]: $` / `·······$$` /
+  blank / `···b` is a block, `b` being the item's). Only a definition opening its item: under
+  a paragraph (`- a$$` / `··[^a]:$$`) rule 1 makes the label text in the same round, and the
+  census found the `$$` closing the paragraph's span with one dollar (1 seed). Strict referee definitions 5,344 ->
+  **5,350** (+6 / -0: `fuzz-20261003.json#886`, `#1283`, `#1631`, `#2391`,
+  `reproducers.json#528`, `#601`). With a next item following, both readings differ from
+  `legacy` (`1. $` / `···$$` / `2. b` puts `2. b` in a math block under `strict`, on `main`
+  too); left.
+- **`legacy` item widths** (32 of 35 seeds of one cluster). remark-parse 8 strips four columns
+  from a continuation line of a one-digit `N. ` item's first block, one more than the item's
+  width (`- ` strips two, `2) ` three, `10. ` four). So an ordered item whose first block holds
+  a verbatim value (HTML, code, a comment, math) with an indented line is written four wide:
+  `2) <a` / `····a>` (HTML `<a\n·a>`) lost its space as `2. <a` / `····a>`. Only there:
+  widening every `N.` item would change all `legacy` formatting.
+  - An empty last item before a paragraph opening with digits and `.` or `)` (`*` / blank /
+    `1.a`) takes that paragraph unless a TAB follows the marker; a space does not end it.
+  - Two quotes in a tight item take a blank line between them.
+- **`strict` HTML.**
+  - micromark strips up to three columns from a paragraph's continuation line, so `<a` /
+    `····a>` holds `<a\n·a>`; inline HTML's continuation lines are written three columns in.
+    `legacy` keeps the indent in the value.
+  - A paragraph opening with HTML straight after a link definition was the definition's
+    paragraph content (`[a]:a` / `<a>`), where a type-7 tag cannot interrupt. Written after a
+    blank line it was an HTML block. It is joined to the definition and written four columns
+    in, where no HTML type opens a block (`[1]:a` / `····<!-->`, type 2, interrupts at a line
+    start).
+- **Writer:**
+  - A formula over lines holding `$` goes through `mathSpelling` under `legacy`, as one-line
+    ones did (`$$$\$$` / `$$a$` grew a `$` every format). Not under `strict`: its reading there
+    depends on the text after the formula beyond the one character the check sees (`$$a$`
+    stays inline, `$$a` opens a block), and the candidates skip the default writer's tab
+    conversion. Taken under both presets, it made 20 `strict` seeds new (`>$` / `⇥$$` / `$`).
+  - A break opening a highlight is written `\` + line ending, as one opening emphasis is.
+- **`strict` callouts re-read through the reading pass**, as the frontmatter repairs do: a lazy
+  `[^]:a` under a title that re-reads as a heading (`>[!a] #`) was a link definition, which
+  footnote rule 4 keeps text. It also makes a callout body read as a plain quote's does, which
+  made one `pool` seed reachable: `>[!a] $` / `a$$` / `[^a]:` / `⇥$$` fails as `>a$$` /
+  `[^a]:` / `⇥$$` fails on `main`, a formula whose leading line ending `strict` strips once
+  written.
+
+Side effect: the `legacy` nested-emphasis cluster (left by decision) went from 98 failing
+examples to 70. Of the fingerprint set against `main` (`c513b83`), 46 moved: 26 `strict` and
+`quartz-strict` trees, each now `legacy`'s reading of a last-line `$$`, and the rest formatting.
+None failed an invariant before or after. strict-measure: spec 8, recorded 2,966, definitions
+**5,350**, references 1,526. Censuses (CI, on `ea1db8e`) against round 9's baselines: grammar 285
+-> **281**, mutant 359 -> **349**, structure 208 -> **201**, pool 456 -> **309**. Two runs on the
+way caught this round's own rules reaching too far (1 seed, then 20), both fixed and pinned
+above. The one new seed left is `pool` 382820, the callout form that fails on `main` as a plain
+quote, so that baseline was written from the run.
+
+Left: `[a]:a` / `a` / `-` (40, spec example 215, as before); `>[!a]` / `····<a>`, inline HTML
+opening a callout body, which the title's blank line (A2) turns into a block, unprobed live;
+`>$` / `a` / `>⇥$a` and `>$` / `>I` / `>⇥$$`, round 9's edge line endings; `[^`[]` / `` ` ``
+with `escapedLineBreaks` and `bareFootnoteRefs`; `^[[^a][%%]%%]` (`quartz-strict`).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
