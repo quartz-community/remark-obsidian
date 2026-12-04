@@ -1093,7 +1093,9 @@ export default function remarkObsidian(
     // An unclosed `$$` directly under a definition in a list item is the definition's.
     definitionMathAbsorbTransform(tree, String(file));
     // A definition's text ends before a column-0 label or block opener.
-    definitionEndBeforeLabelTransform(tree, String(file));
+    definitionEndBeforeLabelTransform(tree, String(file), (markdown) =>
+      self.parse(markdown),
+    );
     // A label's spelling, where decoding changed it, for the writer: `[\%]:a` defines `\%`.
     spelledLabelTransform(tree, String(file));
     // A `#` against literal text is no tag: `a*#t`, `&amp;#t` and `x]#t` hold none.
