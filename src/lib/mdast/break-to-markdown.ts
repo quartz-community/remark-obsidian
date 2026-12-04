@@ -130,6 +130,11 @@ export function breakToMarkdown(escaped = false): Options {
         if (isEmptyDelete(next)) {
           return `${ending}&#x20;`;
         }
+        // Before inline HTML, `mdast-util-to-markdown` turns a line ending that ends the text
+        // into a space, since HTML opening a line is a block: `.\` + space read as text, the break
+        // lost (`.` / `····<div>` with `escapedLineBreaks`, `pool` census seeds). Four columns
+        // in, it opens no block and the line ending stays.
+        if (ending === "\\\n" && next?.type === "html") return `${ending}    `;
         return ending;
       },
     },

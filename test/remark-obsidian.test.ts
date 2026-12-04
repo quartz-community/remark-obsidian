@@ -4751,6 +4751,14 @@ describe("census families, round 8 (the pool seed space)", () => {
     // An escaped `[` or `<` before a bare reference (quartz-strict).
     ["quartz-strict", {}, "[^%%%%\\]\n"],
     ["quartz-strict", {}, "<!\\--[^a]-->\n"],
+    // A comment removed after a line ending leaves no break ending the paragraph (strict).
+    [
+      "strict",
+      { keepComments: false, positionedBreaks: true, escapedLineBreaks: true },
+      "a\n%%%%\n",
+    ],
+    // A break written `\` + line ending before inline HTML (legacy).
+    ["legacy", { escapedLineBreaks: true }, ".\n    <div>\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

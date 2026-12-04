@@ -4,7 +4,7 @@
 import { decodeString } from "micromark-util-decode-string";
 import type { Options as ToMarkdownOptions } from "mdast-util-to-markdown";
 import { legacyDefaults, parseLegacy8 } from "./rp8/adapt.js";
-import type { Node } from "unist";
+import type { Node, Position } from "unist";
 import type { Root, RootContent } from "mdast";
 import type { Processor } from "unified";
 import { SKIP, visit } from "./lib/visit.js";
@@ -966,6 +966,25 @@ export default function remarkObsidian(
       while (holder) {
         const at = holder.children.indexOf(child);
         if (at !== -1) holder.children.splice(at, 1);
+        // A break the comment followed, left ending a paragraph, has no spelling there: written
+        // `\`, it was text (`a` / `%%%%` with `positionedBreaks`, `pool` census seeds).
+        // Nor a line ending a text then ends it, which `positionedBreaks` makes that break.
+        if (holder.type === "paragraph" && at === holder.children.length) {
+          const last = holder.children.at(-1) as
+            (Node & { value?: string; position?: Position }) | undefined;
+          if (last?.type === "break") holder.children.pop();
+          else if (last?.type === "text" && typeof last.value === "string") {
+            const trimmed = last.value.replace(/(?:\r\n|\r|\n)[ \t]*$/u, "");
+            if (trimmed !== last.value && trimmed !== "") {
+              const cut = last.value.length - trimmed.length;
+              last.value = trimmed;
+              const end = last.position?.end;
+              if (end?.offset !== undefined) {
+                last.position!.end = { ...end, offset: end.offset - cut };
+              }
+            }
+          }
+        }
         // Left holding whitespace and line breaks alone, it is as empty (`%%%%` / `%%%%`).
         if (
           !wrappers.has(holder.type) ||
