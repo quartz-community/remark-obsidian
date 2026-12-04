@@ -2,7 +2,6 @@ import type { Root } from "mdast";
 import type { Node } from "unist";
 import { visitParents } from "unist-util-visit-parents";
 import { visit } from "./visit.js";
-import { fromMarkdown } from "mdast-util-from-markdown";
 import { splitLines } from "./line-map.js";
 
 /**
@@ -121,9 +120,12 @@ function pastQuotes(line: string, depth: number): string | undefined {
 /** Nodes whose lines are their own text. */
 const VERBATIM = new Set(["comment", "code", "math"]);
 
-/** Whether `markdown` opens with a CommonMark link reference definition. */
-function isLinkDefinition(markdown: string): boolean {
-  return fromMarkdown(markdown).children[0]?.type === "definition";
+/** Whether `markdown` opens with a CommonMark link reference definition, read by `parse`. */
+function isLinkDefinition(
+  markdown: string,
+  parse: (markdown: string) => Root,
+): boolean {
+  return parse(markdown).children[0]?.type === "definition";
 }
 
 /** Four columns of indentation: the definition's own content, never a block at its level. */
@@ -172,6 +174,9 @@ interface Point {
 export function definitionEndBeforeLabelTransform(
   tree: Root,
   source: string,
+  // The processor's own parser: importing `mdast-util-from-markdown` bundled micromark into
+  // `dist` a second time.
+  parse: (markdown: string) => Root,
 ): void {
   if (source === "") return;
 
@@ -271,7 +276,7 @@ export function definitionEndBeforeLabelTransform(
         // census seeds once this pass counted lines at `\r`).
         if (
           !text.startsWith("[^") &&
-          !isLinkDefinition(lines.slice(line, end.line).join("\n"))
+          !isLinkDefinition(lines.slice(line, end.line).join("\n"), parse)
         ) {
           continue;
         }
