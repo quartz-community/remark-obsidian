@@ -348,7 +348,16 @@ export function autolinkLiteralToMarkdown(
           const angled = options.strict
             ? undefined
             : rp8AutoLinkSpelling(node, text);
-          return angled !== undefined && /^[^\s]/u.test(info.after)
+          // Not after a backslash the text before left bare, which would escape the `<`: the
+          // peek, given no `after`, saw the bare spelling (`\o@_.a>` came back `\<o@_.a>>`,
+          // `pool` census seeds). Bare is how the source had it.
+          let escapes = 0;
+          while (info.before[info.before.length - 1 - escapes] === "\\") {
+            escapes += 1;
+          }
+          return angled !== undefined &&
+            /^[^\s]/u.test(info.after) &&
+            escapes % 2 === 0
             ? angled
             : text;
         }

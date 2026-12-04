@@ -4714,6 +4714,10 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["legacy", {}, "[a]:\\<>\n"],
     ["strict", {}, "[x](\\<>)\n"],
     ["legacy", {}, "![x](\\<a)\n"],
+    // A lone surrogate beside a marker stays raw (legacy).
+    ["legacy", {}, "_=_\udd34\n"],
+    // An email literal after a bare backslash stays bare (legacy).
+    ["legacy", {}, "\\o@_.a>\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
