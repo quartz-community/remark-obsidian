@@ -67,6 +67,16 @@ export function quoteBeforeLazyToMarkdown(): Options {
     // does a footnote definition, whose paragraph took the next one as its lazy line
     // (`>- [^a]:a` / `>` / `>   a`, about 50 `structure` census seeds).
     join: [
+      // A paragraph opening with inline HTML straight after a link definition joins it: the line
+      // was the definition's paragraph content, where a type-7 tag cannot interrupt, so
+      // `[a]:a` / `<a>` holds a paragraph of HTML, which after a blank line is an HTML block
+      // (12 `pool` census seeds).
+      (left, right) =>
+        left.type === "definition" &&
+        right.type === "paragraph" &&
+        right.children[0]?.type === "html"
+          ? 0
+          : undefined,
       (left, right, parent) =>
         right.type === "paragraph" &&
         (left.type === "list" ||

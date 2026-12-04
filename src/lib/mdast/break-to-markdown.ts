@@ -85,10 +85,14 @@ export function breakToMarkdown(escaped = false): Options {
         // Not where it is the only child: the writer then encodes the CLOSING edge, the line
         // ending after the backslash, and `\&#xA;` reads as an escaped `&` (`_\` / `_` became
         // `*\&#xA;*`, gaining a tag; the bounded enumeration). No tag can follow there anyway.
+        // A highlight too: `==` before a line ending opens nothing (`==\` / `a==`, `pool` census
+        // seeds, both presets).
         const opens =
-          (parent?.type === "emphasis" || parent?.type === "strong") &&
-          parent.children[0] === node &&
-          parent.children.length > 1;
+          (parent?.type === "emphasis" ||
+            parent?.type === "strong" ||
+            (parent?.type as string) === "highlight") &&
+          (parent as { children: unknown[] }).children[0] === node &&
+          (parent as { children: unknown[] }).children.length > 1;
         const siblings = (parent?.children ?? []) as Array<{
           type: string;
           value?: unknown;

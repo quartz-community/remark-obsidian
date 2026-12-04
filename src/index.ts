@@ -519,10 +519,15 @@ function displayAwareMathToMarkdown(
       /[\r\n]/u.test(node.value) &&
       /^[ \t]/u.test(node.value) &&
       (node as { data?: { display?: boolean } }).data?.display !== true;
+    // And, under `legacy`, one over lines holding `$`, whose fence the writer otherwise glues to
+    // a `$` opening the value (`$$$\$$` / `$$a$` holds `$\$$⏎`, and grew a `$` every format:
+    // `pool` census seeds). Not under `strict`, whose reading there depends on text past the one
+    // character checked, and where the candidates skip the default writer's tab conversion
+    // (`>$` / `⇥$$` / `$`: 20 census seeds).
     if (
       spaced ||
-      ((node.value.includes("$") || node.value.endsWith("\\")) &&
-        !/[\r\n]/u.test(node.value))
+      (node.value.includes("$") && !(strict && /[\r\n]/u.test(node.value))) ||
+      (node.value.endsWith("\\") && !/[\r\n]/u.test(node.value))
     ) {
       // A neighbour that is whitespace, or none, decides nothing and is trimmed by the paragraph.
       // A `$` there is text's, which is written escaped while math is on, but `info` holds the
@@ -788,7 +793,9 @@ export default function remarkObsidian(
   data.toMarkdownExtensions.push(
     autolinkLiteralToMarkdown({ strict: preset === "strict" }),
   );
-  data.toMarkdownExtensions.push(htmlTailToMarkdown());
+  data.toMarkdownExtensions.push(
+    htmlTailToMarkdown({ strict: preset === "strict" }),
+  );
   if (preset === "strict") {
     data.toMarkdownExtensions.push(quoteBeforeLazyToMarkdown());
   }
@@ -1105,7 +1112,10 @@ export default function remarkObsidian(
       // It re-reads the lines below the title as the callout's body, so the title is its own
       // line and `> [!note] title` / `> 2. item` opens a list starting at 2, as in Obsidian
       // (`probe/title-interrupt/*` in the parity corpus).
-      calloutTransform(tree, String(file), (markdown) => self.parse(markdown));
+      // Through the reading pass, as the frontmatter repairs re-read: a lazy `[^]:a` under a
+      // title re-read as a heading (`>[!a] #`) was a link definition, which footnote rule 4
+      // keeps text (`pool` census seeds).
+      calloutTransform(tree, String(file), read);
     }
     // Obsidian's own syntax inside CommonMark's containers, which `strict` follows: a footnote
     // definition's lazy continuation under a container splits off as root blocks, an unclosed

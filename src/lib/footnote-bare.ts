@@ -560,7 +560,11 @@ function bracketLabelReferences(tree: Root, source: string): void {
       }
 
       children.splice(index, last - index + 1, ...replacement);
-      index += replacement.length - 1;
+      // The text before the reference is read again: it can hold a reference of its own, the
+      // last `[^` having been claimed first. `[^a[]]x[^a[]` kept its first as text, as Obsidian
+      // and `legacy` do not (`quartz-strict`, about 50 `pool` census seeds, where a `#` after the
+      // `]` split the text and hid it).
+      index += before === "" ? replacement.length - 1 : -1;
     }
   });
 }
