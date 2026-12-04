@@ -1574,6 +1574,16 @@ label (`[a` / `··b](u)` keeps it; the tree does not), list items under an empt
 (`-` / `--` / ` `), and two cache defects: `^[^a]` registers `a` at a zero-length span past the
 text, and `+` / ` 2)` puts the nested item in a root list of its own (recorded above).
 
+A second pass, every rule asked live first: a link label's line break displays as written, with
+the indent after it (`[a` / `··b](u)` displays `a\n··b`, `[` / `·](u)` `\n·`); only a real
+footnote label displays nothing (`[^](u)` displays `^`); a task's box is found after the item's
+indent (`1. [x]`). `live-diff.ts` now sets the two cache defects aside: a zero-length block id
+past the text takes our block of that name, and an item under an empty item takes our nesting
+where the spans agree. Seeds 0-2,999: structure 271 -> **135**, mutant 103 -> **59**, pool 96 ->
+**94**. Left: wikilink displays with empty or doubled parts (`[[a##]]`, `[[#\]]`, `[[| ]]`,
+`[[^⇥\]]`), a whitespace-only link label inside a definition (`[^1]:[` / `·](u)` displays
+nothing there, `\n·` at root), and a long tail of one- and two-seed forms.
+
 **A fourth seed space, `pool`: corpus-seeded and coverage-guided** (2026-12-04). The other three
 generate from fixed fragments, so their reach is fixed by their source. `fuzz/evolve.ts` builds
 `fuzz/pool.json` with V8's precise block coverage of `src/` (`block-coverage.ts`: parse,

@@ -618,8 +618,17 @@ function linkDisplay(node: Node, source: string): string {
     case "comment":
     case "html":
       return "";
-    case "break":
-      return "\n";
+    case "break": {
+      // As written, with the indent after it: its span covers both.
+      const { start, end } = node.position ?? {};
+      const written =
+        start?.offset === undefined || end?.offset === undefined
+          ? ""
+          : source.slice(start.offset, end.offset);
+      return /^[ \t]*(?:\r\n|\r|\n)[ \t]*$/u.test(written)
+        ? written.replace(/^[ \t]+/u, "")
+        : "\n";
+    }
     case "tag":
       return `#${String(value ?? "")}`;
     // An image gives its destination, an embed its target as written:
@@ -2524,7 +2533,7 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
         // hold the marker, while 341 `text` projections do -- so it belongs to `text`
         // alone. The renderer makes the marker its own anchor beside the link rather than
         // content of it, which is why `mdastText` is right to emit it and wrong here.
-        `${original}=>${resolved}|${original.startsWith("[^") ? "" : linkDisplay(node, source).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
+        `${original}=>${resolved}|${/^\[\^[^\]\s]/u.test(original) ? "" : linkDisplay(node, source).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
       );
       return;
     }
@@ -3098,9 +3107,10 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       // and an astral character such as an emoji, U+2029 or two spaces is not. The `[`
       // exclusion this used to carry is the trailing-whitespace rule's job: `1. [[]]` is
       // no task because `]` follows the box. (Found by `fuzz/charclass-sweep.ts`.)
-      const marker = /^(?:[-*+]|\d{1,9}[.)])[ \t]*\[.\]$/.test(itemLine)
+      // After any indent the item's span starts at: ` 1. [x] ` is a task (live differential).
+      const marker = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]*\[.\]$/.test(itemLine)
         ? null
-        : /^(?:[-*+]|\d{1,9}[.)])\s*\[(.)\](?=[ \t])/.exec(
+        : /^[ \t]*(?:[-*+]|\d{1,9}[.)])\s*\[(.)\](?=[ \t])/.exec(
             source.slice(item.position.start.offset!),
           );
       // A ROOT item takes the same line-start clamp `sections` and `headings` already
