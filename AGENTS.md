@@ -733,7 +733,7 @@ Inside `npm test`, the gates that matter most:
 - **`parity.test.ts` is the contract** — "matches Obsidian 1.15.0 on every case marked match",
   3,469 of 3,469. If this regresses, nothing else justifies the change.
 - **`compute.test.ts`** records the positioned oracle's ceilings inline, exact counts with ids.
-  `legacy` stands at 8, every one Obsidian's cache (open items below).
+  `legacy` stands at 7, every one Obsidian's cache (open items below).
 - **`referee-spans.test.ts`** holds `referee-spans.json` to the vendored answers, so a re-sync
   without a re-recording fails.
 - **`probe-ledger.mts` / `goldens/probes.json`** — 1,697 entries asserting **drift**, not
@@ -783,7 +783,7 @@ disagreement; overwriting the 46 would have replaced corrected answers with inco
 looking exactly like an update. The gating only ever REMOVES references, which is what makes
 "take the longer list" the right merge rule. Re-run `record-referee-spans.mts` after any re-sync.
 
-### Fuzzing: four sweeps, each blind where another sees
+### Fuzzing: five sweeps, each blind where another sees
 
 | sweep                          | oracle             | where                                     | finds                                                                                                                |
 | ------------------------------ | ------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -793,6 +793,7 @@ looking exactly like an update. The gating only ever REMOVES references, which i
 | `fuzz/charclass-sweep.ts`      | Obsidian, recorded | per push (`charclass.test.ts`, golden)    | character rules the fixed grammar alphabet cannot reach                                                              |
 |                                |                    | + nightly, a fresh category sample        |                                                                                                                      |
 | `fuzz/census.ts`               | none -- properties | weekly (`census.yml`), held to a baseline | how many fail, in which families; regressions by seed; `--generator mutant` for adjacencies the grammar never writes |
+| `fuzz/live-diff.ts`            | Obsidian, live     | by hand (`obsidian-live`)                 | positions and facts on any seed space, through the cache only; thousands of documents a minute                       |
 
 **Until these fixes (after 2.0.2), the nightly job reported nothing, whatever it found.** It saved `status=$?` after
 `| tee`, which is tee's status, so the last nights' 43-56 failing seeds read as success; and it
@@ -1503,6 +1504,76 @@ fuzzing strategies found:
 Censuses (CI, on `d9d2dc9`) against round 5's baselines: structure 186 -> **184**, mutant 246 ->
 **235**, grammar 135 -> **126**, **0 new**; the baselines are that run's.
 
+**Round 7: the census widened, three ways** (2026-12-04).
+
+- **A drawn option set per seed.** The census ran five fixed configurations, and `all-off` turns
+  math off with everything else, so `strict` with `lineOffsets: false` alone was never run (round
+  6's `>` growing every format). A sixth configuration, `drawn` (`drawnOptions(seed)` in
+  `invariants.ts`), picks either preset and sets each of 18 options at random or leaves it at its
+  default. `keepUndefinedReferences` is left out: it is `legacy` only and documented as wrong for a
+  chain that renders. Same seed, same options, so a finding reproduces; cluster examples carry
+  the options. It found one family: with `keepComments: false`, removing a comment left the
+  paragraph, emphasis or strikethrough it emptied (`a %%x%%` written back read differently).
+  `stripComments` now removes such wrappers upward, under both presets.
+- **A line-ending invariant.** A document with `\n` endings is read again with `\r\n` and with
+  `\r` throughout, and the trees must match (strings normalized). `legacy` never fails it.
+  `strict` failed it in about a dozen passes that split, counted or searched lines on `\n` alone;
+  `line-map.ts` gained `lineEndAt`, `lineStartOf` and `lineNumberAt`, and each pass uses them.
+  The largest family, 713 grammar and 2,437 structure seeds, was the reading pass's inserted
+  blank line: written `\n` after a lone `\r`, the two made one `\r\n` and no blank line, so a
+  lazy `%%` stayed in its quote (`>a` / ` %%`). The invariant's own `shapeOf` also split a
+  comment's lines on `\n` alone. Left, about 0.8% of `structure` seeds, all `strict`, all lone
+  `\r`: comment passes beside indented code, a callout title over a lazy line, a literal URL on
+  a lazy line, the multi-line `$$` span family.
+- **A small census on every pull request** touching `src/`, the fuzz harness, a census baseline or
+  the workflow: grammar and mutant 0-19,999 and structure 0-4,999, one job each, about five
+  minutes, held to the committed baselines over their own range (no candidate baseline: a partial
+  range's would drop every entry outside it). On failure, up to five new seeds per space go
+  through `regress.ts --against origin/main` into the job summary (`census.ts` writes them to
+  `fresh.json`). The full census still runs weekly and by hand.
+
+The new invariant and configuration needed a baseline reset (CI, on `18916bf`): grammar 126 ->
+**916** failing seeds, mutant 235 -> **1,326**, structure 184 -> **837**. Every seed new against
+round 6's baselines was a `drawn` configuration or the line-ending kind; none was new on an old
+kind under a fixed configuration. Before the reading pass's `\r` fix the same run read 1,352,
+1,873 and 2,719.
+
+**The live differential: generated documents against Obsidian's cache** (2026-12-04).
+`fuzz/live-diff.ts <from> <count> --generator <g>` asks the live `metadataCache` (through
+`obsidian-live`) for each document and compares with `computeOurs` under both legacy profiles, as
+`compute.test.ts` does for the recorded cases. It uses the probe plugin's FILE channel
+(`probe-channel.ts`: a request file in, a response file out), so there is no `obsidian eval`
+argument and no size ceiling: 2,000 documents take about four seconds, and shrinking pools every
+failing document's candidates into one exchange a round. Over seeds 0-2,999 it found structure
+610 and mutant 291 diverging. Every cause was the projection, not the parse; each was settled with
+probes first:
+
+- **Block ids are read off the tree**, not the raw line: a text node that ends its parent and ends
+  in `^id`, the caret starting the node, after whitespace, or after an escape (read off the
+  source, since the tree joins text across it). So a construct ending at the caret frees it
+  (`[x](u)^a`, `$x$^a`, `#t^a`), and so do a quote's prefix (`>^a`), a cell's start (`|^a|`) and
+  a comment's body (`%%^a%%`), while `~^a`, `[]^a`, `[^a](` with no link and `[1]: ^a` register
+  nothing, and `^blk$x^2$` neither (the text must end its parent). A `]` run after `\[^1` still
+  needs a bracket left open. The raw-line scan this replaced carried eight special cases for
+  closers; the tree rule covers them and changed no recorded case.
+- **A link's display** is its label as written, untrimmed (`[\na](u)` displays `\na`), a formula's
+  or code's content (`[$x$](u)` displays `x`), an image's url, an embed's target without its alias,
+  a wikilink's own display, and nothing for a footnote reference, a comment or HTML; a trailing
+  line ending goes, and a `[^` label displays nothing.
+- **A box followed by whitespace is a task**, with nothing after it (`- [ ] `); `- [ ]` alone is not.
+- **A list inside a footnote definition is indexed as a root list**, at its own column, `parent`
+  the negative of its line. The collector skipped every such list, for a micromark-era pass.
+- **An unclosed `$$` block whose last line ends in `$$`** (`$$` / `$2$$`) runs to the end of the note.
+- **An inline footnote's links, embeds and tags are indexed after the rest of the note.** That was
+  `fuzz/embed/75`, recorded as an ordering outlier "that must not be chased": the positioned
+  oracle's recorded divergences 8 -> **7**.
+
+After: structure **271** diverge, mutant **103**. Left, not chased yet: wikilink displays with
+empty or doubled parts (`[[a##]]`, `[[#\]]`, `[[| ]]`), a continuation indent inside a link
+label (`[a` / `··b](u)` keeps it; the tree does not), list items under an empty item
+(`-` / `--` / ` `), and two cache defects: `^[^a]` registers `a` at a zero-length span past the
+text, and `+` / ` 2)` puts the nested item in a root list of its own (recorded above).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
@@ -1881,9 +1952,10 @@ unit test "reads a tag's characters as Obsidian does", which fails on the old cl
    where our position is the true one (must not fix); 4 carry references only the corrected
    answers have, inside code or an unclosed fence (`reproducers.json#852` is the one 1.x got
    right).
-4. **The positioned oracle's 8** — all Obsidian's cache: 2 P1, a garbled embed inside an
-   unclosed `%%`, two phantom block ids past the text, one embed ordering, and an empty item
-   whose own rendering nests the next one as we do.
+4. **The positioned oracle's 7** — all Obsidian's cache: 2 P1, a garbled embed inside an
+   unclosed `%%`, two phantom block ids past the text, and an empty item whose own rendering
+   nests the next one as we do. (The embed ordering was the inline-note rule; see "The live
+   differential".)
 5. **`normalize.ts`** carries compensations for micromark's offsets. Only rp8 trees reach it now
    (every gate runs the `legacy` profiles), and two compensations already had to be generalised
    because they broke rp8 positions that were right. Simplifying it is safe but unmeasured.

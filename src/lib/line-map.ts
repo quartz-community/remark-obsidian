@@ -138,3 +138,42 @@ export function shiftByMap(node: unknown, map: LineMap, from: number): void {
 export function paragraphSlice(slice: string): string {
   return slice.replace(/(\r?\n)[ \t]*(?:>[ \t]?)*[ \t]*/gu, "$1");
 }
+
+/**
+ * The first line ending at or after `from` -- `\r\n`, `\r` or `\n`, as micromark ends a line
+ * (CommonMark 2.1) -- as its offset and length, or `undefined`.
+ */
+export function lineEndAt(
+  source: string,
+  from: number,
+): { at: number; length: number } | undefined {
+  for (let at = from; at < source.length; at += 1) {
+    if (source[at] === "\n") return { at, length: 1 };
+    if (source[at] === "\r") {
+      return { at, length: source[at + 1] === "\n" ? 2 : 1 };
+    }
+  }
+  return undefined;
+}
+
+/** Where the line holding `offset` starts, after any of the three line endings. */
+export function lineStartOf(source: string, offset: number): number {
+  for (let at = offset - 1; at >= 0; at -= 1) {
+    if (source[at] === "\n" || source[at] === "\r") return at + 1;
+  }
+  return 0;
+}
+
+/** The 1-based line holding `offset`, counting `\r\n` as one line ending. */
+export function lineNumberAt(source: string, offset: number): number {
+  let line = 1;
+  for (let at = 0; at < offset; at += 1) {
+    if (
+      source[at] === "\r" ||
+      (source[at] === "\n" && source[at - 1] !== "\r")
+    ) {
+      line += 1;
+    }
+  }
+  return line;
+}

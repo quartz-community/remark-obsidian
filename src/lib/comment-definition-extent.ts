@@ -2,7 +2,7 @@ import type { FootnoteDefinition, Root, RootContent } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
 
-import { mapLines, shiftByMap } from "./line-map.js";
+import { mapLines, shiftByMap, splitLines } from "./line-map.js";
 
 const MARKER = "%%";
 /** A line holding nothing, allowing a container's own prefix on it. */
@@ -104,14 +104,17 @@ export function commentDefinitionExtentTransform(
         continue;
       }
 
-      const lines = source.slice(from, end).split("\n");
+      // Lines as micromark ends them: `\r\n`, `\r` or `\n`.
+      const { lines, endings } = splitLines(source.slice(from, end));
+      const through = (count: number): number =>
+        lines.slice(0, count).join("").length +
+        endings.slice(0, count).join("").length;
       const blank = lines.findIndex(
         (line, offset) => offset > 0 && BLANK.test(line),
       );
       if (blank === -1) continue;
 
-      const kept = lines.slice(0, blank).join("\n");
-      const cut = from + kept.length;
+      const cut = from + through(blank) - (endings[blank - 1]?.length ?? 0);
       comment.value = source.slice(from + MARKER.length, cut);
       if (comment.position) {
         comment.position.end = { ...comment.position.end, offset: cut };
@@ -122,7 +125,7 @@ export function commentDefinitionExtentTransform(
       }
 
       // Whatever sat past the blank line is its own block, beside the definition.
-      const tailFrom = from + lines.slice(0, blank + 1).join("\n").length + 1;
+      const tailFrom = from + through(blank + 1);
       if (tailFrom >= end) continue;
       const map = mapLines(source, tailFrom, end, startLine + blank + 1);
       const tail = reparse(map.text);

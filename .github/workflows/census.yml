@@ -33,12 +33,26 @@ name: Invariant census
 #   gh workflow run census.yml --ref <branch>
 #   gh run download <run-id> -n census-merged -D <dir>   # reports and candidate baselines
 #
-# Not on push: thirty jobs hold every runner the organisation has for the run, and CI on other
-# pull requests would queue behind them. A newer run on the same ref cancels an older one.
+# Not on push: nineteen jobs hold nearly every runner the organisation has for the run, and CI
+# on other pull requests would queue behind them. A newer run on the same ref cancels an older
+# one.
+#
+# On a pull request that touches the parser, the writer or the census, a small census runs
+# instead: one job per seed space, grammar and mutant 0-19,999 and structure 0-4,999 (about five
+# minutes), each held to the committed baseline over its own range. Any new seed is then shrunk
+# against `main` by `regress.ts` (up to five per space), to the form that fails here and passes
+# there, in the job summary. The last rounds' regressions all surfaced only in a full census run
+# by hand; this catches the dense ones before review.
 
 on:
   schedule:
     - cron: "0 3 * * 0"
+  pull_request:
+    paths:
+      - "src/**"
+      - "test/parity/fuzz/**"
+      - "test/parity/goldens/census-*.json"
+      - ".github/workflows/census.yml"
   workflow_dispatch:
     inputs:
       generators:
@@ -61,11 +75,13 @@ jobs:
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       generators: ${{ steps.plan.outputs.generators }}
+      counts: ${{ steps.plan.outputs.counts }}
     steps:
       - id: plan
         env:
           GENERATORS: ${{ inputs.generators || 'grammar,mutant,structure' }}
-          SHARDS: ${{ inputs.shards || '19' }}
+          SHARDS: ${{ github.event_name == 'pull_request' && '3' || inputs.shards || '19' }}
+          SMALL: ${{ github.event_name == 'pull_request' }}
         run: |
           node - <<'EOF' >> "$GITHUB_OUTPUT"
           // Range and measured cost per seed space (runner-seconds over its whole range).
@@ -74,6 +90,12 @@ jobs:
             mutant: { count: 1000000, cost: 10500 },
             structure: { count: 100000, cost: 4100 },
           };
+          // A pull request's census: the start of each range, one job each, about five minutes.
+          if (process.env.SMALL === "true") {
+            SPACES.grammar = { count: 20000, cost: 1 };
+            SPACES.mutant = { count: 20000, cost: 1 };
+            SPACES.structure = { count: 5000, cost: 1 };
+          }
           const chosen = process.env.GENERATORS.split(",").map((g) => g.trim()).filter(Boolean);
           for (const g of chosen) if (!SPACES[g]) throw new Error(`unknown generator ${g}`);
           const total = Number(process.env.SHARDS);
@@ -89,6 +111,9 @@ jobs:
           }
           console.log(`shards=${JSON.stringify(shards)}`);
           console.log(`generators=${JSON.stringify(chosen)}`);
+          console.log(
+            `counts=${JSON.stringify(Object.fromEntries(chosen.map((g) => [g, SPACES[g].count])))}`,
+          );
           EOF
 
   census:
@@ -138,7 +163,10 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+      # Full history, so `regress.ts` can check `main` out beside this commit.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -155,14 +183,22 @@ jobs:
       - name: Merge
         env:
           GENERATORS: ${{ join(fromJson(needs.plan.outputs.generators), ' ') }}
+          COUNTS: ${{ needs.plan.outputs.counts }}
+          SMALL: ${{ github.event_name == 'pull_request' }}
         run: |
           status=0
           for generator in $GENERATORS; do
             case "$generator" in
-              grammar) count=1000000; baseline=test/parity/goldens/census-baseline.json ;;
-              mutant) count=1000000; baseline=test/parity/goldens/census-mutant-baseline.json ;;
-              structure) count=100000; baseline=test/parity/goldens/census-structure-baseline.json ;;
+              grammar) baseline=test/parity/goldens/census-baseline.json ;;
+              mutant) baseline=test/parity/goldens/census-mutant-baseline.json ;;
+              structure) baseline=test/parity/goldens/census-structure-baseline.json ;;
             esac
+            count=$(node -e "console.log(JSON.parse(process.env.COUNTS)['$generator'])")
+            # A partial range's candidate would drop every baseline entry outside it.
+            update=()
+            if [ "$SMALL" != true ]; then
+              update=(--update-baseline merged/"$generator"/candidate-baseline.json)
+            fi
             dirs=$(ls -d shards/census-"$generator"-* | sort -V | paste -sd, -)
             expected=$(echo '${{ needs.plan.outputs.shards }}' | node -e \
               "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).filter(x=>x.generator==='$generator').length))")
@@ -175,11 +211,34 @@ jobs:
             fi
             npx tsx --conditions=development test/parity/fuzz/census.ts 0 "$count" \
               --generator "$generator" --merge "$dirs" --out merged/"$generator" \
-              --baseline "$baseline" \
-              --update-baseline merged/"$generator"/candidate-baseline.json || status=1
+              --baseline "$baseline" "${update[@]}" || status=1
             cat merged/"$generator"/report.md >> "$GITHUB_STEP_SUMMARY"
           done
           exit "$status"
+
+      # A pull request's new seeds, each shrunk to the form that fails here and passes on `main`
+      # (`regress.ts`, about 45 seconds a seed; up to five per seed space).
+      - name: Shrink new seeds against main
+        if: ${{ failure() && github.event_name == 'pull_request' }}
+        env:
+          GENERATORS: ${{ join(fromJson(needs.plan.outputs.generators), ' ') }}
+        run: |
+          {
+            echo "## New seeds, shrunk against main"
+            echo
+            for generator in $GENERATORS; do
+              file=merged/"$generator"/fresh.json
+              [ -f "$file" ] || continue
+              seeds=$(node -e "console.log(JSON.parse(require('fs').readFileSync('$file','utf8')).slice(0,5).join(' '))")
+              [ -n "$seeds" ] || continue
+              echo "### $generator"
+              echo
+              echo '```'
+              npx tsx --conditions=development test/parity/fuzz/regress.ts \
+                --against origin/main --generator "$generator" $seeds || true
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()

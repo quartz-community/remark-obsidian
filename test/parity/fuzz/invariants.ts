@@ -57,6 +57,69 @@ export const CONFIGS: Readonly<Record<string, RemarkObsidianOptions>> = {
   },
 };
 
+/**
+ * Options the `drawn` census configuration may set. `keepUndefinedReferences` is left out: its
+ * docs say not to use it in a chain that renders, and the invariants render.
+ */
+const DRAWABLE = [
+  "wikilinks",
+  "highlights",
+  "comments",
+  "tags",
+  "customTaskChars",
+  "math",
+  "frontmatter",
+  "keepComments",
+  "parseComments",
+  "lineOffsets",
+  "readsPastEnd",
+  "bareFootnoteRefs",
+  "inlineFootnotes",
+  "inertFootnoteRefs",
+  "callouts",
+  "positionedBreaks",
+  "escapedLineBreaks",
+  "bomOffsets",
+] as const;
+
+/**
+ * The `drawn` configuration's options for `seed`: either preset, and each drawable option left
+ * at its default or, three times in ten, set at random. Drawn from the seed alone, so a seed
+ * still names one document and one option set (a fixed `CONFIGS` entry missed what only an
+ * option combination breaks: `strict` with `lineOffsets: false`, round 6).
+ */
+export function drawnOptions(seed: number): RemarkObsidianOptions {
+  let state = (seed ^ 0x9e3779b9) >>> 0;
+  const next = (): number => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let x = state;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const options: Record<string, unknown> = {
+    preset: next() < 0.5 ? "legacy" : "strict",
+  };
+  for (const name of DRAWABLE) {
+    if (next() < 0.3) options[name] = next() < 0.5;
+  }
+  return options as RemarkObsidianOptions;
+}
+
+/** A census configuration's options: a fixed `CONFIGS` entry, or `drawn` for `seed`. */
+export function optionsFor(
+  config: string,
+  seed: number,
+): RemarkObsidianOptions {
+  return config === "drawn" ? drawnOptions(seed) : CONFIGS[config]!;
+}
+
+/** Every configuration the census runs, `drawn` last. */
+export const CENSUS_CONFIGS: readonly string[] = [
+  ...Object.keys(CONFIGS),
+  "drawn",
+];
+
 /** Formatting passes a document may take to settle; the round-trip gate allows a second. */
 const SETTLE = 4;
 
@@ -105,6 +168,31 @@ export async function invariantViolations(
     found.push(`content model: ${kind}`);
   for (const kind of new Set(violationsOf(markdown, tree)))
     found.push(`span: ${kind}`);
+
+  // Line endings are line endings: the document read with `\r\n` or with `\r` holds the tree
+  // it holds with `\n` (CommonMark 2.1), values compared with their line endings normalized.
+  // Mutation inserts a single `\r` here and there and never converts a document, so a pass
+  // splitting on `\n` alone went unseen (`[^2]:---` / `b`, round 6).
+  if (/\n/u.test(markdown) && !/\r/u.test(markdown)) {
+    const normal = (node: Node) =>
+      JSON.stringify(shapeOf(node), (_key, value: unknown) =>
+        typeof value === "string" ? value.replace(/\r\n?/gu, "\n") : value,
+      );
+    const expected = normal(tree);
+    for (const [ending, name] of [
+      ["\r\n", "crlf"],
+      ["\r", "cr"],
+    ] as const) {
+      const other = markdown.replace(/\n/gu, ending);
+      try {
+        if (normal(parser.runSync(parser.parse(other), other)) !== expected) {
+          found.push(`line endings: ${name} changes the tree`);
+        }
+      } catch {
+        found.push(`line endings: ${name} throws`);
+      }
+    }
+  }
 
   // A formula renders from `data.hChildren`, never from `value`.
   visit(tree, (node) => {
@@ -230,7 +318,7 @@ export function shapeOf(node: Node): unknown {
     return {
       type: "comment",
       value: String(rest.value ?? "")
-        .split("\n")
+        .split(/\r\n|\r|\n/u)
         .map((line, index, lines) =>
           index > 0 && index < lines.length - 1 && /^[ \t]+$/u.test(line)
             ? ""

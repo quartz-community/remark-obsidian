@@ -37,13 +37,16 @@ export function footnoteCodeBlankLinesTransform(tree: Root): void {
     visit(definition, (node) => {
       if (node.type !== "code" && node.type !== "math") return;
       const block = node as Code | (Omit<Code, "type"> & { type: "math" });
-      if (!/\n|^[ \t]+$/u.test(block.value)) return;
+      if (!/[\r\n]|^[ \t]+$/u.test(block.value)) return;
+      // At every line ending, each kept as written (a line-ending invariant, round 7).
       const value = block.value
-        .split("\n")
-        .map((line) =>
-          /^[ \t]+$/u.test(line) ? dedent(line, DEFINITION_INDENT) : line,
+        .split(/(\r\n|\r|\n)/u)
+        .map((part, index) =>
+          index % 2 === 0 && /^[ \t]+$/u.test(part)
+            ? dedent(part, DEFINITION_INDENT)
+            : part,
         )
-        .join("\n");
+        .join("");
       if (value === block.value) return;
       // A formula renders from its hint, not its `value`, so both are written together.
       if (block.type === "math") setMathValue(block, value);

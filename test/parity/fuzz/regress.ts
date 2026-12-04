@@ -5,7 +5,12 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { CONFIGS, invariantViolations } from "./invariants.js";
+import {
+  CENSUS_CONFIGS,
+  invariantViolations,
+  optionsFor,
+} from "./invariants.js";
+import type { RemarkObsidianOptions } from "../../../src/index.js";
 import { GENERATORS } from "./mutate.js";
 import { candidates, finerCandidates, generalize } from "./shrink.js";
 
@@ -28,7 +33,7 @@ import { candidates, finerCandidates, generalize } from "./shrink.js";
  */
 
 interface Asker {
-  ask(markdown: string, config: string): Promise<string[]>;
+  ask(markdown: string, options: RemarkObsidianOptions): Promise<string[]>;
   close(): void;
 }
 
@@ -39,16 +44,14 @@ async function serve(worktree: string) {
   )) as typeof import("./invariants.js");
   const lines = readline.createInterface({ input: process.stdin });
   for await (const line of lines) {
-    const { markdown, config } = JSON.parse(line) as {
+    // The options themselves, resolved here: an older checkout has no `drawn` configuration.
+    const { markdown, options } = JSON.parse(line) as {
       markdown: string;
-      config: string;
+      options: RemarkObsidianOptions;
     };
     let kinds: string[];
     try {
-      kinds = await module.invariantViolations(
-        markdown,
-        module.CONFIGS[config]!,
-      );
+      kinds = await module.invariantViolations(markdown, options);
     } catch (error) {
       kinds = [`harness threw: ${String(error).slice(0, 80)}`];
     }
@@ -67,10 +70,10 @@ function baselineAsker(worktree: string): Asker {
   const waiting: ((kinds: string[]) => void)[] = [];
   answers.on("line", (line) => waiting.shift()?.(JSON.parse(line) as string[]));
   return {
-    ask(markdown, config) {
+    ask(markdown, options) {
       return new Promise((resolve) => {
         waiting.push(resolve);
-        child.stdin!.write(`${JSON.stringify({ markdown, config })}\n`);
+        child.stdin!.write(`${JSON.stringify({ markdown, options })}\n`);
       });
     },
     close() {
@@ -79,9 +82,9 @@ function baselineAsker(worktree: string): Asker {
   };
 }
 
-const here = async (markdown: string, config: string) => {
+const here = async (markdown: string, options: RemarkObsidianOptions) => {
   try {
-    return await invariantViolations(markdown, CONFIGS[config]!);
+    return await invariantViolations(markdown, options);
   } catch (error) {
     return [`harness threw: ${String(error).slice(0, 80)}`];
   }
@@ -90,13 +93,13 @@ const here = async (markdown: string, config: string) => {
 /** Shrink `markdown`, which fails `kind` here and not there, keeping that difference. */
 async function shrinkNew(
   markdown: string,
-  config: string,
+  options: RemarkObsidianOptions,
   kind: string,
   there: Asker,
 ): Promise<{ minimal: string; general: string }> {
   const fails = async (text: string) =>
-    (await here(text, config)).includes(kind) &&
-    !(await there.ask(text, config)).includes(kind);
+    (await here(text, options)).includes(kind) &&
+    !(await there.ask(text, options)).includes(kind);
   let form = markdown;
   for (const reductions of [candidates, finerCandidates]) {
     for (let shrunk = true, rounds = 0; shrunk && rounds < 400; rounds++) {
@@ -153,11 +156,12 @@ async function main() {
   try {
     for (const seed of seeds) {
       const markdown = GENERATORS[generator]!(seed);
-      for (const config of Object.keys(CONFIGS)) {
-        const now = await here(markdown, config);
-        const before = new Set(await there.ask(markdown, config));
+      for (const config of CENSUS_CONFIGS) {
+        const options = optionsFor(config, seed);
+        const now = await here(markdown, options);
+        const before = new Set(await there.ask(markdown, options));
         for (const kind of now.filter((k) => !before.has(k))) {
-          const found = await shrinkNew(markdown, config, kind, there);
+          const found = await shrinkNew(markdown, options, kind, there);
           lines.push(
             `${seed} ${config} ${kind}: ${JSON.stringify(found.minimal)} -> ${JSON.stringify(found.general)}`,
           );

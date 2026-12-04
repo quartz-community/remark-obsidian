@@ -1,6 +1,6 @@
 import type { Root, RootContent } from "mdast";
 import type { Node } from "unist";
-import { mapLines } from "./line-map.js";
+import { lineEndAt, lineNumberAt, lineStartOf, mapLines } from "./line-map.js";
 
 const MARKER = "%%";
 
@@ -129,7 +129,7 @@ export function quoteCommentLazyTransform(tree: Root, source: string): void {
       source,
       from + MARKER.length,
       reach,
-      source.slice(0, from).split("\n").length,
+      lineNumberAt(source, from),
       depth,
     ).text;
     const close = body.indexOf(MARKER);
@@ -200,22 +200,27 @@ function commentPath(
  * continue a paragraph, or the end of the source.
  */
 function containerBound(source: string, from: number): number {
-  let at = source.indexOf("\n", from);
-  if (at === -1) return source.length;
-  at += 1;
+  // At every line ending, `\r` and `\r\n` too (a line-ending invariant, round 7).
+  const first = lineEndAt(source, from);
+  if (!first) return source.length;
+  let previous = first.at;
+  let at = first.at + first.length;
   while (at < source.length) {
-    const nl = source.indexOf("\n", at);
-    const end = nl === -1 ? source.length : nl;
+    const ending = lineEndAt(source, at);
+    const end = ending ? ending.at : source.length;
     const line = source.slice(at, end);
-    if (line.trim() === "" || ENDS_CONTAINER.test(line)) return at - 1;
-    if (nl === -1) return source.length;
+    if (line.trim() === "" || ENDS_CONTAINER.test(line)) return previous;
+    if (!ending) return source.length;
     // A lazy line over a setext underline is a heading at root, which ends the quote above:
     // `> > %%note` / `note%%` / `---` is a comment and a heading `note%%`, as `legacy` reads it
     // and Obsidian renders it (found by `fuzz/invariant-sweep.ts`).
-    const belowEnd = source.indexOf("\n", nl + 1);
-    const below = source.slice(nl + 1, belowEnd === -1 ? undefined : belowEnd);
-    if (!/^[ \t]*>/u.test(line) && SETEXT_UNDERLINE.test(below)) return at - 1;
-    at = nl + 1;
+    const next = ending.at + ending.length;
+    const belowEnding = lineEndAt(source, next);
+    const below = source.slice(next, belowEnding ? belowEnding.at : undefined);
+    if (!/^[ \t]*>/u.test(line) && SETEXT_UNDERLINE.test(below))
+      return previous;
+    previous = ending.at;
+    at = next;
   }
   return trimmed(source, from);
 }
@@ -241,11 +246,9 @@ function pointOf(
   source: string,
   offset: number,
 ): { line: number; column: number; offset: number } {
-  const before = source.slice(0, offset);
-  const line = before.split("\n").length;
   return {
-    line,
-    column: offset - (before.lastIndexOf("\n") + 1) + 1,
+    line: lineNumberAt(source, offset),
+    column: offset - lineStartOf(source, offset) + 1,
     offset,
   };
 }

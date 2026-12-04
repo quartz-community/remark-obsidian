@@ -1351,7 +1351,8 @@ function applyEdits(
       );
       cursor += 1;
     } else {
-      const blank = `${edit.text}\n`;
+      // After a lone `\r`, a `\n` would join it into one `\r\n`, and no blank line goes in.
+      const blank = `${edit.text}${text.endsWith("\r") ? "\r" : "\n"}`;
       insertions.push({
         at: text.length,
         length: blank.length,

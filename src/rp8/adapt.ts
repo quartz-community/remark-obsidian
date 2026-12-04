@@ -279,6 +279,22 @@ function convertTree(root: Node8, ctx: Context): Node8 {
   }
 }
 
+/** The node types a dropped comment can leave empty. */
+const EMPTIED = new Set([
+  "paragraph",
+  "emphasis",
+  "strong",
+  "delete",
+  "highlight",
+]);
+
+/** Whether `node` holds a `%%` comment anywhere below it. */
+function holdsComment(node: Node8): boolean {
+  return (node.children ?? []).some(
+    (child) => child.type === "percentComment" || holdsComment(child),
+  );
+}
+
 function convert(
   node: Node8,
   ctx: Context,
@@ -288,6 +304,19 @@ function convert(
   const { doc } = ctx;
   const position = at(node);
   const kids = () => converted;
+  // A paragraph or inline wrapper that held only comments, which `keepComments: false` drops,
+  // goes too: left empty it was a node no writing spells (`%%x%%` alone on a line, `*%%x%%*`;
+  // found by drawing option sets per census seed). Not an empty one that held nothing:
+  // remark-parse 8 reads `~~~~` as empty strikethrough.
+  if (
+    !ctx.options.keepComments &&
+    EMPTIED.has(node.type) &&
+    converted.length === 0 &&
+    (node.children?.length ?? 0) > 0 &&
+    holdsComment(node)
+  ) {
+    return [];
+  }
 
   switch (node.type) {
     case "footnoteReference":

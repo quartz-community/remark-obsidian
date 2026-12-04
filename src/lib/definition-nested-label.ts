@@ -1,3 +1,4 @@
+import { splitLines } from "./line-map.js";
 import type { Root, RootContent, Text } from "mdast";
 
 const LABEL = / {4}\[\^/u;
@@ -62,7 +63,8 @@ export function definitionNestedLabelTransform(
   tree: Root,
   source: string,
 ): void {
-  const lines = source.split("\n");
+  // Lines as positions count them, `\r` and `\r\n` too (a line-ending invariant, round 7).
+  const { lines } = splitLines(source);
   for (let guard = 0; guard < 32; guard++) {
     const target = find(tree as unknown as Parent, false, lines);
     if (!target) return;
