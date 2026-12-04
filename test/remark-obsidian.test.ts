@@ -4976,6 +4976,13 @@ describe("census families, round 10 (the pool seed space)", () => {
     ["strict", {}, "[1]:a\n    <!-->\n"],
     // A last-line `$$` in a definition inside a list item (strict).
     ["strict", {}, "1. [^a]:$\n    $$\n"],
+    // A formula over lines holding `$` is asked of the reader (legacy).
+    ["legacy", {}, "$$$\\$$\n$$a$\n"],
+    // A break opening a highlight is written `\` + line ending (both presets).
+    ["strict", {}, "==\\\na==\n"],
+    ["legacy", {}, "==\\\na==\n"],
+    // A lazy `[^]:a` under a title re-read as a heading stays text (strict).
+    ["strict", {}, ">[!a] #\n[^]:a\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
