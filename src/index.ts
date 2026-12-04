@@ -396,9 +396,18 @@ function displayAwareMathToMarkdown(
           // each format where its tabs settled (structure seed 2211): left by decision. Nor on
           // a last line of whitespace alone, the closer's indent: `strict` closes `$a` / `⇥$`
           // after a tab and not after spaces (mutant and structure census seeds).
-          node.value.trim() === "" || offset + match.length === whole.length
-            ? ending + indent
-            : ending + indent.replaceAll("\t", "    "),
+          // That is the `$` fence's: a `$$` closer after a tab is written four columns in like
+          // any line, since after `> ` the tab reaches three and `$$` opened a block there
+          // (`>a$$a` / `⇥$$`, `pool` census seeds).
+          // Only an indent of tabs alone: spaces before it lose a column each format inside a
+          // definition in a list item, where a tab settles (structure seed 2211).
+          offset + match.length === whole.length
+            ? fence === "$" || !/^\t+$/u.test(indent)
+              ? ending + indent
+              : ending + indent.replaceAll("\t", "    ")
+            : node.value.trim() === ""
+              ? ending + indent
+              : ending + indent.replaceAll("\t", "    "),
       );
     // Padded where both ends hold whitespace, as below, for a formula holding a `$` too: the
     // default handler wrote `a$$ $ $$` for ` $ `, which reads back `$` (a `structure` census

@@ -15,3 +15,5 @@ Formatting keeps a few more shapes: a run of whitespace closing emphasis before 
 A `#` straight after a tag keeps its escape (`#a\#a` came back as two tags), and a footnote definition over lines under an empty callout title is written below the title, where it keeps its lines, rather than on it (`strict`).
 
 Under `legacy`, an upper-case `HTTP://` after a character the writer escapes stays text, as remark-parse 8 read it (`<HTTP://a.a` came back a link).
+
+A `$$` formula whose closing line is indented with tabs alone, as on a lazy line under a quote, has that indent written as spaces, so the closer stays inside the paragraph rather than opening a math block (`>a$$a` / `⇥$$`).

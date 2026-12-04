@@ -4739,6 +4739,10 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["strict", {}, ">[!a] \n>[^a]:a\n$\n"],
     // An upper-case protocol after an escaped character stays text (legacy).
     ["legacy", {}, "<HTTP://a.a\n"],
+    // A `$$` formula's closer after a tab, on a lazy line under a quote (strict).
+    ["strict", {}, ">$$\n\t$$\n\t$$\n"],
+    ["strict", {}, ">a$$a\n\t$$\n"],
+    ["strict", {}, ">a$$\n\t$$\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
