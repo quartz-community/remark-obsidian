@@ -54,7 +54,8 @@ function locate(
           .join(""),
       )
       .map((line) => `(${line})`)
-      .join("(?:\\r\\n|\\r|\\n)[ \\t]*(?:>[ \\t]?)*[ \\t]*"),
+      // Whitespace around each marker: a quote inside a definition inside one is `>·····>`.
+      .join("(?:\\r\\n|\\r|\\n)[ \\t]*(?:>[ \\t]*)*"),
     "gu",
   );
   pattern.lastIndex = cursor;

@@ -4682,6 +4682,9 @@ describe("census families, round 8 (the pool seed space)", () => {
     "[^http://.p]\n[$]\n[$\n",
     ">- a\n[^http://.p]\n",
     "[^http://.p]\n x\n",
+    // A quote inside a definition inside a quote: whitespace between the markers.
+    "2) >[^a]:>a\n   >  [^http://.a]\n",
+    ">>>-\n>>>   >a\n>  [^http://.a]\n",
   ])("keeps a bare reference to a URL in %j (quartz-strict)", async (md) => {
     expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
       [],
