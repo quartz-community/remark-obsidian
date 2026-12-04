@@ -407,6 +407,21 @@ export function textToMarkdown(
             ? EDGE_TAB
             : EDGE_SPACE;
         }
+        // And whitespace between attention and a tag, as stand-ins too: encoded after a closer
+        // whose flanking needed the line ending inside it encoded, `**a` / `**⇥#a` came back
+        // `**a&#xA;**&#x9;#a`, and no tag follows a reference (561 `pool` census seeds).
+        if (
+          legacy &&
+          next?.type === "tag" &&
+          /^[ \t]+$/u.test((node as { value: string }).value) &&
+          (previous?.type === "emphasis" || previous?.type === "strong")
+        ) {
+          const value = (node as { value: string }).value;
+          // The character against the closer only: the encoder spells nothing further out.
+          return (
+            (value.startsWith("\t") ? EDGE_TAB : EDGE_SPACE) + value.slice(1)
+          );
+        }
         // And trailing whitespace closing emphasis or strong before a line break and a tag:
         // encoded, the closer's flanking made the encoder spell the line ending `&#xA;` too,
         // which a tag cannot follow (`*a *` / `#a`: mutant census seeds). remark-parse 8 closes

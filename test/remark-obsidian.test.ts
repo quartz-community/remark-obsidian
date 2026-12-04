@@ -4637,6 +4637,15 @@ describe("census families, round 8 (the pool seed space)", () => {
     // A block comment on a callout's title line ends with the line.
     ["strict", ">[!a] [^a]:%%\n"],
     ["legacy", ">[!a] [^a]:%%\n"],
+    // A label under a list rule 2 dissolves into a definition's text is a definition (strict).
+    ["strict", "[^a]:a\n2)\ta\n[^a]:\n"],
+    // A link label ends a definition only as a link definition (strict).
+    ["strict", "[^a]: \n[a]:\n"],
+    // Whitespace between attention and a tag stays whitespace (legacy).
+    ["legacy", "**a\n**\t#a\n"],
+    ["legacy", "**a\n** #a\n"],
+    // A lifted `%%` takes what follows it out of every container (strict).
+    ["strict", "- [^a]:a\n%%\n  a\n"],
   ] as const)("%s: formats %j keeping it", async (config, md) => {
     expect(
       (await invariantViolations(md, CONFIGS[config]!)).filter(
