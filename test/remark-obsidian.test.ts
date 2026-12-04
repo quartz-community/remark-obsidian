@@ -4976,6 +4976,8 @@ describe("census families, round 10 (the pool seed space)", () => {
     ["strict", {}, "[1]:a\n    <!-->\n"],
     // A last-line `$$` in a definition inside a list item (strict).
     ["strict", {}, "1. [^a]:$\n    $$\n"],
+    // Not one a paragraph above makes text: its `$$` closes the paragraph's span (strict).
+    ["strict", {}, "- a$$\n[^a]:$$\n"],
     // A formula over lines holding `$` is asked of the reader (legacy).
     ["legacy", {}, "$$$\\$$\n$$a$\n"],
     // A break opening a highlight is written `\` + line ending (both presets).

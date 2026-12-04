@@ -401,8 +401,13 @@ function detect(
     // And for a definition's last line inside a list item: `1. [^a]: $` / `········$$` holds
     // `\n` and text `$`, as `legacy` reads it, where at root the definition's `$$` is a block
     // under both presets (11 `pool` census seeds).
+    // Only a definition opening its item: one under a paragraph (`- a$$` / `  [^a]:$$`) is that
+    // paragraph's text by rule 1, decided in the same round, and its `$$` closes the paragraph's
+    // span (1 `pool` census seed).
     const itemDefinition =
-      parent?.type === "footnoteDefinition" && item !== undefined;
+      parent?.type === "footnoteDefinition" &&
+      item !== undefined &&
+      (item as Parent).children[0] === parent;
     if (
       (!inDefinition || itemDefinition) &&
       node.type === "math" &&
