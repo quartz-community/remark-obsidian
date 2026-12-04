@@ -4660,6 +4660,18 @@ describe("census families, round 8 (the pool seed space)", () => {
     ).toEqual([]);
   });
 
+  it("keeps a line's leading whitespace before a tag raw (legacy, positionedBreaks off)", async () => {
+    for (const md of ["a\n #a\n", "[\n #a\n", "a\n\t#a\n"]) {
+      expect(
+        await invariantViolations(md, {
+          preset: "legacy",
+          positionedBreaks: false,
+        }),
+        md,
+      ).toEqual([]);
+    }
+  });
+
   it("writes a break closing emphasis without a backslash, escapedLineBreaks or not", async () => {
     for (const md of ["_é\n_\n", "*=\n*=\n"]) {
       expect(
@@ -4790,6 +4802,8 @@ describe("strict reads \\r and \\r\\n as it reads \\n (round 7)", () => {
     ["strict", " [^a]:a\n%%\n"],
     ["strict", "\ta\n```\n"],
     ["strict", "1. [^a]:\n   $$\n\n\n$$\n"],
+    // An indented block after one blank line under a definition, in a comment's tail.
+    ["strict", "%%\n%%[^1]:\n\n    a\n"],
   ] as const)("%s: %j", (config, md) => {
     const expected = shape(md, config);
     for (const ending of ["\r\n", "\r"]) {

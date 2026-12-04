@@ -422,6 +422,21 @@ export function textToMarkdown(
             (value.startsWith("\t") ? EDGE_TAB : EDGE_SPACE) + value.slice(1)
           );
         }
+        // And a line's leading whitespace before a tag, which upstream encodes after any line
+        // ending in phrasing: `a` / `·#a` with `positionedBreaks` off holds the text `a\n·` and
+        // came back `a` / `&#x20;#a`, no tag (1,315 `pool` census seeds, drawn option sets).
+        // remark-parse 8 keeps a continuation line's indent in the text, so it goes out raw.
+        if (
+          legacy &&
+          next?.type === "tag" &&
+          /[\r\n](?:&#x20;|&#x9;|[ \t])+$/u.test(written)
+        ) {
+          return written.replace(
+            /(?<=[\r\n])((?:&#x20;|&#x9;|[ \t])+)$/u,
+            (run: string) =>
+              run.replaceAll("&#x20;", " ").replaceAll("&#x9;", "\t"),
+          );
+        }
         // And trailing whitespace closing emphasis or strong before a line break and a tag:
         // encoded, the closer's flanking made the encoder spell the line ending `&#xA;` too,
         // which a tag cannot follow (`*a *` / `#a`: mutant census seeds). remark-parse 8 closes

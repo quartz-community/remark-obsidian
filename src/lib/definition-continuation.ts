@@ -57,7 +57,15 @@ export function definitionContinuationTransform(
       const definitionEnd = definition.position?.end?.offset;
       if (from === undefined || to === undefined) continue;
       if (startLine === undefined || definitionEnd === undefined) continue;
-      if (source.slice(definitionEnd, from) !== "\n\n") continue;
+      // Exactly one blank line, whatever ends the lines (`\r\n\r\n`, `\r\r`: 727 `pool` census
+      // seeds, the line-ending invariant).
+      if (
+        !/^(?:\r\n|\r(?!\n)|\n)(?:\r\n|\r(?!\n)|\n)$/u.test(
+          source.slice(definitionEnd, from),
+        )
+      ) {
+        continue;
+      }
       // Indented, not fenced. Both are `code` in mdast and an unclosed fence
       // has no language either, so the opening delimiter is the only thing
       // that tells them apart -- and swallowing a fence hides content
