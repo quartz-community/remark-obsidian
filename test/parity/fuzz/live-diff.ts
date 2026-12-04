@@ -104,7 +104,13 @@ export function divergedKeys(markdown: string, want: ComputedMeta): string[] {
               const match = ZERO_LENGTH.exec(entry);
               return !(match && match[1] === match[3] && match[2] === match[4]);
             })
-          : theirs;
+          : key === "blocks" && Array.isArray(theirs)
+            ? (theirs as string[]).map((entry) => phantomBlock(entry, ours))
+            : key === "listItems" && Array.isArray(theirs)
+              ? (theirs as string[]).map((entry, index) =>
+                  unnestedUnderEmpty(entry, ours.listItems?.[index], markdown),
+                )
+              : theirs;
       const nothing = (value: unknown) =>
         value === undefined || (Array.isArray(value) && value.length === 0);
       if (nothing(expected) && nothing(ours[key])) return false;
@@ -114,6 +120,40 @@ export function divergedKeys(markdown: string, want: ComputedMeta): string[] {
     if (!fewest || diverged.length < fewest.length) fewest = [...diverged];
   }
   return fewest ?? [];
+}
+
+/**
+ * A cache defect, set aside: a block identifier inside an inline footnote (`^[^a]`) is reported
+ * at a zero-length span past the text (`a@1:0-1:0`), a span no source holds. The name is the
+ * cache's answer; where our block of that name exists, it stands for the entry.
+ */
+function phantomBlock(entry: string, ours: ComputedMeta): string {
+  const match = /^(.*)@(\d+):(\d+)-(\d+):(\d+)$/u.exec(entry);
+  if (!match || match[2] !== match[4] || match[3] !== match[5]) return entry;
+  return (
+    (ours.blocks ?? []).find((block) => block.startsWith(`${match[1]}@`)) ??
+    entry
+  );
+}
+
+/**
+ * The other cache defect AGENTS.md records: an item under an EMPTY item (`-` / `·-`) is nested in
+ * Obsidian's rendering, as in ours, while its cache reports a root list. Where the spans agree and
+ * our parent's line holds only a marker, our entry stands for the cache's.
+ */
+function unnestedUnderEmpty(
+  entry: string,
+  ours: string | undefined,
+  markdown: string,
+): string {
+  const theirs = /^(.*)\|parent:(-?\d+)@(.*)$/u.exec(entry);
+  const mine = ours ? /^(.*)\|parent:(-?\d+)@(.*)$/u.exec(ours) : null;
+  if (!theirs || !mine || theirs[1] !== mine[1] || theirs[3] !== mine[3])
+    return entry;
+  const parent = Number(mine[2]);
+  if (Number(theirs[2]) >= 0 || parent < 0) return entry;
+  const line = markdown.split(/\r\n|\r|\n/u)[parent] ?? "";
+  return /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]*$/u.test(line) ? ours! : entry;
 }
 
 /** Ask the live cache for many documents in batches; `null` where Obsidian declined. */
