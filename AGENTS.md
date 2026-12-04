@@ -1672,6 +1672,97 @@ seeds): a literal autolink forms or not depending on text later in the paragraph
 `bareFootnoteRefs` off (the writer escapes a raw label's backslash); `a@a.a` emails and `\a@_.a>`
 autolinks in rarer shapes.
 
+**Round 9: what round 8 left in `pool`** (2026-12-04). Its clusters re-run at round 8's head,
+largest first. Each fix has a pin that fails on the commit before it:
+
+- **A literal URL in a bare reference's label** (`[^http://.a]` / `a·` / `b`, `quartz-strict`,
+  about 1,000 seeds; round 8 had no cause). GFM's literal transform splices nodes with no
+  position, and `restoreInlinePositions` gives them back so `rejoinSplitReferences` can rebuild
+  the reference. Its tolerant match took escapes only. It now also takes:
+  - a character reference (`&#x20;`, how the writer spells an edge space), checked by decoding
+    each line's own capture;
+  - an item's indent and whitespace between quote markers (`>·····>`);
+  - `\r` line endings.
+
+  It also never places a node past the next placed sibling: `[^http://.p]` / `\[$]` / `[$` had
+  put `]` inside the formula. The first census on it found 2 new `structure` seeds, both the
+  quote-marker spacing (shrunk against `main` with `regress.ts`).
+
+- **The `[^\]#a` cluster (459) was several causes**, which re-running each example per
+  configuration and grouping the forms separated:
+  - `legacy`, `bareFootnoteRefs` off: an undefined `[^x]` goes back to text as written, its label
+    raw (remark-footnotes 2's `footnoteCall`). The writer leaves the `[` bare before a tag, so the
+    label is written raw too. `[^]` keeps its escapes.
+  - `*a *` / `#a` with `escapedLineBreaks`, with `positionedBreaks` off, and with a whitespace run.
+  - An item a removed comment empties (`keepComments: false`), joined with a blank line.
+  - An HTML block (types 1-5) closing on a lazy line of a definition. It takes the lines up to its
+    closer, and the rest stay a paragraph of the definition, as `legacy` reads
+    `[^1]:<!--` / `-->` / `->`.
+- **`$$` across lazy lines (clusters of 316 + 51 + 51 + 9) was the writer, not the parse.** The
+  formula writer keeps a whitespace-only last line's tabs, for the `$` fence (`strict` closes
+  `$a` / `⇥$` after a tab only). Behind `> `, a tab before a `$$` closer reaches three columns,
+  and `$$` opens a block there. A `$$` closer indented with tabs alone is now written as spaces,
+  which takes the family from 427 to 14. Only tabs alone: converting spaces with a tab took a
+  column off structure seed 2211 every format, round 4's reason for leaving these by decision.
+  Round 6's open parse question is untouched.
+- **`strict` parse:**
+  - A lazy `%%` line under a comment two quotes deep ends the quote (`> > %%` / `%%`), as
+    `legacy` reads it. `quoteCommentLazy` had closed the comment there. The bound takes the syntax
+    audit's opener shape: spaces alone or a leading tab.
+  - `definitionMathAbsorb` clamps only a list whose last item it absorbed into.
+  - With `bareFootnoteRefs`, an escaped `[` or `<` opens nothing: `\[^%%%%]` held a reference,
+    and `\<!--[^a]-->` hid one.
+- **Writer:**
+  - A destination opening with `<` keeps it escaped (`[a]:\<>` came back with an empty url, both
+    presets).
+  - A lone surrogate beside a marker is written raw under `legacy`. A reference to one decodes to
+    U+FFFD.
+  - An email literal after a bare backslash stays bare (`\o@_.a>`, `legacy`).
+  - A `^` opens a link reference's text escaped (`legacy`; an inline link wins over the call, so
+    it needs none, and escaping it there moved 70 fingerprints).
+  - A link label over lines is written as spelled (both presets match labels raw).
+  - A `#` after a tag is escaped, except before whitespace.
+  - A multi-line definition or a quote opening with code goes below an empty callout title.
+  - `=` runs see the `\` of an escaped break after them, and only that.
+  - An upper-case `HTTP://` after an escape gets its first letter as a reference (`legacy`:
+    remark-parse 8 locates URLs in lower case and reads them in any case).
+  - A break before inline HTML keeps its line ending, which `mdast-util-to-markdown` otherwise
+    turns into a space.
+  - A table under a paragraph in a tight item takes a blank line.
+  - `keepComments: false` removes a wrapper left holding only whitespace, and a break or line
+    ending a removed comment leaves at a paragraph's end.
+- **Build:** round 8's `definitionEndBeforeLabel` imported `fromMarkdown` as a value, which
+  bundled micromark into `dist` a second time and failed the third-party notices check on #83. It
+  reads label lines with the processor's parser now.
+
+strict-measure unchanged (spec 8, recorded 2,966, definitions 5,344, references 1,526). Of the
+fingerprint set against `main` (round 8 merged in), 48 moved: round 8's 21, plus
+`fuzz-20261003.json#14`, `#1502` (the nested comment) and `#1648` (the list end) under `strict`
+and `quartz-strict`, and formatting moves. Their invariant failures went from 16 to 0, none new.
+A census on the round's head found 33 new seeds, three of this round's rules reaching too far,
+each fixed and pinned: the `^` escape made upstream write a shortcut `[\^1]` in full,
+`[\^1][^1]`, a footnote call (29 `pool` seeds, which had failed the words on `main`); the
+whitespace-is-empty rule took a task box's paragraph, so `- [ ] %%%%` lost its box (kept only
+as the item's only child: a second census found that keeping every paragraph under a box left
+an emptied later one written as nothing, 9 seeds); and the `$$` closer's tab, converted outside
+a quote too, lost `a$$` / `a` / `⇥$$`'s opening line ending. Censuses (CI, on `f161465`) against
+round 8's baselines: grammar 633 -> **285**, mutant 699 -> **359**, structure 291 -> **208**,
+pool 2,695 -> **456**, **0 new**; the baselines are that run's.
+
+Left: `[a]:a` / `a` / `-` (40). Stock micromark starts a setext heading under a definition at
+the definition's offset, and moving it would make `strict` differ from stock on spec example
+`link-reference-definitions/215`. Also left:
+
+- the nested emphasis stacks (`*_**_ *`, `legacy`, about 100), as before;
+- whitespace-only `$$` formulas whose closer indent mixes spaces and a tab;
+- `>$` / `>I` / `>⇥$$` (36), a formula whose edge line endings `strict` strips once written;
+- empty nested lists that write as a thematic break (`-` / `* *⇥*`, `legacy`);
+- inline HTML opening a callout's body paragraph (`>[!a]` / `····<a>`);
+- `>>%%` / `>a` / `a` / `=` with `parseComments: false` (16, drawn options): `quoteCommentLazy`
+  swallows a paragraph that runs past its bound. **Refused:** stopping the swallow there left the
+  quote's end over a root code block it no longer held, and 8 `structure` fingerprints newly
+  failed (siblings overlapping). The bound has to move with it.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
