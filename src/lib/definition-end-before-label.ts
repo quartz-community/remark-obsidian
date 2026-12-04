@@ -2,6 +2,7 @@ import type { Root } from "mdast";
 import type { Node } from "unist";
 import { visitParents } from "unist-util-visit-parents";
 import { visit } from "./visit.js";
+import { splitLines } from "./line-map.js";
 
 /**
  * A footnote or link label starting a line, which is what E1 calls "another label". The label
@@ -162,7 +163,8 @@ export function definitionEndBeforeLabelTransform(
 ): void {
   if (source === "") return;
 
-  const lines = source.split("\n");
+  // Lines and their endings as micromark counts them, `\r` and `\r\n` too.
+  const { lines, endings } = splitLines(source);
   visitParents(tree, "footnoteDefinition", (node: Node, ancestors: Node[]) => {
     const start = node.position?.start;
     const end = node.position?.end;
@@ -237,7 +239,7 @@ export function definitionEndBeforeLabelTransform(
 
       let offset = 0;
       for (let at = 0; at < line - 1; at++) {
-        offset += (lines[at] ?? "").length + 1;
+        offset += (lines[at] ?? "").length + (endings[at]?.length ?? 1);
       }
       const previous = lines[line - 1] ?? "";
       const reach: Point = {

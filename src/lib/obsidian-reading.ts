@@ -1,4 +1,5 @@
 import { lazilyContinues } from "./definition-continuation.js";
+import { lineStartOf } from "./line-map.js";
 import type {
   Content,
   List,
@@ -935,7 +936,7 @@ function titleStandsAlone(
     paragraph.position?.start?.offset ?? at,
   );
   if (atMarkerColumn(line)) return true;
-  const before = source.slice(source.lastIndexOf("\n", at - 1) + 1, at);
+  const before = source.slice(lineStartOf(source, at), at);
   const quote = before.lastIndexOf(">");
   return (
     quote !== -1 &&

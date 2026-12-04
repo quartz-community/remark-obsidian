@@ -4758,6 +4758,11 @@ describe("strict reads \\r and \\r\\n as it reads \\n (round 7)", () => {
     // A frontmatter opener with trailing whitespace opens nothing, whatever ends its line.
     ["strict", "--- \n---\n"],
     ["strict", "--- \na: 1\n---\n"],
+    // `%%` folded back into a definition's text; a fence after indented code; a `$$` opener
+    // under a definition (round 8, from the `pool` census).
+    ["strict", " [^a]:a\n%%\n"],
+    ["strict", "\ta\n```\n"],
+    ["strict", "1. [^a]:\n   $$\n\n\n$$\n"],
   ] as const)("%s: %j", (config, md) => {
     const expected = shape(md, config);
     for (const ending of ["\r\n", "\r"]) {

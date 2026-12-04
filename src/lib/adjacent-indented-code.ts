@@ -1,5 +1,7 @@
 import type { Code, Root, RootContent } from "mdast";
 
+import { splitLines } from "./line-map.js";
+
 /**
  * Consecutive INDENTED code lines are ONE block, which micromark sometimes splits in two.
  *
@@ -33,7 +35,9 @@ export function adjacentIndentedCodeTransform(
   tree: Root,
   source: string,
 ): void {
-  const lines = source.split("\n");
+  // Lines as micromark numbers them, `\r` and `\r\n` too: split on `\n` alone, a `\r` document
+  // was one line, no fence was found, and a fence merged into the code above it.
+  const { lines } = splitLines(source);
   // AT MOST THREE SPACES of indent, because a fence indented four or more is indented CODE and
   // not a fence at all. The first version matched `[ \t]*` and so refused to merge any block
   // whose content merely LOOKS like a fence -- `<4sp>```} / `Text` / `[^1]: body` / `<4sp>```}

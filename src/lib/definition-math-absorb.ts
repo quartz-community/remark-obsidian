@@ -1,6 +1,7 @@
 import type { Root, RootContent } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
+import { lineEndAt, lineStartOf } from "./line-map.js";
 
 interface Point {
   line: number;
@@ -72,8 +73,7 @@ export function definitionMathAbsorbTransform(
       }
 
       // The opener's own line, and nothing past it.
-      const lineEnd = source.indexOf("\n", from);
-      const bound = lineEnd === -1 ? source.length : lineEnd;
+      const bound = lineEndAt(source, from)?.at ?? source.length;
       // UNCLOSED: no further `$$` anywhere below the opener. A closed region is its own block
       // on both sides, which the fourth probe fixes.
       if (source.slice(bound).includes("$$")) continue;
@@ -95,7 +95,7 @@ export function definitionMathAbsorbTransform(
 
       const end: Point = {
         line: math.position!.start.line,
-        column: reach - (source.lastIndexOf("\n", reach - 1) + 1) + 1,
+        column: reach - lineStartOf(source, reach) + 1,
         offset: reach,
       };
 

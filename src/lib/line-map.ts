@@ -62,7 +62,7 @@ export function mapLines(
   // stripped before. One alone left a `>` on every line of a block two quotes deep, so
   // `> > %%a` / `> > b%%` read its body as `a` and a quote holding `b` (found by
   // `fuzz/invariant-sweep.ts`).
-  const lineStart = source.lastIndexOf("\n", start - 1) + 1;
+  const lineStart = lineStartOf(source, start);
   const ownPrefix =
     LEADING_QUOTES.exec(source.slice(lineStart, start))?.[0] ?? "";
   const depth =
