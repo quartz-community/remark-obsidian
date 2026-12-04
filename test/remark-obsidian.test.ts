@@ -4662,6 +4662,8 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["strict", "[x][a&amp;]\n\n[a&amp;]: u\n"],
     // A lazy line under an empty definition on a callout's title line is the callout's (strict).
     ["strict", ">[!a] [^a]: \na\n[\n"],
+    // A formula over lines opening with whitespace keeps its own lines (strict).
+    ["strict", "$\n 1\na\n$\n"],
     // A formula ending in a backslash, or holding `⇥$`, written as a reader reads it back.
     ["strict", "$\n\\\n$\n"],
     ["strict", "$\n\t$\n$\n"],

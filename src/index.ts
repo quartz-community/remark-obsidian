@@ -499,9 +499,18 @@ function displayAwareMathToMarkdown(
     // written instead (about 50 mutant and grammar census seeds, both presets).
     // And one ending in a backslash, which escapes a closer written against it (`$\$`: `$` /
     // `\` / `$` holds `\`, `pool` census seeds).
+    // And, under `strict`, one over lines opening with whitespace, where a `$` before whitespace
+    // opens nothing (`$` / `·1` / `a` / `$` holds `·1\na`, written `$ 1\na$`: text; `pool` census
+    // seeds).
+    const spaced =
+      strict &&
+      /[\r\n]/u.test(node.value) &&
+      /^[ \t]/u.test(node.value) &&
+      (node as { data?: { display?: boolean } }).data?.display !== true;
     if (
-      (node.value.includes("$") || node.value.endsWith("\\")) &&
-      !/[\r\n]/u.test(node.value)
+      spaced ||
+      ((node.value.includes("$") || node.value.endsWith("\\")) &&
+        !/[\r\n]/u.test(node.value))
     ) {
       // A neighbour that is whitespace, or none, decides nothing and is trimmed by the paragraph.
       // A `$` there is text's, which is written escaped while math is on, but `info` holds the
