@@ -1577,7 +1577,7 @@ text, and `+` / ` 2)` puts the nested item in a root list of its own (recorded a
 A second pass, every rule asked live first: a link label's line break displays as written, with
 the indent after it (`[a` / `··b](u)` displays `a\n··b`, `[` / `·](u)` `\n·`); only a real
 footnote label displays nothing (`[^](u)` displays `^`); a task's box is found after the item's
-indent (` 1. [x] `). `live-diff.ts` now sets the two cache defects aside: a zero-length block id
+indent (`1. [x]`). `live-diff.ts` now sets the two cache defects aside: a zero-length block id
 past the text takes our block of that name, and an item under an empty item takes our nesting
 where the spans agree. Seeds 0-2,999: structure 271 -> **135**, mutant 103 -> **59**, pool 96 ->
 **94**. Left: wikilink displays with empty or doubled parts (`[[a##]]`, `[[#\]]`, `[[| ]]`,
