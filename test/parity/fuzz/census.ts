@@ -518,6 +518,8 @@ async function main() {
       }
     }
     fresh = [...now].sort((a, b) => a - b);
+    // For a caller to act on, such as CI shrinking each against `main` (`regress.ts`).
+    fs.writeFileSync(path.join(out, "fresh.json"), JSON.stringify(fresh));
     fixed = [...before.keys()]
       .filter((seed) => !seeds.has(seed))
       .sort((a, b) => a - b);
