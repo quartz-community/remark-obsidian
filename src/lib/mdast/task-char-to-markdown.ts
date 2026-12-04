@@ -38,6 +38,16 @@ function opensWithBullet(node: Node | undefined): boolean {
   );
 }
 
+/** Whether `node` is a paragraph whose text opens with digits and `.` or `)`. */
+function opensWithOrdinal(node: Node | undefined): boolean {
+  if (node?.type !== "paragraph") return false;
+  const first = (node as unknown as { children: Node[] }).children[0];
+  return (
+    first?.type === "text" &&
+    /^\d+[.)]/u.test((first as unknown as { value: string }).value)
+  );
+}
+
 /** Whether `node`'s last line is an empty item or an empty quote, through last children. */
 function endsEmpty(node: Node): boolean {
   let at: Node | undefined = node;
@@ -58,6 +68,31 @@ function endsInParagraph(node: Node): boolean {
   return at !== node && at?.type === "paragraph";
 }
 
+/** Node types whose value is written as it reads, line indents included. */
+const VERBATIM = new Set(["html", "inlineCode", "comment", "inlineMath"]);
+
+/**
+ * Whether `block` holds a verbatim value with a line opening with whitespace. remark-parse 8
+ * strips four columns from such a line in a one-digit `N. ` item's first block, one more than
+ * the item's width, so `2) <a` / `····a>` (HTML `<a\n·a>`) written `2. <a` / `····a>` read
+ * `<a\na>` (about 35 `pool` census seeds, `legacy`). Written 4 wide it strips four.
+ */
+function holdsIndentedVerbatim(block: Node | undefined): boolean {
+  const stack: Node[] = block === undefined ? [] : [block];
+  while (stack.length > 0) {
+    const node = stack.pop() as Node & { value?: unknown; children?: Node[] };
+    if (
+      VERBATIM.has(node.type) &&
+      typeof node.value === "string" &&
+      /[\r\n][ \t]/u.test(node.value)
+    ) {
+      return true;
+    }
+    if (Array.isArray(node.children)) stack.push(...node.children);
+  }
+  return false;
+}
+
 export function taskCharToMarkdown(
   options: { readonly legacy?: boolean } = {},
 ): Options {
@@ -70,9 +105,12 @@ export function taskCharToMarkdown(
     join: [
       (left, right, parent) =>
         options.legacy === true &&
-        (((left.type === "list" || left.type === "blockquote") &&
-          (endsEmpty(left) ||
-            (right.type === "paragraph" && endsInParagraph(left)))) ||
+        // And a quote straight after a quote, which joined on is more of it (`0. >a` / `·····` /
+        // `⇥>`, two quotes, came back one: `pool` census seeds).
+        ((left.type === "blockquote" && right.type === "blockquote") ||
+          ((left.type === "list" || left.type === "blockquote") &&
+            (endsEmpty(left) ||
+              (right.type === "paragraph" && endsInParagraph(left)))) ||
           // And a definition ending in a paragraph, which took the next as its lazy line
           // (`* [^a]: a` / `  a`).
           (right.type === "paragraph" &&
@@ -117,7 +155,8 @@ export function taskCharToMarkdown(
           ) ||
             ((parent as { ordered?: boolean | null } | undefined)?.ordered ===
               true &&
-              node.children[0]?.type === "list"));
+              (node.children[0]?.type === "list" ||
+                holdsIndentedVerbatim(node.children[0]))));
         // The width holds for the whole item, items inside it included: remark-parse 8 reads them
         // against the widened column too. Narrowed to the one item, `2. [^3]: > %%` inside such an
         // item was written 3 wide and lost its comment's closer (a `structure` census seed).
@@ -155,6 +194,20 @@ export function taskCharToMarkdown(
               )
             ) {
               return `${written} `;
+            }
+            // And one opening with digits and `.` or `)` (`*` / blank / `1.a`), for an ordered
+            // item too, whatever its marker: there only a tab on the marker line ends the item,
+            // a space does not (about 15 `pool` census seeds).
+            if (
+              options.legacy === true &&
+              head === undefined &&
+              items?.at(-1) === node &&
+              /^(?:[*+-]|\d+[.)])$/u.test(written) &&
+              opensWithOrdinal(
+                parent === undefined ? undefined : blockAfter(parent),
+              )
+            ) {
+              return `${written}\t`;
             }
             return written;
           }

@@ -398,13 +398,19 @@ function detect(
     }
     // After rule 7, whose lazy lines give the opener a line after it (`> $$` / `lazy`), and not
     // for the `$$` closing a span a paragraph line opened (`> tail $$` / `> x` / `> $$`).
+    // And for a definition's last line inside a list item: `1. [^a]: $` / `········$$` holds
+    // `\n` and text `$`, as `legacy` reads it, where at root the definition's `$$` is a block
+    // under both presets (11 `pool` census seeds).
+    const itemDefinition =
+      parent?.type === "footnoteDefinition" && item !== undefined;
     if (
-      !inDefinition &&
+      (!inDefinition || itemDefinition) &&
       node.type === "math" &&
       parent &&
       (parent.type === "root" ||
         parent.type === "blockquote" ||
-        parent.type === "listItem") &&
+        parent.type === "listItem" ||
+        itemDefinition) &&
       !keepsLazyLines.has(node) &&
       !closesSpanAbove(node, parent, index)
     ) {
@@ -413,8 +419,9 @@ function detect(
           node,
           parent,
           lines,
-          nextItemLine.get(parent),
+          nextItemLine.get(itemDefinition ? item : parent),
           index,
+          itemDefinition ? (item as Parent) : parent,
         ),
       );
     }
@@ -741,6 +748,8 @@ function lastLineMathOpener(
   lines: Lines,
   nextItem: number | undefined,
   index: number,
+  /** The container whose last line counts: the item holding a definition, else `parent`. */
+  host: Parent = parent,
 ): Edit[] {
   const position = node.position;
   if (!position || position.start.offset === undefined) return [];
@@ -755,10 +764,10 @@ function lastLineMathOpener(
   }
   // The note's last line, past which no line ending stands, or the container's.
   const last =
-    parent.type === "root"
+    host.type === "root"
       ? line === lines.text.length
-      : parent.position !== undefined &&
-        Math.min(endLine(parent.position.end), (nextItem ?? Infinity) - 1) ===
+      : host.position !== undefined &&
+        Math.min(endLine(host.position.end), (nextItem ?? Infinity) - 1) ===
           line;
   if (!last) return [];
   // Still able to close a formula opened above: `$` / `··$$` holds `\n··$` in Obsidian, and

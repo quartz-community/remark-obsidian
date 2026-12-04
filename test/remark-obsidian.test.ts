@@ -4956,3 +4956,52 @@ describe("strict reads \\r and \\r\\n as it reads \\n (round 7)", () => {
     }
   });
 });
+
+describe("census families, round 10 (the pool seed space)", () => {
+  it.each([
+    // The text before a bracket label's reference holds a reference of its own (quartz-strict).
+    ["quartz-strict", {}, "[^a[]]#a[^a[]\n"],
+    // An ordered item whose first block holds an indented verbatim line is written 4 wide (legacy).
+    ["legacy", {}, "2) <a\n    a>\n"],
+    ["legacy", {}, "1. <a>\n     a\n"],
+    ["legacy", {}, "2) %%a\n    a\n"],
+    // An empty last item before a paragraph opening with `1.` takes a tab (legacy).
+    ["legacy", {}, "*\t\n\n1.a\n"],
+    ["legacy", {}, "2)\t\n\n0.a\n"],
+    // Two quotes in a tight item stay two (legacy).
+    ["legacy", {}, "0. >a\n     \n\t>\n"],
+    // Inline HTML's continuation line, and HTML after a link definition (strict).
+    ["strict", {}, "<a\n    a>\n"],
+    ["strict", {}, "[a]:a\n<a>\n"],
+    ["strict", {}, "[1]:a\n    <!-->\n"],
+    // A last-line `$$` in a definition inside a list item (strict).
+    ["strict", {}, "1. [^a]:$\n    $$\n"],
+  ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
+    expect(
+      await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
+    ).toEqual([]);
+  });
+
+  it("reads a last-line `$$` in a definition inside a list item as legacy does (strict)", () => {
+    const shape = (md: string, config: string) => {
+      const options = CONFIGS[config]!;
+      const processor = unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, options);
+      const tree = processor.runSync(processor.parse(md), md);
+      const types: string[] = [];
+      visit(tree, (node: { type: string }) => {
+        types.push(node.type);
+      });
+      return types.join(" ");
+    };
+    for (const md of [
+      "1. [^a]: $\n       $$\n",
+      "1. [^a]: $\n       $$\n\n   b\n",
+      "[^a]: $\n    $$\n",
+    ]) {
+      expect(shape(md, "strict")).toBe(shape(md, "legacy"));
+    }
+  });
+});

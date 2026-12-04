@@ -788,7 +788,9 @@ export default function remarkObsidian(
   data.toMarkdownExtensions.push(
     autolinkLiteralToMarkdown({ strict: preset === "strict" }),
   );
-  data.toMarkdownExtensions.push(htmlTailToMarkdown());
+  data.toMarkdownExtensions.push(
+    htmlTailToMarkdown({ strict: preset === "strict" }),
+  );
   if (preset === "strict") {
     data.toMarkdownExtensions.push(quoteBeforeLazyToMarkdown());
   }
