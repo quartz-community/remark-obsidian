@@ -4688,6 +4688,26 @@ describe("census families, round 8 (the pool seed space)", () => {
     );
   });
 
+  it.each([
+    // An undefined `[^x]` before a tag: its label is read raw (legacy, no bare references).
+    ["legacy", { bareFootnoteRefs: false }, "[^\\]#a\n"],
+    ["legacy", { bareFootnoteRefs: false }, "[^&amp;]#a\n"],
+    // ...and `[^]`, no call and no pair, keeps its escapes (legacy).
+    ["legacy", {}, "\\[^\\]#a\n"],
+    // Whitespace closing emphasis before a line ending and a tag, the break spelled either way.
+    ["legacy", { escapedLineBreaks: true }, "*a *\n#a\n"],
+    ["legacy", { positionedBreaks: false }, "*a *\n#a\n"],
+    // An item a removed comment empties, under a paragraph (strict).
+    ["strict", { keepComments: false }, "1. a\n   * %%\n"],
+    // An HTML block in a definition closing on an earlier lazy line (strict).
+    ["strict", {}, "[^1]:<!--\n-->\n->\n"],
+    ["strict", {}, "[^1]:<!--\nx\n-->\n**a**\n"],
+  ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
+    expect(
+      await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
+    ).toEqual([]);
+  });
+
   it("reads an absorbed HTML line's indent the same at any line ending (strict)", async () => {
     expect(
       await invariantViolations("[^1]:<!--\na\n a\n", CONFIGS.strict!),

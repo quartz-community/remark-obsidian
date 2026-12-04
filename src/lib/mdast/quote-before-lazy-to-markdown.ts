@@ -77,6 +77,17 @@ export function quoteBeforeLazyToMarkdown(): Options {
         (parent as { spread?: boolean | null }).spread === false
           ? 1
           : undefined,
+      // A list that cannot interrupt a paragraph, after one in a tight item, takes a blank line
+      // too: removing a comment (`keepComments: false`) leaves `1. a` / `   * %%` an empty item,
+      // which written straight under `a` was its text (`pool` census seeds, drawn options).
+      (left, right, parent) =>
+        left.type === "paragraph" &&
+        right.type === "list" &&
+        opensUninterruptingList(right) &&
+        "spread" in parent &&
+        (parent as { spread?: boolean | null }).spread === false
+          ? 1
+          : undefined,
     ],
     handlers: {
       blockquote(node: Blockquote, parent: Parents | undefined, state, info) {

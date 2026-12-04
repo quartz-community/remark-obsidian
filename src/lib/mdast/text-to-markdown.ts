@@ -460,7 +460,12 @@ export function textToMarkdown(
           (parent?.type === "emphasis" || parent?.type === "strong") &&
           parent.children.at(-1) === node &&
           /\S[ \t]$/u.test(written) &&
-          parentNext[0]?.type === "break" &&
+          // A break, or with `positionedBreaks` off the line ending itself.
+          (parentNext[0]?.type === "break" ||
+            (parentNext[0]?.type === "text" &&
+              /^(?:\r\n|\r|\n)$/u.test(
+                (parentNext[0] as unknown as { value?: string }).value ?? "",
+              ))) &&
           (parentNext[1]?.type === "tag" ||
             // Or an `&` the reference would arm (`_a _` / `&-` read `\n\n-`).
             (parentNext[1]?.type === "text" &&
@@ -491,13 +496,27 @@ export function textToMarkdown(
           if (
             opener !== -1 &&
             opener + 3 < written.length &&
-            !written.slice(opener + 2, -1).includes("]")
+            !written.slice(opener + 2, -1).includes("]") &&
+            // Nor `[^]`, which remark-parse 8 reads as no call and no pair (`\[^\]#a`).
+            !(legacy && written.slice(opener + 2, -1) === "^")
           ) {
             const caret =
               written[opener - 1] === "^" && written[opener - 2] !== "\\";
+            // A bare `[^x]` is remark-parse 8's footnote call, whose label it reads raw, and an
+            // undefined one goes back to text as written (`bareFootnoteRefs` off): escaped,
+            // `[^\]#a` came back `[^\\]#a` and grew a backslash every format (`pool` census
+            // seeds). Its label is not whitespace and ends at the first `]`; not where a raw
+            // character could pair with something outside it.
+            const label = /\[\^([^\s[\]`*_~=$<]+)\]$/u.exec(
+              (node as { value: string }).value,
+            )?.[1];
             written = caret
               ? `${written.slice(0, opener - 1)}\\^${written.slice(opener + 1)}`
-              : written.slice(0, opener) + written.slice(opener + 1);
+              : legacy &&
+                  label !== undefined &&
+                  written.slice(opener + 2, opener + 3) === "^"
+                ? `${written.slice(0, opener)}[^${label}]`
+                : written.slice(0, opener) + written.slice(opener + 1);
           }
         }
         // Any ASCII punctuation before a tag holds it off as literal text (`x ^#a`, `x (#a`, both
