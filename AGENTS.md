@@ -1574,6 +1574,39 @@ label (`[a` / `··b](u)` keeps it; the tree does not), list items under an empt
 (`-` / `--` / ` `), and two cache defects: `^[^a]` registers `a` at a zero-length span past the
 text, and `+` / ` 2)` puts the nested item in a root list of its own (recorded above).
 
+**A fourth seed space, `pool`: corpus-seeded and coverage-guided** (2026-12-04). The other three
+generate from fixed fragments, so their reach is fixed by their source. `fuzz/evolve.ts` builds
+`fuzz/pool.json` with V8's precise block coverage of `src/` (`block-coverage.ts`: parse,
+transforms and the writer under four configurations, about 15 ms a document):
+
+1. **Corpus seeding.** The recorded cases, the referee's documents and the spec examples,
+   shortest first, each kept when it runs a block none before it ran: 1,046 of 10,032, 4,488
+   blocks.
+2. **Guided mutation.** A kept document mutated one to four times (`mutate.ts`'s character
+   edits, plus deleting, doubling or splicing in a line from another document), kept when it
+   runs a new block: 850 of 60,000, 4,488 -> 5,849 blocks, still climbing slowly at the end.
+
+`pool(seed)` is entry `seed % 1,896` with zero to three of the same mutations. The pool is
+frozen and pinned by digest: regenerating it renames every seed, so a better pool is a new
+generator. Over 3,000 seeds each, the blocks of `src/` reached:
+
+|           | blocks | census cost, whole range | failing seeds |
+| --------- | -----: | -----------------------: | ------------: |
+| grammar   |  3,756 |                   20,100 |         0.09% |
+| mutant    |  3,860 |                   18,600 |         0.13% |
+| structure |  4,602 |             7,000 (1/10) |         0.84% |
+| pool      |  5,542 |                   31,500 |     **2.84%** |
+
+(cost in runner-seconds, from the CI runs). `pool` reaches 885 blocks none of the other three
+reach; they reach 341 it does not. Its first census (seeds 0-999,999): 28,442 failing seeds,
+69,766 pairs, 80 clusters, now `goldens/census-pool-baseline.json`. Its largest clusters, all
+`strict`: the lone-`\r` family under a definition (`·[^a]:a` / `%%`, 14,254 seeds); spans
+ending past their parent around repeated definitions (`[^a]:·` / `a` / `[^a]:`, 3,503); an
+email literal with `_` before its domain's last dot (`a@a._a`, words and no fixed point, 5,078);
+`---·` / `---` under `\r\n` (3,019); a wikilink target of backslashes (`[[\\|a]]`, 2,656). The
+census runs it weekly and on pull requests (20,000 seeds), about 68 minutes for all four spaces
+on 19 jobs.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
