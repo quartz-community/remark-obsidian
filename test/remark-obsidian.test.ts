@@ -4732,6 +4732,11 @@ describe("census families, round 8 (the pool seed space)", () => {
     // A label over lines, written as spelled.
     ["legacy", {}, "[\n>]:a\n"],
     ["strict", {}, "[\n~]:a\n"],
+    // A `#` straight after a tag (both).
+    ["legacy", {}, "#a\\#a\n"],
+    ["strict", {}, "#a\\#a\n"],
+    // A definition over lines under an empty callout title stays below it (strict).
+    ["strict", {}, ">[!a] \n>[^a]:a\n$\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

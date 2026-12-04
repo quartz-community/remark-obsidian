@@ -11,3 +11,5 @@ Under `strict`, a lazy line opening a `%%` comment under a comment two or more q
 Under `legacy`, a lone surrogate beside an emphasis marker is written raw rather than as a character reference, which reads back as U+FFFD, and an email literal straight after a backslash (`\o@_.a>`) is written bare, as it was read, where angle brackets made the backslash an escape.
 
 Formatting keeps a few more shapes: a run of whitespace closing emphasis before a line ending and a tag (`legacy`), a run of `=` before a line break written with a backslash (`escapedLineBreaks`), a `^` opening a link reference's text (`[\^][a]`, `legacy`), and a link label spanning lines, now written as spelled under both presets (`[` / `>]: a` lost its definition's identifier).
+
+A `#` straight after a tag keeps its escape (`#a\#a` came back as two tags), and a footnote definition over lines under an empty callout title is written below the title, where it keeps its lines, rather than on it (`strict`).

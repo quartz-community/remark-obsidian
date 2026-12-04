@@ -326,7 +326,14 @@ export function textToMarkdown(
           // Any other tag character continues it too, and a letter takes no escape: the text was
           // a reference (`#a&ap;` read `#a` and `≈`, written `#a≈`: mutant census seeds).
           const first = String.fromCodePoint(written.codePointAt(0) ?? 32);
-          if (first !== "\\" && first !== "&" && isTagCharacter(first)) {
+          // A `#` opens a tag straight after one, under both presets: `#a\#a` came back
+          // `#a#a`, two tags (`pool` census seeds).
+          // Not before whitespace, where none opens (`#tag# `).
+          if (first === "#" && !/^#+(?:\s|$)/u.test(written)) {
+            written = written.replace(/^#+/u, (run) =>
+              run.replaceAll("#", "\\#"),
+            );
+          } else if (first !== "\\" && first !== "&" && isTagCharacter(first)) {
             const rest = written.slice(first.length);
             written = `&#x${first.codePointAt(0)!.toString(16).toUpperCase()};${legacy ? guardAmpersands(rest, true) : rest}`;
           }
