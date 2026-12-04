@@ -80,10 +80,13 @@ export function quoteBeforeLazyToMarkdown(): Options {
       // A list that cannot interrupt a paragraph, after one in a tight item, takes a blank line
       // too: removing a comment (`keepComments: false`) leaves `1. a` / `   * %%` an empty item,
       // which written straight under `a` was its text (`pool` census seeds, drawn options).
+      // And a table: under a paragraph its header row was the paragraph's last line, so
+      // `>- [|b` / `-|-` / `>   -|-` (a paragraph and a table) came back one table (76 `pool`
+      // census examples).
       (left, right, parent) =>
         left.type === "paragraph" &&
-        right.type === "list" &&
-        opensUninterruptingList(right) &&
+        ((right.type === "list" && opensUninterruptingList(right)) ||
+          right.type === "table") &&
         "spread" in parent &&
         (parent as { spread?: boolean | null }).spread === false
           ? 1

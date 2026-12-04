@@ -4759,6 +4759,8 @@ describe("census families, round 8 (the pool seed space)", () => {
     ],
     // A break written `\` + line ending before inline HTML (legacy).
     ["legacy", { escapedLineBreaks: true }, ".\n    <div>\n"],
+    // A paragraph then a table in a tight item (strict).
+    ["strict", {}, ">- [|b\n-|-\n>   -|-\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

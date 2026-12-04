@@ -23,3 +23,5 @@ A quote opening with code under an empty callout title is written below the titl
 With `bareFootnoteRefs`, an escaped `[` or `<` before a footnote label stays escaped text: `\[^%%%%]` no longer reads as a reference, and `\<!--[^a]-->` keeps its reference, which a comment it never opened had hidden.
 
 With `keepComments: false`, a comment removed after a line ending leaves no line break ending its paragraph; with `escapedLineBreaks`, a line break before inline HTML is kept, the HTML written four columns in, where upstream's writer had turned the line ending into a space after the backslash.
+
+A table under a paragraph in a tight list item is written after a blank line, so the paragraph does not become its header row (`strict`).
