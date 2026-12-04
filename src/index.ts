@@ -18,6 +18,7 @@ import { doubledFootnoteOpenerTransform } from "./lib/doubled-footnote-opener.js
 import { definitionNestedLabelTransform } from "./lib/definition-nested-label.js";
 import { definitionMathAbsorbTransform } from "./lib/definition-math-absorb.js";
 import { definitionEndBeforeLabelTransform } from "./lib/definition-end-before-label.js";
+import { spelledLabelTransform } from "./lib/spelled-label.js";
 import { tagAgainstTextTransform } from "./lib/tag-against-text.js";
 import { colourMarkerTagTransform } from "./lib/colour-marker.js";
 import { wikilinkAfterLabelTransform } from "./lib/wikilink-after-label.js";
@@ -1084,6 +1085,8 @@ export default function remarkObsidian(
     definitionMathAbsorbTransform(tree, String(file));
     // A definition's text ends before a column-0 label or block opener.
     definitionEndBeforeLabelTransform(tree, String(file));
+    // A label's spelling, where decoding changed it, for the writer: `[\%]:a` defines `\%`.
+    spelledLabelTransform(tree, String(file));
     // A `#` against literal text is no tag: `a*#t`, `&amp;#t` and `x]#t` hold none.
     tagAgainstTextTransform(tree, String(file));
     // A tag straight after a highlight's colour marker: `==🔴#t==` holds one.

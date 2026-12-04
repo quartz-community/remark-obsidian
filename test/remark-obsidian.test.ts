@@ -4657,6 +4657,9 @@ describe("census families, round 8 (the pool seed space)", () => {
     ["strict", "[^a]:- a\n[==a==]:a\n"],
     // A `%%` under a definition's text, then a comment below: one D5 edit a round (strict).
     ["strict", "[^a]:a\n%%\n%%\n\n%%\n[^a]:a\n%%\n"],
+    // A label decoding changes is written as spelled (strict).
+    ["strict", "[\\%]:a\n"],
+    ["strict", "[x][a&amp;]\n\n[a&amp;]: u\n"],
     // A formula ending in a backslash, or holding `⇥$`, written as a reader reads it back.
     ["strict", "$\n\\\n$\n"],
     ["strict", "$\n\t$\n$\n"],
