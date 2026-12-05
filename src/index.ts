@@ -386,8 +386,20 @@ function displayAwareMathToMarkdown(
     const quoted = state.stack.includes("blockquote");
     const value = node.value
       .replace(
-        /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*|(?=[^\r\n]*\|)(?=[^\r\n]*-)[|:-][|: \t-]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
+        /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
         "$1    ",
+      )
+      // `strict` only: remark-parse 8 reads a delimiter row four columns in as one still, so
+      // `$|` / `|-` / `$` written with the row indented came back a table (census seeds).
+      .replace(
+        /(\r\n?|\n)([^\r\n]*)/gu,
+        (match: string, ending: string, line: string) =>
+          strict &&
+          line.includes("|") &&
+          line.includes("-") &&
+          /^[ \t]{0,3}[|:-][|: \t-]*$/u.test(line)
+            ? `${ending}    ${line.trimStart()}`
+            : match,
       )
       .replace(/(\r\n?|\n)[ \t]{0,3}(?=\$$)/u, "$1    ")
       .replace(
@@ -811,7 +823,12 @@ export default function remarkObsidian(
     data.toMarkdownExtensions.push(quoteBeforeLazyToMarkdown());
   }
   data.toMarkdownExtensions.push(
-    textToMarkdown(opts.tags, opts.highlights, preset === "legacy"),
+    textToMarkdown(
+      opts.tags,
+      opts.highlights,
+      preset === "legacy",
+      opts.bareFootnoteRefs,
+    ),
   );
   data.toMarkdownExtensions.push(
     attentionToMarkdown({ legacy: preset === "legacy" }),

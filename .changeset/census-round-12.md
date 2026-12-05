@@ -51,3 +51,5 @@ Formatting keeps more documents as they were read (census round 12):
   written with `$$` fences when its value holds `$$`.
 - `legacy`: a colon after a link reference opening a line is encoded when the label is defined
   too, so `[foo]: ` under `[foo]: /` stays text rather than becoming a second definition.
+- `strict`: a callout whose type is spelled with an escape or a character reference
+  (`> [!\[]`) places its title past the marker as spelled, so it no longer grows an empty title.

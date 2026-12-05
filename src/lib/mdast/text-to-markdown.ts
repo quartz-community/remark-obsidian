@@ -14,6 +14,7 @@ export function textToMarkdown(
   tags: boolean,
   highlights = false,
   legacy = false,
+  bareRefs = false,
 ): Options {
   return {
     handlers: {
@@ -177,8 +178,11 @@ export function textToMarkdown(
           while (siblingsOf[back]?.type === "break") back -= 1;
           const before = siblingsOf[back] as
             { type: string; label?: string } | undefined;
+          // Only with `bareFootnoteRefs`: otherwise the reference is micromark's own construct,
+          // whose `$` pairs with nothing (`[^a$]:[^a$]` / `$$\$$` grew a `$$$` fence, strict).
           if (
             !legacy &&
+            bareRefs &&
             before?.type === "footnoteReference" &&
             ((before.label ?? "").match(/\$/gu)?.length ?? 0) % 2 === 1
           ) {
@@ -615,7 +619,11 @@ export function textToMarkdown(
             // census examples across three spaces).
             // Under `strict` too: a text `[^1]` over a definition of `1` (`[^1\]`, with
             // `bareFootnoteRefs` off) came back a reference (drawn census examples).
-            const call = written.slice(opener + 2, opener + 3) === "^";
+            // Not under `strict` with `bareFootnoteRefs`, whose bare reference pass reads
+            // `[\^1]` as a reference to `^1`: `^[[^1]#a]` came back `^[[^^1]#a]` (census seeds).
+            const call =
+              written.slice(opener + 2, opener + 3) === "^" &&
+              (legacy || !bareRefs);
             // With `bareFootnoteRefs` on, the raw spelling is a reference: `[\^1]#a` came back
             // `[^1]#a`, a call (`legacy` census examples). The writer cannot see the option, and
             // the escaped caret reads as text either way, so a clean label takes it too.
@@ -1007,8 +1015,9 @@ function toPlain(node: { value?: string; children?: unknown[] }): string {
  */
 function unescapeFirst(written: string, character: string): string {
   const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  let result = written;
   for (let index = 0; index < units.length; index += 1) {
-    if (units[index] === character) return written;
+    if (units[index] === character) return result;
     // Only after plain text, as the census forms have it (`a$`, `a[`): after a `^` or another
     // bracket the bare one pairs differently (`[^[]\^[]` re-paired its brackets: about 90
     // census seeds of round 6's first run).
@@ -1019,13 +1028,20 @@ function unescapeFirst(written: string, character: string): string {
       // bracket after it could pair differently with.
       !/^[\p{L}\p{N} \t!,]$/u.test(units[index]!)
     ) {
-      return written;
+      return result;
     }
     if (units[index] === `\\${character}`) {
-      if (character === "[" && units[index + 1] === "^") return written;
+      if (character === "[" && units[index + 1] === "^") return result;
       units[index] = character;
+      // An empty pair closes itself, so the label's `[` still pairs with the next one, which
+      // goes bare too: `[]\[` and `[]a\[` lost the wikilink of `[^[[][]a[[[[]]]]` (census seeds).
+      if (character === "[" && units[index + 1] === "]") {
+        result = units.join("");
+        index += 1;
+        continue;
+      }
       return units.join("");
     }
   }
-  return written;
+  return result;
 }

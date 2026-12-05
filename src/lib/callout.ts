@@ -175,6 +175,37 @@ function shiftOnto(node: unknown, offset: number, line: number): void {
   for (const child of candidate.children ?? []) shiftOnto(child, offset, line);
 }
 
+/**
+ * How many source characters from `at` spell the decoded `value`: a backslash escape or a
+ * character reference is one decoded character. `> [!\[]` (type `[`, the writer's spelling)
+ * placed its title one character early, on the `]`, and grew an empty `calloutTitle` that
+ * `> [![]` never had (about 240 census seeds).
+ */
+function spelledLength(source: string, at: number, value: string): number {
+  let index = at;
+  for (const character of value) {
+    if (
+      source[index] === "\\" &&
+      source[index + 1] === character &&
+      /[!-/:-@[-`{-~]/u.test(character)
+    ) {
+      index += 2;
+      continue;
+    }
+    if (source.startsWith(character, index)) {
+      index += character.length;
+      continue;
+    }
+    const reference =
+      /^&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{0,31});/u.exec(
+        source.slice(index, index + 40),
+      );
+    if (!reference) return value.length;
+    index += reference[0].length;
+  }
+  return index - at;
+}
+
 function advanceStart(node: Node, by: number): void {
   const start = (node as Positioned).position?.start;
   if (!start || start.offset === undefined) return;
@@ -318,7 +349,14 @@ export function calloutTransform(
 
     const [consumed, calloutType, fold] = match;
     (lead as Text).value = (lead as Text).value.slice(consumed.length);
-    advanceStart(lead, consumed.length);
+    const leadAt =
+      (lead as unknown as Positioned).position?.start?.offset ??
+      paragraph.position?.start?.offset;
+    const spelled =
+      source !== "" && leadAt !== undefined
+        ? spelledLength(source, leadAt, consumed)
+        : consumed.length;
+    advanceStart(lead, spelled);
 
     // The title keeps its own nodes under a `calloutTitle` child rather than
     // being flattened to a string: `> [!note] **a**` renders a bold title, and
@@ -348,8 +386,8 @@ export function calloutTransform(
         ? undefined
         : {
             line: paragraphStart.line,
-            column: paragraphStart.column + consumed.length,
-            offset: paragraphStart.offset + consumed.length,
+            column: paragraphStart.column + spelled,
+            offset: paragraphStart.offset + spelled,
           });
 
     // Before splitting title from body: if the rest of this line is a block

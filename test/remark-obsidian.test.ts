@@ -5173,6 +5173,21 @@ describe("census families, round 12 (what round 11 left)", () => {
     ["quartz-strict", {}, "0. [ ] $$\n$$2$$\n   $$\n"],
     // A colon after a line-opening link reference, defined or not, is encoded.
     ["legacy", {}, "[foo]:/\n[foo]: \n"],
+    // What the census on the batches above found (each fails on the commit before):
+    // an escaped callout type is placed as spelled, so it grows no empty title (strict);
+    ["strict", {}, ">[![]\n"],
+    // a text `[^x]` before a tag in an inline note under `bareFootnoteRefs` stays bare;
+    ["quartz-strict", {}, "^[[^1]#a]\n"],
+    // a delimiter-row formula line is indented under `strict` only;
+    ["legacy", {}, "$|\n|-\n$\n"],
+    // a comment's tail splits in a definition only where the comment ends it;
+    ["strict", {}, "[^1]:%%\n    %%a\n    %%\n\n#b\n"],
+    ["quartz-strict", {}, "[^1]: \n    %%\n    %% #b\n    %%\n\n"],
+    // a label's `$` pairs only with `bareFootnoteRefs`;
+    ["strict", {}, "[^a$]:[^a$]\n$$\\$$\n"],
+    // and an empty pair leaves the label's `[` to the next one (one spelling failed on main).
+    ["quartz-strict", {}, "[^[[]\n[]a[[[[]]]]\n"],
+    ["quartz-strict", {}, "[^[[][]a[[[[]]]]\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

@@ -48,6 +48,13 @@ function splitTails(
   for (let index = children.length - 1; index >= 0; index--) {
     const node = children[index];
     if (!node || node.type !== "comment") continue;
+    // In a footnote definition only a comment ending it: a tail paragraph followed by another
+    // comment is a definition's text with a `%%` line under it, which `strict` reads as more of
+    // that text (D5), taking the lines below too (`[^1]:%%` / `····%%a` / `····%%` / blank /
+    // `#b` lost the tag from the root, census seeds).
+    if (parent.type === "footnoteDefinition" && index !== children.length - 1) {
+      continue;
+    }
 
     const start = node.position?.start?.offset;
     const end = node.position?.end?.offset;

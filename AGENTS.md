@@ -1912,6 +1912,78 @@ The first run on the round found 10 new seeds, every one the edge-whitespace rul
 version (above), fixed and pinned. The commits after `af7f732` touch only the parity harness,
 which the census does not read.
 
+**Round 12: what round 11 left** (2026-12-05). Every cluster example of round 11's census
+(run 47472894895) re-run at its merge, `5ef0a14`, per (configuration, form): 1,157 failing pairs.
+Each fix has a pin that fails on the commit before it; after eight batches, **732** fail.
+
+- **Display math after a task box** (`strict`, 83 pairs, the largest family not left by
+  decision). micromark pairs `$` with `$\n$` inside `1. [ ] $$` / `···$` / `···$$`, so no text
+  holds the span's opening `$$`, `closesSpanAbove` missed it, and the last-line `$$` was
+  neutralized: a paragraph, where `legacy` reads a formula of `$`. The fences are counted in
+  the paragraph's source too. And the writer gives math under a box `$$` fences: the flow
+  writer's `$$$` for a value holding `$$` opens no mid-line span. Still left: `····$` holds
+  `$` under `strict` and ` $` under `legacy`.
+- **Lazy joins, both presets.** A paragraph opening with `1.` after a list is written `1\.`
+  (`legacy`: remark-parse 8 takes it into the last item over the blank line unless a tab
+  follows the item's marker; this replaces needing the tab rules for multi-line items). A
+  paragraph opening with `|` after a table in a tight item has it escaped (`legacy`), or takes
+  a blank line (`strict`, where GFM continues a table over any line). A callout or definition
+  ending in an empty quote, and a comment, link definition or table after a block ending in a
+  paragraph, take the blank line a paragraph already took. An empty last item before a block
+  opening with whitespace (a no-break space included) keeps `* `.
+- **Label pairing** (`quartz-strict`): a label's unpaired `[` or `$` pairs past line breaks,
+  tags, comments and autolinks, behind a tab, `!` or `,`, and `$` behind any character.
+- **`$` escapes:** a `$` before an escaped character keeps its escape before a formula past a
+  break or after one; a formula line that reads as a delimiter row, or a last line of `$`
+  alone (which the closer joins into `$$`), goes four columns in; under `strict` a multi-line
+  formula the writer would fence `$$$` is asked of the reader.
+- **Smaller ones:** three nested lists after a list were written `- - -` (upstream compares a
+  nested list's bullet against the `bulletLastUsed` an earlier list set); a `<` before a wrapper
+  opening with an autolink is escaped (`legacy`); comment tails split inside footnote
+  definitions (`strict`, as `legacy` reads `[^1]:%%` / `····%%%%`); a callout title's block is
+  placed when its lead text is unplaced; an email read from behind an escape keeps it; callout
+  types keep their escapes (`strict`); `legacy` destinations holding non-ASCII whitespace go in
+  angles (spec example 507 stays bare under `strict`); line endings in a `legacy` setext
+  heading's text are encoded; a `%` before a comment and a `=` run before a highlight are
+  escaped; a colon after a line-opening link reference is encoded when the label is defined
+  too (`legacy`: `[foo]: ` under `[foo]: /` was a second definition); a text `[^x]` before a
+  tag always takes `[\^x]`, under both presets (with `bareFootnoteRefs` on, round 9's raw label
+  was a reference, and the writer cannot see the option).
+
+Two first versions moved fingerprints for nothing and were narrowed: the table join took any
+paragraph holding a `|`, making 15 `legacy` referee items loose; the angle rule moved spec
+example 507 under `strict`, where a no-break space is no whitespace.
+
+The first census on the round (run 47535605771) found 240 new seeds, every one this round's
+own rules reaching too far, each fixed and pinned:
+
+- 225, the callout-type escape: `> [!\[]` placed its title by the decoded marker's length, one
+  character early, and grew an empty `calloutTitle` (`main` too, in that spelling). The marker
+  is measured as spelled now (`spelledLength`, `callout.ts`).
+- The `[\^x]` caret before a tag, under `strict` with `bareFootnoteRefs`, whose reference pass
+  reads `[\^1]` as a reference to `^1`. The text writer is told the option now.
+- The delimiter-row indent under `legacy`, where remark-parse 8 still reads a row four columns
+  in (`$|` / `|-` / `$`). It is `strict`'s only.
+- The comment tail in a definition, which split before a second comment, and D5 then took the
+  lines below into the tail's paragraph. It splits only a comment ending the definition.
+- A label's `$` pairing without `bareFootnoteRefs`, where the reference is micromark's construct.
+- A label's `[` pairing with an empty pair (`[]`), which closes itself: the next `[` goes bare
+  too.
+
+One spelling stays: `[^[[]` / `[][[a[[]]]]` (seed 783736 of grammar and mutant), the open
+`[^[[]a[[a]]\]` family, which fails on `main` without the line break.
+
+Against `main`, 91 of 93,225 fingerprints moved; their invariant failures 5 -> 0 (structure
+seeds failing on `main`), none new. strict-measure unchanged by identity (8 / 2,966 / 5,350 /
+1,526).
+
+Left, beyond the families left by decision (nested emphasis stacks, callout titles over lazy
+setext, spec example 215, `>>%%` lazy comments, about 220 pairs together): `>` / `[^1]:a` /
+`[^]:x` (`strict` makes a link definition of `[^]:x` only after an empty quote, in the reading
+pass), `[^[[]a[[a]]\]` (whether a bare `]` pairs with the label's `[` depends on what follows),
+`===[[~]]` / `==(` (a `=` run before a construct with a closer later in the paragraph), and
+the edge line endings of round 9 (`>$` / `>I` / `>⇥$$`).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
