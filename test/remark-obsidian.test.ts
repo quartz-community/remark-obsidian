@@ -5204,6 +5204,13 @@ describe("census families, round 13 (what round 12 left)", () => {
     ["quartz-strict", {}, "$[\n $[\n"],
     // A backtick after a label holding one is written `&#x60;` (strict, `bareFootnoteRefs`).
     ["quartz-strict", {}, "[^`]``\n"],
+    // Only where no backtick follows: the escaped one closes the label's code span, which the
+    // reference pass rebuilds (the round's first census).
+    ["quartz-strict", {}, "[^`[]`[^`[]\n"],
+    ["quartz-strict", {}, "[^`[]` `a`\n"],
+    ["quartz-strict", {}, "[^`[]`\n`]`\n"],
+    // A `legacy` edge space the encoder spelled before a closer, a line ending's stand-in after.
+    ["legacy", {}, "***a*b **\n#a\n"],
     // An email read from behind an escaped `@` keeps it (strict).
     ["strict", {}, "a\\@a.e._a\n"],
     ["strict", {}, "a\\@a.e_a#a\n"],

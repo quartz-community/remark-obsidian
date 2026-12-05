@@ -215,9 +215,21 @@ export function textToMarkdown(
           }
           const before = siblingsOf[back] as
             { type: string; label?: string } | undefined;
+          // Only where no backtick follows in the paragraph: `[^`[]\`[^`[]` closes the label's
+          // code span at the escaped one, which the reference pass rebuilds, while
+          // `&#x60;` let it pair with the next label's backtick (round 13's first census, about
+          // 400 `pool` seeds). Any node after it that holds one, in any field, or code, counts.
+          const own = siblingsOf.indexOf(node as never);
           if (
             before?.type === "footnoteReference" &&
-            (before.label ?? "").includes("`")
+            (before.label ?? "").includes("`") &&
+            !siblingsOf
+              .slice(own + 1)
+              .some(
+                (sibling) =>
+                  JSON.stringify(sibling).includes("`") ||
+                  JSON.stringify(sibling).includes('"inlineCode"'),
+              )
           ) {
             written = written.replace(/(?<!\\)((?:\\\\)*)\\`/gu, "$1&#x60;");
           }
