@@ -338,6 +338,37 @@ export function taskCharToMarkdown(
             (match: string) => match + checkbox,
           );
 
+          // `strict`: math after the box is a display span opened mid-line, which `$$` alone
+          // opens and closes; the flow writer's longer fence for a value holding `$$`
+          // (`- [x] $$$` / `$$]$$` / `$$$`) opened nothing (census examples). The span closes at
+          // its own line of `$$`, not at a `$$` inside a line of the value.
+          if (!options.legacy && head.type === "math") {
+            const lines = value.split(/(\r\n|\r|\n)/u);
+            const fence = /^[ \t]*\${3,}$/u;
+            // The first line's trailing run of `$`, counted rather than matched (a pattern
+            // anchored at the end is polynomial to the ReDoS lint).
+            const first = lines[0]!;
+            let run = first.length;
+            while (run > 0 && first[run - 1] === "$") run -= 1;
+            const opener =
+              first.length - run >= 3 && first.slice(0, run).endsWith("] ")
+                ? [first, first.slice(0, run)]
+                : null;
+            let closer = -1;
+            for (let at = lines.length - 1; at > 0; at -= 2) {
+              if (fence.test(lines[at]!)) {
+                closer = at;
+                break;
+              }
+              if (lines[at]!.trim() !== "") break;
+            }
+            if (opener && closer > 0) {
+              lines[0] = `${opener[1]}$$`;
+              lines[closer] = `${/^[ \t]*/u.exec(lines[closer]!)![0]}$$`;
+              value = lines.join("");
+            }
+          }
+
           return value;
         } finally {
           state.options.listItemIndent = indent;

@@ -5166,6 +5166,11 @@ describe("census families, round 12 (what round 11 left)", () => {
     // A text ending in a run of `=` before a highlight.
     ["legacy", {}, "=\\===a==\n"],
     ["quartz-strict", {}, "=\\===a==\n"],
+    // Display math after a task box: a value holding `$` (strict's reading pass counted the
+    // span's fences in text micromark had already paired) or `$$` (the writer's `$$$` fence).
+    ["quartz-strict", {}, "1. [ ] $$\n    $\n   $$\n"],
+    ["quartz-strict", {}, "- [x] $$\n$$]$$\n\t$$\n"],
+    ["quartz-strict", {}, "0. [ ] $$\n$$2$$\n   $$\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

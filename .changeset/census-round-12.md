@@ -46,3 +46,6 @@ Formatting keeps more documents as they were read (census round 12):
   would otherwise make it a reference (`bareFootnoteRefs` off).
 - A text ending in a run of `=` straight before a highlight escapes the run, not only a single
   `=`.
+- `strict`: display math after a task box (`1. [ ] $$` / `····$` / `···$$`) reads as one
+  formula when its value holds `$`, as `legacy` reads it, where it was a paragraph; and it is
+  written with `$$` fences when its value holds `$$`.
