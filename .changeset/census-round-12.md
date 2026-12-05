@@ -40,3 +40,5 @@ Formatting keeps more documents as they were read (census round 12):
   break, or where the `$` opens a text straight after a formula.
 - `legacy`: a text `[^x]` before a tag keeps its caret escaped whatever the label holds, since
   with `bareFootnoteRefs` on the raw spelling is a reference.
+- `strict`: a link definition or a table after a quote, list or callout ending in a paragraph,
+  in a tight item, is no longer written as that paragraph's lazy text.

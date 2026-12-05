@@ -82,6 +82,10 @@ export function quoteBeforeLazyToMarkdown(): Options {
       // with the comment as text (`strict`, `structure` census examples).
       (left, right, parent) =>
         (right.type === "paragraph" ||
+          // And a link definition or a table, which no more interrupt the paragraph
+          // (`>* 1. ]` / `>` / `>   a||` / `>   -|-` came back the table as the item's text).
+          right.type === "definition" ||
+          right.type === "table" ||
           ((right.type as string) === "comment" &&
             left.type === "footnoteDefinition")) &&
         (left.type === "list" ||
@@ -138,7 +142,14 @@ export function quoteBeforeLazyToMarkdown(): Options {
           opensUninterruptingList(node.children[0])
             ? `>\n${written}`
             : written;
-        return tight && next?.type === "paragraph" && endsInParagraph(node)
+        // And before a link definition or a table, neither of which interrupts a paragraph on
+        // a lazy line: `>1. >_` / `>    >` / `>    [1]:[` came back the definition as the
+        // quote's text (`structure` census examples).
+        return tight &&
+          (next?.type === "paragraph" ||
+            next?.type === "definition" ||
+            next?.type === "table") &&
+          endsInParagraph(node)
           ? `${opened}\n>`
           : opened;
       },

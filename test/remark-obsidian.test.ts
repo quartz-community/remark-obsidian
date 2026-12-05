@@ -5157,6 +5157,10 @@ describe("census families, round 12 (what round 11 left)", () => {
     // A text `[^x]` before a tag keeps its caret escaped (legacy, `bareFootnoteRefs` on).
     ["legacy", {}, "[\\^1]#a\n"],
     ["legacy", {}, "%%%[\\^1]#a\n"],
+    // A link definition or a table after a block ending in a paragraph, in a tight item (strict).
+    ["quartz-strict", {}, ">* 1. ]\n>\n>   a||\n>   -|-\n"],
+    ["quartz-strict", {}, ">1. >_\n>    >\n>    [1]:[\n"],
+    ["quartz-strict", {}, ">*\n>   >/\n>   >\n>   [3]:>\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
