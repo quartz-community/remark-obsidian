@@ -626,13 +626,15 @@ function linkDisplay(node: Node, source: string, strip = 0): string {
         start?.offset === undefined || end?.offset === undefined
           ? ""
           : source.slice(start.offset, end.offset);
-      if (!/^[ \t]*(?:\r\n|\r|\n)[ \t]*$/u.test(written)) return "\n";
+      if (!/^[ \t]*(?:\r\n|\r|\n)[ \t>]*$/u.test(written)) return "\n";
       // Less the columns of the containers around it, which their reader strips from the line:
       // `- [a` / `·····b](u)` displays `a\n···b`, `[^1]:[a` / `⇥b](u)` `a\nb` (live
       // differential, 1.15.0). A tab the strip reaches into goes whole.
       const lineEnd = written.replace(/^[ \t]+/u, "");
       const ending = /^(?:\r\n|\r|\n)/u.exec(lineEnd)?.[0] ?? "";
-      let indent = lineEnd.slice(ending.length);
+      // Quote markers go first, each with one space after it: `> [a` / `>···b](u)` displays
+      // `a\n··b` (live differential, 1.15.0).
+      let indent = lineEnd.slice(ending.length).replace(/^(?:[ \t]*> ?)+/u, "");
       let column = 0;
       while (indent !== "" && column < strip) {
         column = indent[0] === "\t" ? column + 4 - (column % 4) : column + 1;
@@ -2565,7 +2567,7 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
         // hold the marker, while 341 `text` projections do -- so it belongs to `text`
         // alone. The renderer makes the marker its own anchor beside the link rather than
         // content of it, which is why `mdastText` is right to emit it and wrong here.
-        `${original}=>${resolved}|${/^\[\^[^\]\s]/u.test(original) ? "" : linkDisplay(node, source, linkStrip.get(node)).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
+        `${original}=>${resolved}|${/^\[\^[A-Za-z0-9-]+\]/u.test(original) ? "" : linkDisplay(node, source, linkStrip.get(node)).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
       );
       return;
     }
@@ -2711,13 +2713,14 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     // THIN EVIDENCE and the pass says so -- this is the only corpus entry whose inner
     // starts with a pipe, so there are no controls and the blast radius is that one entry
     // by construction.
-    const shown = inner.startsWith("|")
-      ? inner
+    const shown = inner.trim().startsWith("|")
+      ? inner.trim()
       : hasAlias
         ? node.alias
         : [shownPath, slashHeading ?? shownHeading].filter(Boolean).join(" > ");
+    // So does its target, the body trimmed (`[[·|]]` and `[[|·]]` link to `|`, as `[[|]]` does).
     (node.embedded ? embeds : links).push(
-      `${original}=>${target}|${shown}@${spanOf(node)}`,
+      `${original}=>${inner.trim().startsWith("|") ? inner.trim() : target}|${shown}@${spanOf(node)}`,
     );
   });
   // What an inline footnote holds is indexed after everything else: `^[#a]#b` lists `#b`
