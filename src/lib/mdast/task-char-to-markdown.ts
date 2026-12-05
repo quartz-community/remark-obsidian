@@ -72,6 +72,12 @@ function endsInParagraph(node: Node): boolean {
 const VERBATIM = new Set(["html", "inlineCode", "comment", "inlineMath"]);
 
 /**
+ * Items being written with a box, while their `checked` is cleared for the default handler: a
+ * handler below that needs to know the line opens with `[x] ` asks here.
+ */
+export const writingBox = new WeakSet<Node>();
+
+/**
  * Whether `block` holds a verbatim value with a line opening with whitespace. remark-parse 8
  * strips four columns from such a line in a one-digit `N. ` item's first block, one more than
  * the item's width, so `2) <a` / `····a>` (HTML `<a\n·a>`) written `2. <a` / `····a>` read
@@ -94,7 +100,7 @@ function holdsIndentedVerbatim(block: Node | undefined): boolean {
 }
 
 export function taskCharToMarkdown(
-  options: { readonly legacy?: boolean } = {},
+  options: { readonly legacy?: boolean; readonly anyChar?: boolean } = {},
 ): Options {
   return {
     unsafe: [{ atBreak: true, character: "-", after: "[:|-]" }],
@@ -209,6 +215,21 @@ export function taskCharToMarkdown(
             ) {
               return `${written}\t`;
             }
+            // A last item written on one line takes it in too (`*⇥a` / blank / `1..`, written
+            // `* a`): its marker's space goes to a tab. One line only, since a tab moves the
+            // content column continuation lines are written to (18 `pool` census examples).
+            if (
+              options.legacy === true &&
+              head !== undefined &&
+              items?.at(-1) === node &&
+              !/[\r\n]/u.test(written) &&
+              /^(?:[*+-]|\d+[.)]) /u.test(written) &&
+              opensWithOrdinal(
+                parent === undefined ? undefined : blockAfter(parent),
+              )
+            ) {
+              return written.replace(" ", "\t");
+            }
             return written;
           }
 
@@ -220,13 +241,18 @@ export function taskCharToMarkdown(
           // then restore it after serialization.
           const savedChecked = node.checked;
           delete node.checked;
+          writingBox.add(node);
 
-          let value = defaultHandlers.listItem(node, parent, state, {
-            ...info,
-            ...tracker.current(),
-          });
-
-          node.checked = savedChecked;
+          let value: string;
+          try {
+            value = defaultHandlers.listItem(node, parent, state, {
+              ...info,
+              ...tracker.current(),
+            });
+          } finally {
+            writingBox.delete(node);
+            node.checked = savedChecked;
+          }
 
           // An empty item is its marker alone; the box needs the space after it.
           if (head === undefined) return `${value.trimEnd()} ${checkbox}`;
@@ -240,7 +266,13 @@ export function taskCharToMarkdown(
             node.children.length === 1 &&
             /^(?:[*+-]|\d+[.)])$/u.test(value.trim())
           ) {
-            return `${value.trim()} [${taskChar}] `;
+            // GFM's own box (`customTaskChars` off, `strict`) wants a character that is not
+            // whitespace after the box, which a no-break space is not to it: `&#x20;` is one,
+            // and decodes to edge whitespace (`- [ ] %%%%` with comments removed, 32 census
+            // examples).
+            return !options.legacy && options.anyChar === false
+              ? `${value.trim()} [${taskChar}] &#x20;`
+              : `${value.trim()} [${taskChar}] `;
           }
 
           // Inject checkbox after the bullet marker on the first line. `N)` too: the writer

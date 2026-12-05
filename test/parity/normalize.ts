@@ -13,6 +13,7 @@ import { decodeNamedCharacterReference } from "decode-named-character-reference"
 import type { Root } from "mdast";
 import type { Node } from "unist";
 import { SKIP, visit } from "unist-util-visit";
+import { visitParents } from "unist-util-visit-parents";
 import { applyTextTransform, parseOurs, type ProfileName } from "./chain.js";
 import type {
   ComputedMeta,
@@ -610,7 +611,7 @@ function rawPhrasingElement(
  * nothing (`[^1](u)`, the recorded `probe/caret-link` cases). Asked live (1.15.0) on 20 probes, after the live differential found
  * the trimmed text projection wrong on 194 of 3,000 `structure` seeds.
  */
-function linkDisplay(node: Node, source: string): string {
+function linkDisplay(node: Node, source: string, strip = 0): string {
   const value = (node as { value?: unknown }).value;
   switch (node.type) {
     case "footnoteReference":
@@ -625,9 +626,21 @@ function linkDisplay(node: Node, source: string): string {
         start?.offset === undefined || end?.offset === undefined
           ? ""
           : source.slice(start.offset, end.offset);
-      return /^[ \t]*(?:\r\n|\r|\n)[ \t]*$/u.test(written)
-        ? written.replace(/^[ \t]+/u, "")
-        : "\n";
+      if (!/^[ \t]*(?:\r\n|\r|\n)[ \t>]*$/u.test(written)) return "\n";
+      // Less the columns of the containers around it, which their reader strips from the line:
+      // `- [a` / `·····b](u)` displays `a\n···b`, `[^1]:[a` / `⇥b](u)` `a\nb` (live
+      // differential, 1.15.0). A tab the strip reaches into goes whole.
+      const lineEnd = written.replace(/^[ \t]+/u, "");
+      const ending = /^(?:\r\n|\r|\n)/u.exec(lineEnd)?.[0] ?? "";
+      // Quote markers go first, each with one space after it: `> [a` / `>···b](u)` displays
+      // `a\n··b` (live differential, 1.15.0).
+      let indent = lineEnd.slice(ending.length).replace(/^(?:[ \t]*> ?)+/u, "");
+      let column = 0;
+      while (indent !== "" && column < strip) {
+        column = indent[0] === "\t" ? column + 4 - (column % 4) : column + 1;
+        indent = indent.slice(1);
+      }
+      return ending + indent;
     }
     case "tag":
       return `#${String(value ?? "")}`;
@@ -654,7 +667,7 @@ function linkDisplay(node: Node, source: string): string {
     node.type !== "inlineMath" &&
     node.type !== "math"
   ) {
-    return children.map((child) => linkDisplay(child, source)).join("");
+    return children.map((child) => linkDisplay(child, source, strip)).join("");
   }
   return typeof value === "string" ? value : "";
 }
@@ -2458,6 +2471,27 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
   const spanOf = (node: Node): string =>
     `${atPoint(node.position!.start)}-${atPoint(node.position!.end)}`;
 
+  // The columns each link's containers strip from its continuation lines: a footnote
+  // definition four, a list item its content column, at least four for a one-digit `N.`, which
+  // remark-parse 8 widens (as the writer's `wide` rule has it).
+  const linkStrip = new Map<Node, number>();
+  visitParents(tree, "link", (node: Node, ancestors: Node[]) => {
+    let width = 0;
+    for (const ancestor of ancestors) {
+      if (ancestor.type === "footnoteDefinition") width += 4;
+      if (ancestor.type === "listItem" && ancestor.position) {
+        const from = ancestor.position.start.offset!;
+        const marker = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]*)/u.exec(
+          source.slice(from),
+        );
+        if (marker) {
+          const own = marker[2]!.length + Math.max(1, marker[3]!.length);
+          width += /^\d\.$/u.test(marker[2]!) ? Math.max(own, 4) : own;
+        }
+      }
+    }
+    if (width > 0) linkStrip.set(node, width);
+  });
   const links: string[] = [];
   const embeds: string[] = [];
   const tags: string[] = [];
@@ -2533,7 +2567,7 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
         // hold the marker, while 341 `text` projections do -- so it belongs to `text`
         // alone. The renderer makes the marker its own anchor beside the link rather than
         // content of it, which is why `mdastText` is right to emit it and wrong here.
-        `${original}=>${resolved}|${/^\[\^[^\]\s]/u.test(original) ? "" : linkDisplay(node, source).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
+        `${original}=>${resolved}|${/^\[\^[A-Za-z0-9-]+\]/u.test(original) ? "" : linkDisplay(node, source, linkStrip.get(node)).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
       );
       return;
     }
@@ -2550,9 +2584,20 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     // resolve to `a`, and a predicate over the whole inner text would have moved them.
     const inner = original.replace(/^!?\[\[/u, "").replace(/\]\]$/u, "");
     const beforeAlias = inner.split("|", 1)[0] ?? "";
+    // So does a `#` whose heading is backslashes alone, which resolve away: `[[#\]]` links to
+    // `#` and displays `\` (live differential, 1.15.0).
+    // Whitespace before them too, kept in the display (`[[a#·\]]` displays `a > ·\`) unless no
+    // path precedes (`[[#·\]]` displays `\`).
+    const slashRun =
+      node.heading === "" ? /#([ \t]*\\+)$/u.exec(beforeAlias) : null;
+    const slashHeading = slashRun
+      ? inner.startsWith("#")
+        ? slashRun[1]!.trimStart()
+        : slashRun[1]
+      : undefined;
     const target =
       node.heading === ""
-        ? beforeAlias.endsWith("#")
+        ? beforeAlias.trimEnd().endsWith("#") || slashHeading !== undefined
           ? `${node.path}#`
           : node.path
         : `${node.path}#${node.heading}`;
@@ -2581,8 +2626,12 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     // form) and DISPLAYS it as written, so the written spelling is kept wherever it is the same
     // heading.
     const writtenHeading = rawHeading.slice(0, rawHeading.length - slashes);
+    // Before trailing backslashes its whitespace stays in the display too, as the path's does:
+    // `[[a#^⇥\]]` displays `a > ^⇥\` (live differential, 1.15.0).
     const headingText =
-      writtenHeading.normalize("NFC") === node.heading
+      writtenHeading.normalize("NFC") === node.heading ||
+      (slashes > 0 &&
+        writtenHeading.trimEnd().normalize("NFC") === node.heading)
         ? writtenHeading
         : node.heading;
     const heading =
@@ -2616,10 +2665,17 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       writtenPath.replace(/\u00a0/gu, " ").normalize("NFC") === node.path
         ? writtenPath
         : node.path;
+    // Where backslashes end the path, the display is the path as written, whitespace before
+    // them included: `[[a ·\]]` resolves to `a` and displays `a ·\`, `[[^⇥\]]` displays `^⇥\`
+    // (live differential, 1.15.0), leading whitespace aside (`[[⇥\]]` displays `\`). And a
+    // path before an empty trailing `#` displays trimmed:
+    // `[[h #]]` links to `h #` and displays `h`.
     const shownPath =
-      pathSlashes > 0 && !resolvedPath.endsWith("\\")
-        ? resolvedPath + "\\".repeat(pathSlashes)
-        : resolvedPath;
+      pathSlashes > 0
+        ? writtenPath.trimStart()
+        : node.heading === "" && beforeAlias.trimEnd().endsWith("#")
+          ? resolvedPath.trimEnd()
+          : resolvedPath;
     // An EMPTY alias displays empty rather than falling back to the path: `[[a|]]`
     // resolves to `a` and displays nothing at all. `node.alias` is `""` either way, so
     // the written form is what distinguishes "no alias" from "an alias that is empty".
@@ -2636,9 +2692,17 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     // convert all of them and ZERO convert only the first. The two that match neither
     // shape are not counter-examples -- `[[a#b#c|d]]` has an alias so it never reaches
     // this join, and `[[## heading text]]` takes the strip branch above.
-    const shownHeading = (
-      inner.startsWith("#") ? heading.replace(/^#+[ \t]*/u, "") : heading
-    ).replaceAll("#", " > ");
+    // A heading of `#` alone displays nothing: `[[a##]]` links to `a##` and displays `a`. And
+    // one of whitespace alone is no heading, its `#` staying in the link: `[[a#·]]` links to
+    // `a#` (live differential, 1.15.0).
+    // A `#` run opening the heading goes from the display after a path too (`[[a##\]]` displays
+    // `a > \`).
+    const bareHeading = inner.startsWith("#")
+      ? heading.replace(/^#+[ \t]*/u, "")
+      : heading.replace(/^#+/u, "");
+    const shownHeading = /^\s*$/u.test(bareHeading)
+      ? ""
+      : bareHeading.replaceAll("#", " > ");
     // An EMPTY path with a pipe is not an alias at all: `[[|b]]` displays `|b`, the whole
     // inner verbatim, because there is no note for the pipe to separate an alias from.
     //
@@ -2649,13 +2713,14 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     // THIN EVIDENCE and the pass says so -- this is the only corpus entry whose inner
     // starts with a pipe, so there are no controls and the blast radius is that one entry
     // by construction.
-    const shown = inner.startsWith("|")
-      ? inner
+    const shown = inner.trim().startsWith("|")
+      ? inner.trim()
       : hasAlias
         ? node.alias
-        : [shownPath, shownHeading].filter(Boolean).join(" > ");
+        : [shownPath, slashHeading ?? shownHeading].filter(Boolean).join(" > ");
+    // So does its target, the body trimmed (`[[·|]]` and `[[|·]]` link to `|`, as `[[|]]` does).
     (node.embedded ? embeds : links).push(
-      `${original}=>${target}|${shown}@${spanOf(node)}`,
+      `${original}=>${inner.trim().startsWith("|") ? inner.trim() : target}|${shown}@${spanOf(node)}`,
     );
   });
   // What an inline footnote holds is indexed after everything else: `^[#a]#b` lists `#b`
@@ -2793,9 +2858,29 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
             to !== undefined &&
             own?.position
           ) {
-            const match = /(?:^|\s)\^([A-Za-z0-9-]+)[ \t]*$/u.exec(
-              source.slice(from, to),
-            );
+            // Or one ending the paragraph's last text through the wrappers closing it:
+            // `- *^a*` / `-` registers `a` for the item, not the list (live differential,
+            // 1.15.0), as `1. ~~^a~~` / `1.` does.
+            let tail = first as Node | undefined;
+            while (
+              tail &&
+              (tail.type === "paragraph" ||
+                tail.type === "emphasis" ||
+                tail.type === "strong" ||
+                tail.type === "delete" ||
+                (tail.type as string) === "highlight")
+            ) {
+              tail = (tail as ParentNode).children.at(-1);
+            }
+            const match =
+              /(?:^|\s)\^([A-Za-z0-9-]+)[ \t]*$/u.exec(
+                source.slice(from, to),
+              ) ??
+              (tail?.type === "text"
+                ? /(?:^|\s)\^([A-Za-z0-9-]+)[ \t]*$/u.exec(
+                    String((tail as { value?: unknown }).value),
+                  )
+                : null);
             if (match) {
               blocks.push(
                 `${match[1]}@${atPoint(item.position.start)}-${atPoint(own.position.end)}`,
@@ -3023,6 +3108,38 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     ) {
       return item.position!.end;
     }
+    // A whitespace line the item's own reader took in, as wide as its content column or wider,
+    // is the item's: remark-parse 8 ends the item past it, and so does the cache (`- a` / `··`
+    // is `0:0-1:2`, `- a` / `⇥` `0:0-1:1`, `- a` / `··` / `- b` `0:0-1:2`; a line narrower
+    // than the column is not taken, `- a` / `·` is `0:0-0:3`). Asked of 1.15.0 through the
+    // live differential, its largest `listItems` family. Not where the item ends in a nested
+    // list (`- a` / `··- b` / `····` ends `a` at `0:3`), and not at a line start, which the
+    // rules below decide.
+    const end = item.position!.end;
+    if (
+      children.at(-1)?.type !== "list" &&
+      end.offset !== undefined &&
+      base.offset !== undefined &&
+      end.offset > base.offset &&
+      // Quote markers too, the only text outside every node there (`> - a` / `>···`).
+      /^[\s>]*$/u.test(source.slice(base.offset, end.offset)) &&
+      // At a line start only before a sibling and over a line holding whitespace
+      // (`- a` / `··` / blank / `- b` is `0:0-2:0`): over blank lines alone the rules below
+      // decide (`- a` / blank / `··b` / blank / `- c` ends at the `b`).
+      // Or over blank lines where the item holds one paragraph, fence or quote (`-` / `a` / blank / `-`
+      // and `- a` / `··b` / blank / `- c` are `…-2:0`; 13 seeds of the live differential). Not
+      // a table, which ends at its last row (`0. [ ] ||` / `|-|` / blank / `0.`). With two blocks it ends at the last (`- a` / blank / `··b` / blank / `- c`
+      // ends at the `b`), which the rules below give.
+      (end.column > 1 ||
+        (hasSibling &&
+          (/[ \t]/u.test(source.slice(base.offset, end.offset)) ||
+            (children.length === 1 &&
+              (children[0]!.type === "paragraph" ||
+                children[0]!.type === "code" ||
+                children[0]!.type === "blockquote")))))
+    ) {
+      return end;
+    }
     const oneLine = base.line === item.position!.start.line;
     const blank = hasSibling && oneLine ? blankBefore(base.line) : undefined;
     if (blank !== undefined) {
@@ -3129,7 +3246,16 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       // Only a run of one is measured: `- a` / `\t\t- b` reports no second item at all, so
       // two tabs stop being an item rather than moving the column.
       const bol = lineStarts[item.position.start.line - 1] ?? 0;
-      const tabRun = /^\t+/u.exec(source.slice(bol))?.[0].length;
+      // Only where the marker follows that run, spaces aside: in `-` / `⇥>- a` the item sits in a
+      // quote the tab opens, and starts at its own column (`1:2`; live differential, 1.15.0).
+      const tabMatch = /^\t+/u.exec(source.slice(bol));
+      const tabRun =
+        tabMatch &&
+        !/[^ ]/u.test(
+          source.slice(bol + tabMatch[0].length, item.position.start.offset!),
+        )
+          ? tabMatch[0].length
+          : undefined;
       // A quote-content-column clamp is REFUTED at 15 -> 25. `> - a` / `>  - b` reports
       // the second item at 1:2, which is `> ` and reads exactly like the root clamp where
       // one to three spaces give 0 -- but applying it to every quoted item indented past

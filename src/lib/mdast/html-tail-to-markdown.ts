@@ -2,6 +2,7 @@ import type { Options } from "mdast-util-to-markdown";
 import type { Html, Parents } from "mdast";
 import type { Node } from "unist";
 import { parentOf } from "./attention-to-markdown.js";
+import { writingBox } from "./task-char-to-markdown.js";
 
 /** Whether `parent` holds phrasing content, where an `html` node is inline HTML. */
 function phrasing(parent: Parents): boolean {
@@ -27,6 +28,39 @@ function opensAfterDefinition(
     ?.children;
   if (siblings === undefined) return false;
   return siblings[siblings.indexOf(parent) - 1]?.type === "definition";
+}
+
+/** CommonMark's HTML block start conditions 1-6, which hold whatever follows on the line. */
+const BLOCK_START =
+  /^<(?:(?:script|pre|style|textarea)(?:[\t\n\f\r >]|$)|!--|\?|![A-Za-z]|!\[CDATA\[|\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[\t\n\f\r >]|\/>|$))/iu;
+
+/**
+ * Whether `node`, opening `parent`'s first line, would open an HTML block written there: a
+ * start condition 1-6, or a lone tag (condition 7) with nothing but whitespace after it on its
+ * line. The parser never builds such a paragraph, but removing a comment does
+ * (`keepComments: false`: `<a>%%%%` leaves a paragraph of `<a>`, which came back an HTML block;
+ * about 155 grammar and mutant census seeds).
+ */
+function opensBlock(node: Html, parent: Parents | undefined): boolean {
+  if (parent?.type !== "paragraph" || parent.children[0] !== node) return false;
+  // A task box is written before it on the line (`* [ ] <br>`).
+  const item = parentOf.get(parent) as
+    (Node & { children?: Node[] }) | undefined;
+  if (item && writingBox.has(item) && item.children?.[0] === parent)
+    return false;
+  const value = node.value || "";
+  if (BLOCK_START.test(value)) return true;
+  if (/[\r\n]/u.test(value)) return false;
+  const next = parent.children[1];
+  if (next === undefined) return true;
+  // Whitespace only up to a line ending, or ending the paragraph: a whitespace text before
+  // another node (`<br>⇥![[d.pdf]]`) leaves the line holding more.
+  return (
+    next.type === "break" ||
+    (next.type === "text" &&
+      (/^[ \t]*[\r\n]/u.test(next.value) ||
+        (parent.children.length === 2 && /^[ \t]*$/u.test(next.value))))
+  );
 }
 
 /**
@@ -73,9 +107,9 @@ export function htmlTailToMarkdown(
         let end = value.length;
         while (end > 0 && value[end - 1] === "\n") end -= 1;
         const written = end === 0 ? value : value.slice(0, end);
-        return options.strict === true && opensAfterDefinition(node, parent)
-          ? `    ${written}`
-          : written;
+        if (options.strict === true && opensAfterDefinition(node, parent))
+          return `    ${written}`;
+        return opensBlock(node, parent) ? `&#x20;${written}` : written;
       },
     },
   };

@@ -10,6 +10,7 @@ import { decodeString } from "micromark-util-decode-string";
 import { normalizeIdentifier } from "micromark-util-normalize-identifier";
 
 import { countByteOrderMark } from "../lib/byte-order-mark.js";
+import { edgeRun } from "../lib/edge-run.js";
 import { calloutMarkerTransform } from "../lib/callout-marker.js";
 import { mathDisplayTransform } from "../lib/math-display.js";
 import {
@@ -272,11 +273,81 @@ function convertTree(root: Node8, ctx: Context): Node8 {
       continue;
     }
     stack.pop();
-    const made = convert(node, ctx, inNote, top.kids);
+    let made = convert(node, ctx, inNote, top.kids);
+    if (!keepComments && made.length === 1) made = edgeWhitespace(node, made);
     const parent = stack[stack.length - 1];
     if (!parent) return made[0]!;
     parent.kids.push(...made);
   }
+}
+
+/**
+ * Whitespace a dropped comment leaves opening or closing a paragraph or heading renders nothing,
+ * and the writer encodes it, which holds off what follows (`# %%%%⇥#a` was written `# &#x9;#a`,
+ * no tag). Inside an inline wrapper it moves outside, since `==⇥a==` is no highlight (census
+ * examples, `keepComments: false`). As `stripComments` does under `strict`.
+ */
+function edgeWhitespace(node: Node8, made: Node8[]): Node8[] {
+  const block = node.type === "paragraph" || node.type === "heading";
+  const original = node.children ?? [];
+  const built = made[0]!;
+  const kids = built.children;
+  if ((!block && !EMPTIED.has(node.type)) || !kids || kids.length === 0)
+    return made;
+  // The run cut off, as a positioned text: its offsets are the source's, and
+  // `normalizePointsTransform` rebuilds lines and columns from them.
+  const cut = (side: "start" | "end"): Node8 | undefined => {
+    const kid = side === "start" ? kids[0] : kids.at(-1);
+    if (kid?.type !== "text" || typeof kid.value !== "string") return undefined;
+    const run = edgeRun(kid.value, side);
+    if (run === undefined || (run === kid.value && kids.length === 1))
+      return undefined;
+    // At a block's edge, as under `strict`: a text of whitespace alone, before a tag or not
+    // after HTML. Elsewhere its encoding keeps the line from opening a block (`&#x9;~~~~a`).
+    if (
+      block &&
+      (run !== kid.value ||
+        (side === "start"
+          ? kids[1]?.type !== "tag"
+          : kids.at(-2)?.type === "html"))
+    )
+      return undefined;
+    const { start, end } = kid.position;
+    const from =
+      side === "start"
+        ? { ...start }
+        : { ...end, offset: end.offset - run.length };
+    const to = { ...from, offset: from.offset + run.length };
+    if (run === kid.value) kids.splice(side === "start" ? 0 : -1, 1);
+    else {
+      kid.value =
+        side === "start"
+          ? kid.value.slice(run.length)
+          : kid.value.slice(0, kid.value.length - run.length);
+      kid.position =
+        side === "start" ? { start: to, end } : { start, end: from };
+    }
+    return { type: "text", value: run, position: { start: from, end: to } };
+  };
+  const before =
+    original[0]?.type === "percentComment" ? cut("start") : undefined;
+  const after =
+    original.length > 1 && original.at(-1)?.type === "percentComment"
+      ? cut("end")
+      : undefined;
+  if (block) return made;
+  // Moved outside the wrapper, the run has no place in the source, the wrapper's markers lying
+  // between: it takes an empty span at the wrapper's edge, where it joins a text beside it.
+  const at = (text: Node8, point: Point8): Node8 => ({
+    type: "text",
+    value: text.value,
+    position: { start: { ...point }, end: { ...point } },
+  });
+  return [
+    ...(before ? [at(before, built.position.start)] : []),
+    built,
+    ...(after ? [at(after, built.position.end)] : []),
+  ];
 }
 
 /** The node types a dropped comment can leave empty. */
