@@ -543,13 +543,18 @@ export function textToMarkdown(
             const label = /\[\^([^\s[\]`*_~=$<]+)\]$/u.exec(
               (node as { value: string }).value,
             )?.[1];
+            // Where the label holds such a character, the caret is escaped instead: `[\^\_]` is
+            // no call, and its pair still holds the tag off (`[^_]#a` grew `[^\_]#a`, about 130
+            // census examples across three spaces).
+            const call =
+              legacy && written.slice(opener + 2, opener + 3) === "^";
             written = caret
               ? `${written.slice(0, opener - 1)}\\^${written.slice(opener + 1)}`
-              : legacy &&
-                  label !== undefined &&
-                  written.slice(opener + 2, opener + 3) === "^"
+              : call && label !== undefined
                 ? `${written.slice(0, opener)}[^${label}]`
-                : written.slice(0, opener) + written.slice(opener + 1);
+                : call
+                  ? `${written.slice(0, opener)}[\\^${written.slice(opener + 3)}`
+                  : written.slice(0, opener) + written.slice(opener + 1);
           }
         }
         // Any ASCII punctuation before a tag holds it off as literal text (`x ^#a`, `x (#a`, both

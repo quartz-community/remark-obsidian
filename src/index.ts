@@ -915,7 +915,10 @@ export default function remarkObsidian(
   // starts with something other than a paragraph, which GFM's writer drops (`- [ ] # &`, under
   // Quartz's options, where `customTaskChars` is off).
   data.toMarkdownExtensions.push(
-    taskCharToMarkdown({ legacy: preset === "legacy" }),
+    taskCharToMarkdown({
+      legacy: preset === "legacy",
+      anyChar: opts.customTaskChars,
+    }),
   );
 
   // `legacy` parses with remark-parse 8, the parser Obsidian forks, rather than correcting

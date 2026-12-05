@@ -100,7 +100,7 @@ function holdsIndentedVerbatim(block: Node | undefined): boolean {
 }
 
 export function taskCharToMarkdown(
-  options: { readonly legacy?: boolean } = {},
+  options: { readonly legacy?: boolean; readonly anyChar?: boolean } = {},
 ): Options {
   return {
     unsafe: [{ atBreak: true, character: "-", after: "[:|-]" }],
@@ -251,7 +251,13 @@ export function taskCharToMarkdown(
             node.children.length === 1 &&
             /^(?:[*+-]|\d+[.)])$/u.test(value.trim())
           ) {
-            return `${value.trim()} [${taskChar}] `;
+            // GFM's own box (`customTaskChars` off, `strict`) wants a character that is not
+            // whitespace after the box, which a no-break space is not to it: `&#x20;` is one,
+            // and decodes to edge whitespace (`- [ ] %%%%` with comments removed, 32 census
+            // examples).
+            return !options.legacy && options.anyChar === false
+              ? `${value.trim()} [${taskChar}] &#x20;`
+              : `${value.trim()} [${taskChar}] `;
           }
 
           // Inject checkbox after the bullet marker on the first line. `N)` too: the writer

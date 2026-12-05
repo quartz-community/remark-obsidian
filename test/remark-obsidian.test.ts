@@ -5035,6 +5035,14 @@ describe("census families, round 11 (what round 10 left, across spaces)", () => 
     ["legacy", off, "# %%%%\t#a\n"],
     ["strict", off, "*http://e.a*\t%%%%\n"],
     ["legacy", off, "==%%%%\ta==\n"],
+    // An empty task under GFM's own box (strict, `customTaskChars` off).
+    ["strict", { ...off, customTaskChars: false }, "- [ ] %%%%\n"],
+    ["strict", { ...off, customTaskChars: false }, "[^1]:- [ ] %%%%\n"],
+    // An undefined `[^x]` before a tag, its label holding a character the raw label cannot
+    // keep (legacy, `bareFootnoteRefs` off).
+    ["legacy", { bareFootnoteRefs: false }, "[^_]#a\n"],
+    ["legacy", { bareFootnoteRefs: false }, "[^<a]#b\n"],
+    ["legacy", { bareFootnoteRefs: false }, "x [^_a_]#a\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
