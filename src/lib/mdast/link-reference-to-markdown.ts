@@ -189,8 +189,10 @@ export function linkReferenceToMarkdown(
         const spelled =
           node.data?.spelledLabel ?? spelledLabels.get(node) ?? multiline;
         const write = (own: Definition) =>
-          withEscapedAngle(own, (angled) =>
-            defaultHandlers.definition(angled, parent, state, info),
+          withEscapedAngle(
+            own,
+            (angled) => defaultHandlers.definition(angled, parent, state, info),
+            !options.strict,
           );
         if (spelled === undefined || decodeString(spelled) !== node.label) {
           return write(node);
@@ -201,8 +203,10 @@ export function linkReferenceToMarkdown(
           : write(node);
       },
       image(node: Image, parent: Parents | undefined, state: State, info) {
-        return withEscapedAngle(node, (own) =>
-          defaultHandlers.image(own, parent, state, info),
+        return withEscapedAngle(
+          node,
+          (own) => defaultHandlers.image(own, parent, state, info),
+          !options.strict,
         );
       },
       imageReference(

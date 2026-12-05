@@ -5080,3 +5080,117 @@ describe("census families, round 11 (what round 10 left, across spaces)", () => 
     ).toEqual([]);
   });
 });
+
+describe("census families, round 12 (what round 11 left)", () => {
+  it.each([
+    // A paragraph opening with an ordinal after a list is written with the `.` escaped
+    // (legacy): remark-parse 8 takes it into the last item over the blank line.
+    ["legacy", {}, "-\ta\na\n\n2.a\n"],
+    ["legacy", {}, " - a\n   #\n\n1.0\n"],
+    ["legacy", {}, "2)  <!--\na\n\n10.[\n"],
+    // A `<` before a wrapper opening with an autolink is escaped (legacy).
+    ["legacy", {}, "<_http://e.p_\n"],
+    ["legacy", {}, "<~~http://e.a~~\n"],
+    ["legacy", {}, "<^[http://e.p]\n"],
+    // Three nested lists after another list are no thematic break.
+    ["legacy", {}, "-\n* *\t*\n"],
+    ["strict", {}, "*\n\n- * *\n"],
+    // An empty last item before a block opening with whitespace keeps its space (legacy).
+    ["legacy", {}, "- \n\n <a>\n"],
+    ["legacy", {}, "-\n \n_a_\n"],
+    // A callout or definition ending in an empty quote takes a blank line before the next
+    // paragraph in a tight item (legacy).
+    ["legacy", {}, "-\n[^1]:>\n  \n $\n"],
+    ["legacy", {}, "- >[!a]\n   \n  _\n"],
+    // A comment's tail inside a definition is read after its closer (strict).
+    ["quartz-strict", {}, "[^1]:%%\n    %%%%\n"],
+    ["quartz-strict", {}, ">>>>[^3]:%%\n>>>>     %%%%\n"],
+    // A comment after a definition ending in a paragraph takes a blank line (strict).
+    ["quartz-strict", {}, ">* [^3]:[\n>\n>   %%\n"],
+    ["quartz-strict", {}, ">0. [^1]:|\n>\n>    %%\n"],
+    // A block read off a callout title whose text arrives unplaced (strict).
+    ["quartz-strict", {}, "\n>[!a] %%a\\@a.a\n"],
+    ["quartz-strict", {}, " >[!a] [1]:x\na\\@a.a\n"],
+    // A label's unpaired `[` or `$` pairs past line breaks, and `$` behind any character
+    // (quartz-strict).
+    ["quartz-strict", {}, "[^[[]==a\n[]==\n"],
+    ["quartz-strict", {}, "[^[[]\n[[a]][]\n"],
+    ["quartz-strict", {}, "[^$[]]$$~$\n"],
+    ["quartz-strict", {}, "[^$[]\n$$^$\n"],
+    // A formula over lines holding `$` whose writer chose a `$$$` fence (strict).
+    ["quartz-strict", {}, "$$$\\$$\n2$$\n"],
+    ["quartz-strict", {}, "$$\\$$\n\\$$$\n"],
+    // A formula line that reads as a table's delimiter row is written four columns in.
+    ["strict", {}, ">$||\n-|-\n$\n"],
+    ["strict", {}, "0. $^\n-|\n$\n"],
+    // An email read from behind an escape keeps it (strict).
+    ["quartz-strict", {}, "\\+@a.a._a\n"],
+    ["quartz-strict", {}, "\\+@a.e_a#a\n"],
+    // A break a removed comment leaves ending a setext heading goes (strict).
+    ["strict", { keepComments: false, positionedBreaks: true }, "a\n%%%%\n-\n"],
+    // A destination holding a no-break space goes in angles (legacy).
+    ["legacy", {}, "[1]:<\u00a0>\n"],
+    ["legacy", {}, "[](<u\u00a0v>)\n"],
+    // A line ending in a setext heading's text is written encoded (legacy).
+    ["legacy", {}, ";&#10;;\n=\n"],
+    // A `%` ending a text before a comment is escaped.
+    ["legacy", {}, "%\\%%%%%\n"],
+    // A paragraph opening with `|` after a table in a tight item.
+    ["legacy", {}, "- ]|\n-|\n||\n"],
+    // A label's unpaired `[` pairs past tags, comments and autolinks, and behind a tab, `!` or
+    // `,` (quartz-strict).
+    ["quartz-strict", {}, "[^[[]#a[]\n"],
+    ["quartz-strict", {}, "[^[[]%%%%[]\n"],
+    ["quartz-strict", {}, "[^[[]<to:>[]\n"],
+    ["quartz-strict", {}, "[^[[]\t[[[[]]]]\n"],
+    ["quartz-strict", {}, "[^[[]![[[[]]]]\n"],
+    // A formula's last line of `$` alone is written four columns in.
+    ["quartz-strict", {}, ">$\n $$2$$\n>$$\n"],
+    // A callout type is written with the escapes it was read with (strict).
+    ["quartz-strict", {}, ">[!\\_a_]\n"],
+    ["quartz-strict", {}, ">[!`]\t``\n"],
+    // A `$` before an escaped character keeps its escape before a formula past a break, and
+    // after one.
+    ["legacy", {}, "\\$_\n$^$\n"],
+    ["legacy", {}, "[$~]\n$2$\n"],
+    ["legacy", {}, "$\n$\\$~\n"],
+    // A text `[^x]` before a tag keeps its caret escaped (legacy, `bareFootnoteRefs` on).
+    ["legacy", {}, "[\\^1]#a\n"],
+    ["legacy", {}, "%%%[\\^1]#a\n"],
+    // A link definition or a table after a block ending in a paragraph, in a tight item (strict).
+    ["quartz-strict", {}, ">* 1. ]\n>\n>   a||\n>   -|-\n"],
+    ["quartz-strict", {}, ">1. >_\n>    >\n>    [1]:[\n"],
+    ["quartz-strict", {}, ">*\n>   >/\n>   >\n>   [3]:>\n"],
+    // A text `[^x]` before a tag keeps its caret escaped under `strict` too.
+    ["strict", { bareFootnoteRefs: false }, "[^1]:[^1\\]#a\n"],
+    // A text ending in a run of `=` before a highlight.
+    ["legacy", {}, "=\\===a==\n"],
+    ["quartz-strict", {}, "=\\===a==\n"],
+    // Display math after a task box: a value holding `$` (strict's reading pass counted the
+    // span's fences in text micromark had already paired) or `$$` (the writer's `$$$` fence).
+    ["quartz-strict", {}, "1. [ ] $$\n    $\n   $$\n"],
+    ["quartz-strict", {}, "- [x] $$\n$$]$$\n\t$$\n"],
+    ["quartz-strict", {}, "0. [ ] $$\n$$2$$\n   $$\n"],
+    // A colon after a line-opening link reference, defined or not, is encoded.
+    ["legacy", {}, "[foo]:/\n[foo]: \n"],
+    // What the census on the batches above found (each fails on the commit before):
+    // an escaped callout type is placed as spelled, so it grows no empty title (strict);
+    ["strict", {}, ">[![]\n"],
+    // a text `[^x]` before a tag in an inline note under `bareFootnoteRefs` stays bare;
+    ["quartz-strict", {}, "^[[^1]#a]\n"],
+    // a delimiter-row formula line is indented under `strict` only;
+    ["legacy", {}, "$|\n|-\n$\n"],
+    // a comment's tail splits in a definition only where the comment ends it;
+    ["strict", {}, "[^1]:%%\n    %%a\n    %%\n\n#b\n"],
+    ["quartz-strict", {}, "[^1]: \n    %%\n    %% #b\n    %%\n\n"],
+    // a label's `$` pairs only with `bareFootnoteRefs`;
+    ["strict", {}, "[^a$]:[^a$]\n$$\\$$\n"],
+    // and an empty pair leaves the label's `[` to the next one (one spelling failed on main).
+    ["quartz-strict", {}, "[^[[]\n[]a[[[[]]]]\n"],
+    ["quartz-strict", {}, "[^[[][]a[[[[]]]]\n"],
+  ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
+    expect(
+      await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
+    ).toEqual([]);
+  });
+});

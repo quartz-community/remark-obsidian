@@ -374,6 +374,10 @@ function displayAwareMathToMarkdown(
     // Indented four columns rather than joined to the line above: joined, a line opening the
     // formula (`$` / `=$`, value `\n=`) came back `$ =$`, and a `$` before a space opens nothing.
     // Four columns make no underline or break, and continue the paragraph, under both presets.
+    // Nor a last line of `$` alone, which the closing `$` joins into a `$$` (`>$` / `·$$2$$` /
+    // `>$$`, value `\n·$`, came back a math block: census examples).
+    // Nor a table's delimiter row: `>$||` / `-|-` / `$` (the row lazy, so no table) was written
+    // with the row behind `> `, a table (`strict` census examples).
     // A tab anywhere in a line's indent is written as four spaces, not only before a `$`: a lazy
     // `⇥>` in `>$` / `⇥>$` was written `> ⇥>`, where `>` opened a quote (a `structure` census
     // family). So is a line opening a quote, a comment or a `$$` block within three columns:
@@ -385,6 +389,19 @@ function displayAwareMathToMarkdown(
         /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
         "$1    ",
       )
+      // `strict` only: remark-parse 8 reads a delimiter row four columns in as one still, so
+      // `$|` / `|-` / `$` written with the row indented came back a table (census seeds).
+      .replace(
+        /(\r\n?|\n)([^\r\n]*)/gu,
+        (match: string, ending: string, line: string) =>
+          strict &&
+          line.includes("|") &&
+          line.includes("-") &&
+          /^[ \t]{0,3}[|:-][|: \t-]*$/u.test(line)
+            ? `${ending}    ${line.trimStart()}`
+            : match,
+      )
+      .replace(/(\r\n?|\n)[ \t]{0,3}(?=\$$)/u, "$1    ")
       .replace(
         /(\r\n?|\n)([ \t]+)/gu,
         (
@@ -525,8 +542,13 @@ function displayAwareMathToMarkdown(
     // `pool` census seeds). Not under `strict`, whose reading there depends on text past the one
     // character checked, and where the candidates skip the default writer's tab conversion
     // (`>$` / `⇥$$` / `$`: 20 census seeds).
+    // Except where the writer's own spelling opens with `$$$`, a fence `strict` never reads,
+    // which is wrong whatever follows (`$$$\$$` / `$$a$` came back `$$$ $\$$` / ` $$$a\$`:
+    // about 25 census examples).
+    const deadFence = strict && written.startsWith("$$$");
     if (
       spaced ||
+      deadFence ||
       (node.value.includes("$") && !(strict && /[\r\n]/u.test(node.value))) ||
       (node.value.endsWith("\\") && !/[\r\n]/u.test(node.value))
     ) {
@@ -801,7 +823,12 @@ export default function remarkObsidian(
     data.toMarkdownExtensions.push(quoteBeforeLazyToMarkdown());
   }
   data.toMarkdownExtensions.push(
-    textToMarkdown(opts.tags, opts.highlights, preset === "legacy"),
+    textToMarkdown(
+      opts.tags,
+      opts.highlights,
+      preset === "legacy",
+      opts.bareFootnoteRefs,
+    ),
   );
   data.toMarkdownExtensions.push(
     attentionToMarkdown({ legacy: preset === "legacy" }),
@@ -1059,7 +1086,12 @@ export default function remarkObsidian(
         // A break the comment followed, left ending a paragraph, has no spelling there: written
         // `\`, it was text (`a` / `%%%%` with `positionedBreaks`, `pool` census seeds).
         // Nor a line ending a text then ends it, which `positionedBreaks` makes that break.
-        if (holder.type === "paragraph" && at === holder.children.length) {
+        // And one ending a setext heading, which written lost its underline (`a` / `%%%%` /
+        // `-`: drawn census examples).
+        if (
+          (holder.type === "paragraph" || holder.type === "heading") &&
+          at === holder.children.length
+        ) {
           const last = holder.children.at(-1) as
             (Node & { value?: string; position?: Position }) | undefined;
           if (last?.type === "break") holder.children.pop();

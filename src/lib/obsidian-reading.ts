@@ -417,7 +417,7 @@ function detect(
         parent.type === "listItem" ||
         itemDefinition) &&
       !keepsLazyLines.has(node) &&
-      !closesSpanAbove(node, parent, index)
+      !closesSpanAbove(node, parent, index, source)
     ) {
       edits.push(
         ...lastLineMathOpener(
@@ -834,7 +834,12 @@ function lastLineMathOpener(
  * paragraph's line (`closesMidline`), or one ending a definition (`> [^1]: def` / `> tail $$` /
  * `> math` / `> $$`, where the definition holds the paragraph).
  */
-function closesSpanAbove(node: Node, parent: Parent, index: number): boolean {
+function closesSpanAbove(
+  node: Node,
+  parent: Parent,
+  index: number,
+  source: string,
+): boolean {
   const before = parent.children[index - 1];
   if (
     !before ||
@@ -846,7 +851,16 @@ function closesSpanAbove(node: Node, parent: Parent, index: number): boolean {
   visitText(before, (value) => {
     text += value;
   });
-  return (text.match(/\$\$/gu)?.length ?? 0) % 2 === 1;
+  if ((text.match(/\$\$/gu)?.length ?? 0) % 2 === 1) return true;
+  // Or in its source, where micromark may already have paired the span's dollars into an inline
+  // formula: `1. [ ] $$` / `···$` / `···$$` holds `$` and a formula of `\n` above the `$$`, no
+  // `$$` in any text, and `legacy` reads one display formula of `$` (census examples, strict).
+  // Runs of exactly two unescaped dollars, as the span's own fences are.
+  const { start, end } = before.position ?? {};
+  if (start?.offset === undefined || end?.offset === undefined) return false;
+  const raw = source.slice(start.offset, end.offset);
+  const fences = raw.match(/(?<![\\$])\$\$(?!\$)/gu)?.length ?? 0;
+  return before.type === "paragraph" && fences % 2 === 1;
 }
 
 /**

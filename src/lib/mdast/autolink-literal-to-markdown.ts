@@ -64,15 +64,18 @@ function isCommonMarkEmail(value: string): boolean {
  * letter.
  */
 function tokenizerTakesPrefix(domain: string): boolean {
-  let end = domain.length;
+  const prefix = tokenizerPrefix(domain);
+  return prefix.includes(".") && /[a-z]$/iu.test(prefix);
+}
+
+/** What of `domain` micromark's email tokenizer reads: up to its first dot not followed by a letter or digit. */
+function tokenizerPrefix(domain: string): string {
   for (let index = 0; index < domain.length; index++) {
     if (domain[index] === "." && !isAlphanumeric(domain[index + 1] ?? "")) {
-      end = index;
-      break;
+      return domain.slice(0, index);
     }
   }
-  const prefix = domain.slice(0, end);
-  return prefix.includes(".") && /[a-z]$/iu.test(prefix);
+  return domain;
 }
 
 function isGfmLiteralEmail(value: string, strict = false): boolean {
@@ -332,6 +335,33 @@ export function autolinkLiteralToMarkdown(
     handlers: {
       link(node: Link, parent: Parents | undefined, state: State, info) {
         const text = soleText(node);
+        // `strict`: an address whose local part opens with punctuation was read from behind an
+        // escape, which kept micromark's tokenizer off it and left it to the pattern over the
+        // decoded text (`findEmail`). Bare, the tokenizer takes it first: `\+@a.a._a` came back
+        // `+@a.a` and a text `._a`, and `\+@a.e_a#a` a link and a tag, a link's end being where
+        // a tag may start (about 15 census examples). Escaped where either would happen.
+        if (
+          options.strict &&
+          text !== undefined &&
+          !node.title &&
+          node.url === MAILTO + text &&
+          /^[+\-._]/u.test(text)
+        ) {
+          const at = text.lastIndexOf("@");
+          const domain = text.slice(at + 1);
+          const siblings = parent?.children ?? [];
+          const next = siblings[siblings.indexOf(node as never) + 1];
+          if (
+            /^[-.\w+]+$/u.test(text.slice(0, at)) &&
+            /^[-\w]+(?:\.[-\w]+)+$/u.test(domain) &&
+            !/[-\d_]$/u.test(domain) &&
+            tokenizerTakesPrefix(domain) &&
+            (domain !== tokenizerPrefix(domain) ||
+              (next?.type === "text" && next.value.startsWith("#")))
+          ) {
+            return `\\${text}`;
+          }
+        }
         // Matched by GFM and rejected by CommonMark is the exact condition. It means
         // the source held a bare literal, since `<...>` would not have parsed as a
         // link, so the bare form re-parses to this very node. Anything outside that
@@ -386,8 +416,10 @@ export function autolinkLiteralToMarkdown(
           const spelled = rp8AutoLinkSpelling(node, text);
           if (spelled !== undefined) return spelled;
         }
-        const written = withEscapedAngle(node, (own) =>
-          (defaultHandlers.link as Handle)(own, parent, state, info),
+        const written = withEscapedAngle(
+          node,
+          (own) => (defaultHandlers.link as Handle)(own, parent, state, info),
+          !options.strict,
         );
         return balanceLabel(node, state, written, options.strict);
       },

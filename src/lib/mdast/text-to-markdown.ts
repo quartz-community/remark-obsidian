@@ -14,6 +14,7 @@ export function textToMarkdown(
   tags: boolean,
   highlights = false,
   legacy = false,
+  bareRefs = false,
 ): Options {
   return {
     handlers: {
@@ -83,6 +84,49 @@ export function textToMarkdown(
           legacy ? guardBlankLines(written, afterBreak, info.after) : written,
           legacy && opensAttention,
         );
+        // `legacy`: a setext heading's content is one line to remark-parse 8, so a line ending in
+        // its text came from a reference (`;&#10;;` / `=`) and is written as one; raw, the
+        // heading was a paragraph of three lines (`legacy` census examples).
+        if (legacy && state.stack.includes("headingSetext")) {
+          written = written.replace(/\r\n|\r|\n/gu, (ending) =>
+            [...ending]
+              .map(
+                (unit) =>
+                  `&#x${unit.charCodeAt(0).toString(16).toUpperCase()};`,
+              )
+              .join(""),
+          );
+        }
+        // `legacy`: a paragraph opening with digits and `.` or `)` straight after a list is
+        // taken into the list's last item over the blank line between them, unless the item's
+        // marker is followed by a tab (`- a` / `··a` / blank / `2.a`, `- a` / `··#` / blank /
+        // `1.0`). The writer leaves `.` bare there; escaped, it ends the item.
+        if (
+          legacy &&
+          parent?.type === "paragraph" &&
+          parent.children[0] === node
+        ) {
+          const block = parentOf.get(parent as never) as
+            { children?: Node[] } | undefined;
+          const siblings = block?.children;
+          if (
+            siblings?.[siblings.indexOf(parent as never) - 1]?.type === "list"
+          ) {
+            written = written.replace(/^(\d+)([.)])/u, "$1\\$2");
+          }
+          // And one opening with `|` straight after a table, which remark-parse 8 reads as one
+          // more row (`- ]|` / `-|` / `||`): the writer escapes that `|` only before whitespace,
+          // `:` or `-`. Only in a tight item, where the writer joins the two with no blank line.
+          if (
+            siblings?.[siblings.indexOf(parent as never) - 1]?.type ===
+              "table" &&
+            (block as { type?: string; spread?: boolean | null }).type ===
+              "listItem" &&
+            !(block as { spread?: boolean | null }).spread
+          ) {
+            written = written.replace(/^\|/u, "\\|");
+          }
+        }
         // Not in a link's text that is its own address, an autolink literal: a URL's `=` is no
         // highlight, and escaped it put a backslash into the address (691 seeds of the second
         // million-seed census, `https://e.test/p====m`).
@@ -104,15 +148,22 @@ export function textToMarkdown(
           )
         ) {
           const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+          // A formula after it counts across line breaks (`\$_` / `$^$`), and one straight
+          // before it too, whose closer a `$` opening the text joins (`$` / `$\$~`: `legacy`
+          // census examples).
+          const own = siblingsOf.indexOf(node as never);
+          let ahead = own + 1;
+          while (siblingsOf[ahead]?.type === "break") ahead += 1;
           const closerAfter =
-            info.after === "$" ||
-            siblingsOf[siblingsOf.indexOf(node as never) + 1]?.type ===
-              "inlineMath";
+            info.after === "$" || siblingsOf[ahead]?.type === "inlineMath";
+          const formulaBefore = siblingsOf[own - 1]?.type === "inlineMath";
           written = units
             .map((unit, index) =>
               unit === "$" &&
               units[index + 1]?.startsWith("\\") &&
-              (closerAfter || units.indexOf("$", index + 1) !== -1)
+              (closerAfter ||
+                (index === 0 && formulaBefore) ||
+                units.indexOf("$", index + 1) !== -1)
                 ? "\\$"
                 : unit,
             )
@@ -122,10 +173,16 @@ export function textToMarkdown(
           // formula and the reference pass rebuilds the label from it. Escaped, `[^$[]\$$a$`
           // paired nothing and lost the formula after it (about 45 census seeds, strict with
           // `bareFootnoteRefs`).
-          const before = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
+          // Back over line breaks, which pair nothing (`[^$[]` / `$$^$`).
+          let back = siblingsOf.indexOf(node as never) - 1;
+          while (siblingsOf[back]?.type === "break") back -= 1;
+          const before = siblingsOf[back] as
             { type: string; label?: string } | undefined;
+          // Only with `bareFootnoteRefs`: otherwise the reference is micromark's own construct,
+          // whose `$` pairs with nothing (`[^a$]:[^a$]` / `$$\$$` grew a `$$$` fence, strict).
           if (
             !legacy &&
+            bareRefs &&
             before?.type === "footnoteReference" &&
             ((before.label ?? "").match(/\$/gu)?.length ?? 0) % 2 === 1
           ) {
@@ -152,15 +209,33 @@ export function textToMarkdown(
         // And one the text leaves open before a link written in angles: `<]` before
         // `http://a.a` came back `<]<http://a.a>`, one link from the first `<` (about 75 mutant
         // census seeds); the reader's scan stops only at whitespace or `>`.
+        type Next = {
+          type: string;
+          url?: string;
+          value?: string;
+          children?: Next[];
+        };
         const nextLink = siblingsOf[siblingsOf.indexOf(node as never) + 1] as
-          | { type: string; url?: string; children?: Array<{ value?: string }> }
-          | undefined;
-        const nextText = nextLink?.children?.[0]?.value;
+          Next | undefined;
+        // Or one opening a wrapper there, whose delimiters hold no whitespace for the scan to
+        // stop at: `<_http://e.p_` came back `<*<http://e.p>*`, one link from the first `<`
+        // (`legacy`, mutant census examples, through emphasis, strikethrough, highlights and
+        // inline notes).
+        let angled = nextLink;
+        while (
+          angled &&
+          ["emphasis", "strong", "delete", "highlight", "footnote"].includes(
+            angled.type,
+          )
+        ) {
+          angled = angled.children?.[0];
+        }
+        const nextText = angled?.children?.[0]?.value;
         const beforeAngles =
-          nextLink?.type === "link" &&
-          nextLink.children?.length === 1 &&
+          angled?.type === "link" &&
+          angled.children?.length === 1 &&
           nextText !== undefined &&
-          (nextLink.url === nextText || nextLink.url === `mailto:${nextText}`);
+          (angled.url === nextText || angled.url === `mailto:${nextText}`);
         if (legacy && !ownAddress) {
           written = guardAutoLinkOpeners(written, beforeAngles);
           // remark-parse 8 locates a URL by `http://` in lower case and reads one in any case, so
@@ -214,14 +289,15 @@ export function textToMarkdown(
         }
         // A text ending in `=` before a highlight runs into its opening `==` (`a\===a==`, about
         // 45 mutant census seeds, both presets): the highlight's `==` counts as what follows.
-        // Only a single `=`, and only before a highlight whose content does not open with `=`:
+        // Only before a highlight whose content does not open with `=`:
         // `a =` before `==` + `=mark` + `==` reads back as written.
         const following = siblingsOf[siblingsOf.indexOf(node as never) + 1] as
           { type: string; children?: Array<{ value?: string }> } | undefined;
         const beforeHighlight =
           following?.type === "highlight" &&
           !(following.children?.[0]?.value ?? "").startsWith("=") &&
-          /(?:^|[^=])=$/u.test((node as { value: string }).value);
+          // Any run: `=\===a==` (text `==`) came back `\====a==`, a highlight of `=a`.
+          /=$/u.test((node as { value: string }).value);
         if (highlights && !ownAddress) {
           written = guardEqualsRuns(written, beforeHighlight, info.after);
         }
@@ -297,6 +373,11 @@ export function textToMarkdown(
         if (previous?.type === "comment" && written.startsWith("%%")) {
           written = `\\${written}`;
         }
+        // And a `%` ending the text straight before a comment, which joins its opener: `%\%` then
+        // `%%%%` came back `\%%%%%%`, a comment one `%` later (both presets, census examples).
+        if (next?.type === "comment" && /(?<!\\)(?:\\\\)*%$/u.test(written)) {
+          written = `${written.slice(0, -1)}\\%`;
+        }
         // A reference opening a line, then `:`, is a definition's label once the line is written
         // where a definition can start: a paragraph's text `body text` / `[^note]: Definition`
         // (rule 1) came back as a second definition at the item's indent. Encoded, the colon
@@ -305,7 +386,10 @@ export function textToMarkdown(
           siblings.indexOf(node as never) - 2
         ] as { type: string; value?: string } | undefined;
         if (
+          // A defined link reference too: `[foo]:/` / `[foo]: ` holds a reference and the text
+          // `: `, which written `[foo]:&#x20;` was a second definition (`legacy` census examples).
           (previous?.type === "footnoteReference" ||
+            previous?.type === "linkReference" ||
             (previous as { data?: { defined?: boolean } } | undefined)?.data
               ?.defined === false) &&
           written.startsWith(":") &&
@@ -533,15 +617,22 @@ export function textToMarkdown(
             // Where the label holds such a character, the caret is escaped instead: `[\^\_]` is
             // no call, and its pair still holds the tag off (`[^_]#a` grew `[^\_]#a`, about 130
             // census examples across three spaces).
+            // Under `strict` too: a text `[^1]` over a definition of `1` (`[^1\]`, with
+            // `bareFootnoteRefs` off) came back a reference (drawn census examples).
+            // Not under `strict` with `bareFootnoteRefs`, whose bare reference pass reads
+            // `[\^1]` as a reference to `^1`: `^[[^1]#a]` came back `^[[^^1]#a]` (census seeds).
             const call =
-              legacy && written.slice(opener + 2, opener + 3) === "^";
+              written.slice(opener + 2, opener + 3) === "^" &&
+              (legacy || !bareRefs);
+            // With `bareFootnoteRefs` on, the raw spelling is a reference: `[\^1]#a` came back
+            // `[^1]#a`, a call (`legacy` census examples). The writer cannot see the option, and
+            // the escaped caret reads as text either way, so a clean label takes it too.
+            void label;
             written = caret
               ? `${written.slice(0, opener - 1)}\\^${written.slice(opener + 1)}`
-              : call && label !== undefined
-                ? `${written.slice(0, opener)}[^${label}]`
-                : call
-                  ? `${written.slice(0, opener)}[\\^${written.slice(opener + 3)}`
-                  : written.slice(0, opener) + written.slice(opener + 1);
+              : call
+                ? `${written.slice(0, opener)}[\\^${written.slice(opener + 3)}`
+                : written.slice(0, opener) + written.slice(opener + 1);
           }
         }
         // Any ASCII punctuation before a tag holds it off as literal text (`x ^#a`, `x (#a`, both
@@ -820,7 +911,15 @@ function escapeHashRuns(written: string, tags: boolean): string {
 /** Wrappers whose delimiters hold no brackets: a label's unpaired `[` reaches through them. */
 const BRACKET_FREE = new Set(["emphasis", "strong", "delete", "highlight"]);
 /** Nodes micromark reads as one construct, whose brackets pair nothing outside them. */
-const ATOMIC = new Set(["wikilink", "embed", "inlineCode", "inlineMath"]);
+const ATOMIC = new Set([
+  "wikilink",
+  "embed",
+  "inlineCode",
+  "inlineMath",
+  // A tag holds no bracket and a comment is read whole (`[^[[]#a[]`, `[^[[]%%%%[]`).
+  "tag",
+  "comment",
+]);
 
 /**
  * Whether the nearest footnote reference before `node` in its paragraph has a label holding more
@@ -845,7 +944,11 @@ function unpairedLabelBefore(node: Node): boolean {
           (label.match(/\]/gu)?.length ?? 0)
         );
       }
-      if (ATOMIC.has(kid.type)) continue;
+      // A break holds no bracket either (`[^[[]==a` / `[]==`, `[^[[]` / `[[a]][]`), nor an
+      // autolink in angles (`[^[[]<to:>[]`).
+      if (ATOMIC.has(kid.type) || kid.type === "break" || autolinked(kid)) {
+        continue;
+      }
       if (kid.type === "text") {
         if (/[[\]]/u.test(String(kid.value))) return false;
         continue;
@@ -869,6 +972,20 @@ function unpairedLabelBefore(node: Node): boolean {
     if (!BRACKET_FREE.has(parent.type)) return false;
     at = parent;
   }
+}
+
+/** Whether `node` is a link whose text is its own address, written in angles or bare. */
+function autolinked(node: Node): boolean {
+  const link = node as Node & {
+    url?: string;
+    children?: Array<{ type: string; value?: string }>;
+  };
+  const text = link.children?.length === 1 ? link.children[0] : undefined;
+  return (
+    link.type === "link" &&
+    text?.type === "text" &&
+    (link.url === text.value || link.url === `mailto:${text.value}`)
+  );
 }
 
 /** The two siblings after `node`, by the parents the attention writer records at the root. */
@@ -898,22 +1015,33 @@ function toPlain(node: { value?: string; children?: unknown[] }): string {
  */
 function unescapeFirst(written: string, character: string): string {
   const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  let result = written;
   for (let index = 0; index < units.length; index += 1) {
-    if (units[index] === character) return written;
+    if (units[index] === character) return result;
     // Only after plain text, as the census forms have it (`a$`, `a[`): after a `^` or another
     // bracket the bare one pairs differently (`[^[]\^[]` re-paired its brackets: about 90
     // census seeds of round 6's first run).
     if (
       units[index] !== `\\${character}` &&
-      !/^[\p{L}\p{N} ]$/u.test(units[index]!)
+      character !== "$" &&
+      // A tab, `!` and `,` too (`[^[[]⇥[[[[]]]]`, `[^[[]![[[[]]]]`): neither opens anything a
+      // bracket after it could pair differently with.
+      !/^[\p{L}\p{N} \t!,]$/u.test(units[index]!)
     ) {
-      return written;
+      return result;
     }
     if (units[index] === `\\${character}`) {
-      if (character === "[" && units[index + 1] === "^") return written;
+      if (character === "[" && units[index + 1] === "^") return result;
       units[index] = character;
+      // An empty pair closes itself, so the label's `[` still pairs with the next one, which
+      // goes bare too: `[]\[` and `[]a\[` lost the wikilink of `[^[[][]a[[[[]]]]` (census seeds).
+      if (character === "[" && units[index + 1] === "]") {
+        result = units.join("");
+        index += 1;
+        continue;
+      }
       return units.join("");
     }
   }
-  return written;
+  return result;
 }
