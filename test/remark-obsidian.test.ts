@@ -5043,6 +5043,23 @@ describe("census families, round 11 (what round 10 left, across spaces)", () => 
     ["legacy", { bareFootnoteRefs: false }, "[^_]#a\n"],
     ["legacy", { bareFootnoteRefs: false }, "[^<a]#b\n"],
     ["legacy", { bareFootnoteRefs: false }, "x [^_a_]#a\n"],
+    // A label's unpaired `[` pairs with the first `[` after it, through attention and past
+    // wikilinks (quartz-strict).
+    ["quartz-strict", {}, "[^[[]*[]*\n"],
+    ["quartz-strict", {}, "[^[[]a[[a]][]\n"],
+    ["quartz-strict", {}, "[^[[]~~a~~[]\n"],
+    ["quartz-strict", {}, "[^[[]==a==[]\n"],
+    // A hard break after a literal closing attention is written with two spaces (strict).
+    [
+      "strict",
+      { escapedLineBreaks: true, positionedBreaks: true },
+      "*<http://e.a>*\nb\n",
+    ],
+    [
+      "strict",
+      { escapedLineBreaks: true, positionedBreaks: true },
+      "- _http://e.a_\n=\n",
+    ],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

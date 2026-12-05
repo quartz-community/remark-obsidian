@@ -125,8 +125,32 @@ export function breakToMarkdown(escaped = false): Options {
         // backslash before its line ending ending no note (125 `pool` census seeds, drawn options).
         const optional =
           escaped && !state.stack.includes("inlineFootnote" as never);
-        const ending =
+        let ending =
           !closes && (optional || opens || startsLine) ? "\\\n" : "\n";
+        // Except after a link ending the text before it, through attention closing there: a
+        // literal URL runs on over the closers and the backslash (`*http://e.a*\` / `b` read
+        // `http://e.a*\` as the link, `escapedLineBreaks`, census examples). Two spaces are the
+        // other hard break, and no literal takes them.
+        let tail = previous as
+          { type: string; children?: Array<{ type: string }> } | undefined;
+        let wrapped = false;
+        while (
+          tail &&
+          (tail.type === "emphasis" ||
+            tail.type === "strong" ||
+            tail.type === "delete")
+        ) {
+          tail = tail.children?.at(-1) as typeof tail;
+          wrapped = true;
+        }
+        if (
+          ending === "\\\n" &&
+          optional &&
+          !opens &&
+          wrapped &&
+          tail?.type === "link"
+        )
+          ending = "  \n";
         // An empty strikethrough at a line start is written `~~~~`, a fence: remark-parse 8 reads
         // `wor` / `········~~~~d` as one, and the line's indent is what kept it so (the
         // million-seed census). It is written after an encoded space instead.
