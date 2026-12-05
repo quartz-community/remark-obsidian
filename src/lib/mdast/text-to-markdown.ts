@@ -285,14 +285,15 @@ export function textToMarkdown(
         }
         // A text ending in `=` before a highlight runs into its opening `==` (`a\===a==`, about
         // 45 mutant census seeds, both presets): the highlight's `==` counts as what follows.
-        // Only a single `=`, and only before a highlight whose content does not open with `=`:
+        // Only before a highlight whose content does not open with `=`:
         // `a =` before `==` + `=mark` + `==` reads back as written.
         const following = siblingsOf[siblingsOf.indexOf(node as never) + 1] as
           { type: string; children?: Array<{ value?: string }> } | undefined;
         const beforeHighlight =
           following?.type === "highlight" &&
           !(following.children?.[0]?.value ?? "").startsWith("=") &&
-          /(?:^|[^=])=$/u.test((node as { value: string }).value);
+          // Any run: `=\===a==` (text `==`) came back `\====a==`, a highlight of `=a`.
+          /=$/u.test((node as { value: string }).value);
         if (highlights && !ownAddress) {
           written = guardEqualsRuns(written, beforeHighlight, info.after);
         }
@@ -609,8 +610,9 @@ export function textToMarkdown(
             // Where the label holds such a character, the caret is escaped instead: `[\^\_]` is
             // no call, and its pair still holds the tag off (`[^_]#a` grew `[^\_]#a`, about 130
             // census examples across three spaces).
-            const call =
-              legacy && written.slice(opener + 2, opener + 3) === "^";
+            // Under `strict` too: a text `[^1]` over a definition of `1` (`[^1\]`, with
+            // `bareFootnoteRefs` off) came back a reference (drawn census examples).
+            const call = written.slice(opener + 2, opener + 3) === "^";
             // With `bareFootnoteRefs` on, the raw spelling is a reference: `[\^1]#a` came back
             // `[^1]#a`, a call (`legacy` census examples). The writer cannot see the option, and
             // the escaped caret reads as text either way, so a clean label takes it too.

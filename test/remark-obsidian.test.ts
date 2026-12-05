@@ -5161,6 +5161,11 @@ describe("census families, round 12 (what round 11 left)", () => {
     ["quartz-strict", {}, ">* 1. ]\n>\n>   a||\n>   -|-\n"],
     ["quartz-strict", {}, ">1. >_\n>    >\n>    [1]:[\n"],
     ["quartz-strict", {}, ">*\n>   >/\n>   >\n>   [3]:>\n"],
+    // A text `[^x]` before a tag keeps its caret escaped under `strict` too.
+    ["strict", { bareFootnoteRefs: false }, "[^1]:[^1\\]#a\n"],
+    // A text ending in a run of `=` before a highlight.
+    ["legacy", {}, "=\\===a==\n"],
+    ["quartz-strict", {}, "=\\===a==\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
