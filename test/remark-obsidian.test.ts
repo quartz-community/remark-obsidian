@@ -5225,9 +5225,36 @@ describe("census families, round 13 (what round 12 left)", () => {
     ["strict", {}, "2)\n   >[!a]\n   >\n   [\n"],
     ["strict", {}, ">>*\n>>   >[!a]\n>>   >\n>>   a\n"],
     ["strict", {}, ">2) >[!a]\n>    >\n>    ]\n"],
+    // Display math after a task box, read as `legacy` reads it (strict).
+    ["strict", {}, "- [x] $$\n  $$\n  $$\n  $\n"],
+    ["quartz-strict", {}, ">+ [x] $$\n>   $$\n>   $$\n>   $\n"],
+    ["strict", {}, "0. [?] $$\n   $$\n   $$\n   $\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
     ).toEqual([]);
+  });
+
+  it("reads a `$$` ending a task box's line as display math in the item (strict)", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = "- [?] $$\n  $$\n  $$\n  $\n";
+    const item = (
+      processor.runSync(processor.parse(md), md) as unknown as {
+        children: Array<{
+          children: Array<{
+            checked: boolean;
+            children: Array<{ type: string; value?: string }>;
+          }>;
+        }>;
+      }
+    ).children[0]!.children[0]!;
+    expect(item.checked).toBe(true);
+    expect(item.children.map((c) => [c.type, c.value])).toEqual([
+      ["math", ""],
+      ["math", "$"],
+    ]);
   });
 });

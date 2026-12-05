@@ -383,13 +383,16 @@ export function taskCharToMarkdown(
               first.length - run >= 3 && first.slice(0, run).endsWith("] ")
                 ? [first, first.slice(0, run)]
                 : null;
+            // The first line that is the opener's own fence: the item may go on past the formula
+            // (`[^a]:1. [x] $$` / `·······$a$$` / `a`, census examples).
             let closer = -1;
-            for (let at = lines.length - 1; at > 0; at -= 2) {
-              if (fence.test(lines[at]!)) {
+            const width = first.length - run;
+            for (let at = 2; at < lines.length; at += 2) {
+              const line = lines[at]!;
+              if (fence.test(line) && line.trim().length === width) {
                 closer = at;
                 break;
               }
-              if (lines[at]!.trim() !== "") break;
             }
             if (opener && closer > 0) {
               lines[0] = `${opener[1]}$$`;

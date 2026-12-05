@@ -17,3 +17,6 @@ Formatting keeps more documents as they read (round 13 of the invariant census):
 - `strict`: a callout opening its body with HTML that cannot interrupt a paragraph (`<a>`) keeps
   the blank `>` line after its marker; a callout with no title, in a tight list item, takes a
   blank line before a paragraph under it.
+- `strict`: a `$$` ending a task box's line opens display math inside the item, as Obsidian and
+  `legacy` read it (`- [x] $$` / `  $$` holds an empty formula), where GFM's box left it
+  paragraph text.
