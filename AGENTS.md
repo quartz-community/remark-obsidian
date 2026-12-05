@@ -2036,6 +2036,51 @@ tail); round 9's edge line endings (`~$$` / `1` / `$`); task math over lazy line
 (`>2) >+ [?] $$`); and a backtick label before code or emphasis (`` [^`]*``* ``), which fails on
 `main` too.
 
+**Census tooling after round 13: forms, a local census, decided families, blame** (2026-12-06).
+Round 13 cut round 12's leftovers from 825 failing pairs to 692 and broke 423 passing seeds on
+the way, every family a writer rule for one more spelling. Four instruments, each with a control:
+
+- **`fuzz/forms.ts`, the forms corpus.** Every minimal form of 160 census outputs (39,449
+  configuration-and-form pairs, capped at two drawn seeds a document): 11,438 documents, 25,567
+  pairs, in `goldens/census-forms.json` (append-only; `census-forms.test.ts` pins its first
+  lines), with the failing pairs in `goldens/census-forms-baseline.json`. 20 seconds on 16
+  threads; 1,236 fail at `8cab93e`. Run at each round 13 commit it reproduces the round: 1,394 ->
+  1,316 -> 1,296 -> 1,254 -> 1,236. It replaces re-running every census example by hand.
+  - **It does not find over-reach, measured.** Forms harvested before round 13, at `9b64060`
+    (batch 1's backtick rule) against `5c1ab05`: 116 fixed, 0 new. With 8 one- and two-edit
+    neighbours a form, a doubled slice among the edits (116,798 pairs, 69 s): 0 new. A minimal
+    form is a failure; an over-wide rule breaks documents that passed, and only 25 forms held
+    a label with a backtick, none near ``[^`[]`[^`[]``. Neighbours were removed.
+- **`npm run census:quick` (`fuzz/quick.ts`)**: the pull request's census ranges (grammar, mutant
+  and pool 0-19,999, structure 0-4,999) against the committed baselines, then the forms check, in
+  about seven minutes. At `9b64060` the pool range alone finds 7 of the 405 seeds in 100 seconds,
+  so run it before pushing each batch; batch 1 was pushed without a pull request, which is why
+  only the full census saw it.
+- **`fuzz/decided.ts`**: a predicate per family left by decision, with its reason. The census
+  report marks a cluster most of whose examples match one (a `decided` column and a count line),
+  and `forms.ts --families` splits the failing pairs. Of the 1,236 failing forms, 285 are decided:
+  callout titles over lazy setext 190, spec example 215 58, `legacy` nested emphasis stacks 31,
+  `>>%%` with comments unparsed 6. Of run 47568408086's 533 failing seeds, 117. A new spelling of a
+  decided family shows as open until it is added on purpose. Every match was read by hand, and
+  the test holds a control per family one step away that stays open.
+- **`fuzz/blame.ts`, grouping by cause.** For each open failing pair: every one-character edit
+  (deleted, or replaced by `a`, a space or a line ending) is checked under the same options. Up
+  to eight edits that stop failing the pair's kind are its passing neighbours, and up to eight
+  that still fail are its failing variants. V8 block coverage of `src/`, mapped to TypeScript lines
+  through the loaded source maps, gives the BLAME: the lines every failing variant runs and no
+  passing neighbour does. Pairs group by Jaccard similarity of at least one half. 951 open pairs
+  take 104 seconds: 234 groups, 19 of ten pairs or more.
+  - **Control:** round 13's fixed pairs, blamed at `5c1ab05` and labelled by the batch that fixed
+    each (159 pairs; batch 4's 19 were batch 1's own regressions). 36 groups, every multi-member
+    one fixed by a single batch: purity 1.000, against 0.655 for random groups of the same sizes.
+    Batch 3's one fix is a group of 32 and two small ones; batch 2's a group of 10; batch 1, about
+    seven rules, many small groups. Over-split a little, never mixed.
+  - **What it shows:** the largest group, 167 pairs of 164 forms (`quartz-strict` and drawn
+    `bareFootnoteRefs`), is a bare footnote label holding a character that opens something --
+    `[`, `$`, a backtick, `~`, `==` -- written raw before more text: the `[^[[]` family, round 12's
+    "about 70 pairs", and round 13's backtick rule are one mechanism. Rounds 5, 6, 11, 12 and 13
+    each added a rule to `unescapeFirst` or beside it for one character of it.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

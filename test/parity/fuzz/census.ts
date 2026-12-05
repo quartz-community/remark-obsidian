@@ -18,6 +18,7 @@ import {
   invariantViolations,
   optionsFor,
 } from "./invariants.js";
+import { decidedFamily } from "./decided.js";
 import { GENERATORS } from "./mutate.js";
 import { candidates, familyOf, finerCandidates, generalize } from "./shrink.js";
 
@@ -437,6 +438,8 @@ async function main() {
         configs: readonly string[];
         drawn?: unknown;
       }[];
+      /** The family left by decision most of its examples belong to (`decided.ts`). */
+      decided?: string;
     }
   >();
   for (const { finding, delta, preset, key } of keyed) {
@@ -483,6 +486,21 @@ async function main() {
   }
   for (const cluster of ranked) {
     cluster.examples.sort((a, b) => a.minimal.length - b.minimal.length);
+  }
+  // A cluster most of whose examples belong to one family left by decision (`decided.ts`) is
+  // that family's, so the report can tell the open surface from what is settled.
+  for (const cluster of ranked) {
+    const votes = new Map<string, number>();
+    for (const example of cluster.examples) {
+      const family = decidedFamily(
+        example.minimal,
+        [cluster.kind],
+        optionsFor(example.configs[0]!, example.seed),
+      );
+      if (family) votes.set(family, (votes.get(family) ?? 0) + 1);
+    }
+    const [family, n] = [...votes].sort((a, b) => b[1] - a[1])[0] ?? [];
+    if (family && 2 * n! >= cluster.examples.length) cluster.decided = family;
   }
   fs.writeFileSync(
     path.join(out, "clusters.json"),
@@ -542,6 +560,15 @@ async function main() {
         : `${Math.round((Date.now() - started) / 60000)} minutes on ${workers} workers.`),
     "",
     ...[...kinds].map(([kind, n]) => `- ${n} \`${kind}\``),
+    "",
+    (() => {
+      const decided = ranked.filter((cluster) => cluster.decided);
+      const decidedSeeds = new Set(decided.flatMap((cluster) => cluster.seeds));
+      return (
+        `Left by decision (\`decided.ts\`): ${decided.length} clusters, ${decidedSeeds.size} seeds; ` +
+        `open: ${ranked.length - decided.length} clusters.`
+      );
+    })(),
   ];
   if (baseline) {
     lines.push(
@@ -555,14 +582,14 @@ async function main() {
     visible(text).slice(0, 80).replace(/\|/gu, "\\|").replace(/`/gu, "'");
   lines.push(
     "",
-    "| seeds | violation | preset | lost | gained | forms | commonest generalized form |",
-    "| ---: | --- | --- | --- | --- | ---: | --- |",
+    "| seeds | violation | preset | lost | gained | forms | commonest generalized form | decided |",
+    "| ---: | --- | --- | --- | --- | ---: | --- | --- |",
   );
   for (const cluster of ranked) {
     lines.push(
       `| ${cluster.seeds.length} | ${cluster.kind.replace(/\|/gu, "\\|")} | ${cluster.preset} | ` +
         `${cluster.lost.join(", ")} | ${cluster.gained.join(", ")} | ${cluster.forms.length} | ` +
-        `\`${cell(cluster.forms[0]!.general)}\` |`,
+        `\`${cell(cluster.forms[0]!.general)}\` | ${cluster.decided ?? ""} |`,
     );
   }
   // A cluster holding several generalized forms may hold several causes: list them.
@@ -583,7 +610,7 @@ async function main() {
   fs.writeFileSync(path.join(out, "report.md"), `${lines.join("\n")}\n`);
   log(`report: ${path.join(out, "report.md")}`);
   process.stdout.write(
-    `${lines.slice(0, baseline ? 6 + kinds.size : 4 + kinds.size).join("\n")}\n`,
+    `${lines.slice(0, baseline ? 8 + kinds.size : 6 + kinds.size).join("\n")}\n`,
   );
   // Queued writes, and no exit: a pipe can lose what process.exit discards (AGENTS.md).
   // A baseline only moves forward: written when nothing failed that the old one passed.
