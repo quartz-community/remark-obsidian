@@ -82,6 +82,7 @@ import { frontmatterTailTransform } from "./lib/frontmatter-tail.js";
 import { frontmatterUnclosedTransform } from "./lib/frontmatter-unclosed.js";
 import { frontmatterExactOpenerTransform } from "./lib/frontmatter-exact-opener.js";
 import { calloutTransform, syncCalloutTitlesTransform } from "./lib/callout.js";
+import { edgeRun } from "./lib/edge-run.js";
 import { adjacentIndentedCodeTransform } from "./lib/adjacent-indented-code.js";
 import { commentTailTransform } from "./lib/comment-tail.js";
 import {
@@ -963,6 +964,65 @@ export default function remarkObsidian(
     ]);
     // Parents first, through the iterative walk, then the removals: no splicing mid-walk.
     const parents = new Map<Node, Node>();
+    type Holder = Node & { children: Node[] };
+    type Leaf = Node & { value?: unknown; position?: Position };
+    // Whitespace a removed comment leaves opening or closing a paragraph or heading renders
+    // nothing, and the writer encodes it, which holds off what follows: `%%%%` / `#a` was written
+    // `&#xA;#a`, no tag, and `*http://e.a*⇥%%%%` `…*&#x9;`, which the literal took in. Inside an
+    // inline wrapper it moves outside, since `==⇥a==` is no highlight (about 100 census
+    // examples, `keepComments: false`).
+    const edgeWhitespace = (holder: Holder, side: "start" | "end"): void => {
+      const block = holder.type === "paragraph" || holder.type === "heading";
+      if (!block && !wrappers.has(holder.type)) return;
+      const kid = (
+        side === "start" ? holder.children[0] : holder.children.at(-1)
+      ) as Leaf | undefined;
+      if (kid?.type !== "text" || typeof kid.value !== "string") return;
+      const run = edgeRun(kid.value, side);
+      // A holder of whitespace alone is emptied below, as before.
+      if (
+        run === undefined ||
+        (run === kid.value && holder.children.length === 1)
+      )
+        return;
+      const rest =
+        side === "start"
+          ? kid.value.slice(run.length)
+          : kid.value.slice(0, kid.value.length - run.length);
+      if (rest === "") holder.children.splice(side === "start" ? 0 : -1, 1);
+      else {
+        kid.value = rest;
+        const point = kid.position?.[side];
+        if (point?.offset !== undefined) {
+          kid.position![side] = {
+            ...point,
+            offset:
+              side === "start"
+                ? point.offset + run.length
+                : point.offset - run.length,
+          };
+        }
+      }
+      if (block) return;
+      const outer = parents.get(holder) as Holder | undefined;
+      if (!outer) return;
+      const own = outer.children.indexOf(holder);
+      const edge =
+        side === "start" ? own === 0 : own === outer.children.length - 1;
+      if (edge && (outer.type === "paragraph" || outer.type === "heading"))
+        return;
+      const neighbour = outer.children[side === "start" ? own - 1 : own + 1] as
+        Leaf | undefined;
+      if (neighbour?.type === "text" && typeof neighbour.value === "string") {
+        neighbour.value =
+          side === "start" ? neighbour.value + run : run + neighbour.value;
+      } else {
+        outer.children.splice(side === "start" ? own : own + 1, 0, {
+          type: "text",
+          value: run,
+        } as Node);
+      }
+    };
     const comments: Node[] = [];
     visit(tree, (node: Node, _index: number | undefined, parent: any) => {
       if (parent) parents.set(node, parent as Node);
@@ -975,7 +1035,12 @@ export default function remarkObsidian(
         (Node & { children: Node[] }) | undefined;
       while (holder) {
         const at = holder.children.indexOf(child);
-        if (at !== -1) holder.children.splice(at, 1);
+        if (at !== -1) {
+          holder.children.splice(at, 1);
+          if (at === 0) edgeWhitespace(holder, "start");
+          if (at === holder.children.length && at > 0)
+            edgeWhitespace(holder, "end");
+        }
         // A break the comment followed, left ending a paragraph, has no spelling there: written
         // `\`, it was text (`a` / `%%%%` with `positionedBreaks`, `pool` census seeds).
         // Nor a line ending a text then ends it, which `positionedBreaks` makes that break.
@@ -1254,7 +1319,12 @@ export default function remarkObsidian(
     if (opts.callouts) syncCalloutTitlesTransform(tree);
     // Again, last: the callout pass re-reads a title's text and builds a comment again
     // (`>[!a] %%a`, found by drawing option sets per census seed).
-    if (opts.comments && !opts.keepComments) stripComments(tree);
+    // And the titles again after it: a title's text held the comment's (`>[!a] %%a%%` / `=` named
+    // the callout `a`, which written back named it nothing; about 80 census examples).
+    if (opts.comments && !opts.keepComments) {
+      stripComments(tree);
+      if (opts.callouts) syncCalloutTitlesTransform(tree);
+    }
     normalizePointsTransform(tree, String(file));
     if (!opts.lineOffsets && tree.data) {
       delete tree.data.lineOffsets;

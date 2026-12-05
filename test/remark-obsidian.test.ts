@@ -5018,3 +5018,26 @@ describe("census families, round 10 (the pool seed space)", () => {
     }
   });
 });
+
+describe("census families, round 11 (what round 10 left, across spaces)", () => {
+  const off = { keepComments: false } as const;
+  it.each([
+    // A paragraph a removed comment leaves opening with HTML that would open a block.
+    ["strict", off, "<a>%%%%\n"],
+    ["legacy", off, "%%%%<a>\n"],
+    ["strict", off, "1. %%%%<a>\n"],
+    ["strict", off, "%%%%<div> b\n"],
+    // A callout title a removed comment empties names nothing (strict).
+    ["strict", off, ">[!a] %%a%%\n=\n"],
+    ["strict", off, ">[!a] x %%a%%\nb\n"],
+    // Whitespace a removed comment leaves at a block's edge, or a wrapper's.
+    ["strict", off, "%%%%\n#a\n"],
+    ["legacy", off, "# %%%%\t#a\n"],
+    ["strict", off, "*http://e.a*\t%%%%\n"],
+    ["legacy", off, "==%%%%\ta==\n"],
+  ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
+    expect(
+      await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
+    ).toEqual([]);
+  });
+});

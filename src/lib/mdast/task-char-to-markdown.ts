@@ -72,6 +72,12 @@ function endsInParagraph(node: Node): boolean {
 const VERBATIM = new Set(["html", "inlineCode", "comment", "inlineMath"]);
 
 /**
+ * Items being written with a box, while their `checked` is cleared for the default handler: a
+ * handler below that needs to know the line opens with `[x] ` asks here.
+ */
+export const writingBox = new WeakSet<Node>();
+
+/**
  * Whether `block` holds a verbatim value with a line opening with whitespace. remark-parse 8
  * strips four columns from such a line in a one-digit `N. ` item's first block, one more than
  * the item's width, so `2) <a` / `····a>` (HTML `<a\n·a>`) written `2. <a` / `····a>` read
@@ -220,13 +226,18 @@ export function taskCharToMarkdown(
           // then restore it after serialization.
           const savedChecked = node.checked;
           delete node.checked;
+          writingBox.add(node);
 
-          let value = defaultHandlers.listItem(node, parent, state, {
-            ...info,
-            ...tracker.current(),
-          });
-
-          node.checked = savedChecked;
+          let value: string;
+          try {
+            value = defaultHandlers.listItem(node, parent, state, {
+              ...info,
+              ...tracker.current(),
+            });
+          } finally {
+            writingBox.delete(node);
+            node.checked = savedChecked;
+          }
 
           // An empty item is its marker alone; the box needs the space after it.
           if (head === undefined) return `${value.trimEnd()} ${checkbox}`;
