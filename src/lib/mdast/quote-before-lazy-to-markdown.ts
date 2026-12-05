@@ -12,6 +12,9 @@ function endsInParagraph(node: {
   let at: { type: string; children?: unknown[] } | undefined = node;
   while (at) {
     if (at.type === "paragraph" || at.type === "calloutTitle") return true;
+    // A callout with no title node ends in its marker line, a paragraph to a lazy line
+    // (`2)` / `···>[!a]` / `···>` / `···[`: `strict` census examples).
+    if (at.type === "callout" && (at.children?.length ?? 0) === 0) return true;
     if (
       at.type !== "list" &&
       at.type !== "listItem" &&

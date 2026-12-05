@@ -14,3 +14,6 @@ Formatting keeps more documents as they read (round 13 of the invariant census):
 - `legacy`: a container ending in a callout title or a link definition, in a tight list item,
   takes a blank line before a paragraph, which was its lazy line.
 - `legacy`: a line ending between emphasis and a tag is written raw, not `&#xA;`.
+- `strict`: a callout opening its body with HTML that cannot interrupt a paragraph (`<a>`) keeps
+  the blank `>` line after its marker; a callout with no title, in a tight list item, takes a
+  blank line before a paragraph under it.

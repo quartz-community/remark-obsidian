@@ -5217,6 +5217,14 @@ describe("census families, round 13 (what round 12 left)", () => {
     // A break between attention and a tag goes out raw (legacy).
     ["legacy", {}, "_m\n_\n#a\n"],
     ["legacy", {}, "*<a> *\n#a\n"],
+    // A callout opening its body with HTML that cannot interrupt a paragraph takes a blank
+    // `>` line after the marker (strict).
+    ["strict", {}, ">[!a]\n>\n><a>\n>-\n"],
+    ["strict", {}, ">>[!a]\n>>\n>><a>\n>>=\n"],
+    // A callout with no title node ends in its marker line, which takes a lazy line.
+    ["strict", {}, "2)\n   >[!a]\n   >\n   [\n"],
+    ["strict", {}, ">>*\n>>   >[!a]\n>>   >\n>>   a\n"],
+    ["strict", {}, ">2) >[!a]\n>    >\n>    ]\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

@@ -114,6 +114,8 @@ function takesLazyLine(node: Node): boolean {
     ].includes(at.type)
   ) {
     const children: Node[] | undefined = (at as { children?: Node[] }).children;
+    // A callout with no title node ends in its marker line, a paragraph to a lazy line.
+    if (at.type === "callout" && !children?.length) return true;
     at = children?.at(-1);
   }
   return (

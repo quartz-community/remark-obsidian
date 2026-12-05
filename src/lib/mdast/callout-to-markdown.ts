@@ -3,6 +3,7 @@ import type { Parents, Root, RootContent } from "mdast";
 import type { Callout, CalloutTitle } from "../types.js";
 import { ON_TITLE_LINE } from "./comment-to-markdown.js";
 import { opensUninterruptingList } from "./quote-before-lazy-to-markdown.js";
+import { BLOCK_START } from "./html-tail-to-markdown.js";
 
 /** A blockquote's own line prefix: `>` alone on a blank line, `> ` otherwise. */
 const prefix = (line: string, _index: number, blank: boolean): string =>
@@ -168,7 +169,16 @@ export function calloutToMarkdown(
           (options.strict === true &&
             body[0]?.type === "list" &&
             firstItem?.children?.[0] !== undefined &&
-            opensUninterruptingList(firstItem.children[0]))
+            opensUninterruptingList(firstItem.children[0])) ||
+          // And HTML that cannot interrupt a paragraph (start condition 7), which straight under
+          // the marker line was that line's text: `>[!a]` / `>` / `><a>` / `>-` came back a
+          // heading (`strict` census examples).
+          // Only with no title: the reading pass gives a title its own line (A2), so a referee
+          // callout's `<br>` under one moved for nothing.
+          (options.strict === true &&
+            titleNode === undefined &&
+            body[0]?.type === "html" &&
+            !BLOCK_START.test((body[0] as { value: string }).value))
             ? "\n\n"
             : "\n";
         const value = state.indentLines(
