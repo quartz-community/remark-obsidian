@@ -3191,7 +3191,16 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       // Only a run of one is measured: `- a` / `\t\t- b` reports no second item at all, so
       // two tabs stop being an item rather than moving the column.
       const bol = lineStarts[item.position.start.line - 1] ?? 0;
-      const tabRun = /^\t+/u.exec(source.slice(bol))?.[0].length;
+      // Only where the marker follows that run, spaces aside: in `-` / `⇥>- a` the item sits in a
+      // quote the tab opens, and starts at its own column (`1:2`; live differential, 1.15.0).
+      const tabMatch = /^\t+/u.exec(source.slice(bol));
+      const tabRun =
+        tabMatch &&
+        !/[^ ]/u.test(
+          source.slice(bol + tabMatch[0].length, item.position.start.offset!),
+        )
+          ? tabMatch[0].length
+          : undefined;
       // A quote-content-column clamp is REFUTED at 15 -> 25. `> - a` / `>  - b` reports
       // the second item at 1:2, which is `> ` and reads exactly like the root clamp where
       // one to three spaces give 0 -- but applying it to every quoted item indented past
