@@ -5194,3 +5194,32 @@ describe("census families, round 12 (what round 11 left)", () => {
     ).toEqual([]);
   });
 });
+
+describe("census families, round 13 (what round 12 left)", () => {
+  it.each([
+    // An autolink's text is written raw: `<\#@a>` is text.
+    ["strict", {}, "<#@a>\n"],
+    // A `$` before an escaped character keeps its escape before a `$` in any later text.
+    ["quartz-strict", {}, "$*\n $*\n"],
+    ["quartz-strict", {}, "$[\n $[\n"],
+    // A backtick after a label holding one is written `&#x60;` (strict, `bareFootnoteRefs`).
+    ["quartz-strict", {}, "[^`]``\n"],
+    // An email read from behind an escaped `@` keeps it (strict).
+    ["strict", {}, "a\\@a.e._a\n"],
+    ["strict", {}, "a\\@a.e_a#a\n"],
+    // A `legacy` email after a character its address could take goes in angles.
+    ["legacy", {}, "\\++@_.a\n"],
+    // A container ending in a callout title or a link definition, in a tight item, takes a
+    // blank line before a paragraph (legacy).
+    ["legacy", {}, "- >[!a] a\n   \n  _\n"],
+    ["legacy", {}, "-\n[^1]:>!\n  \n $\n"],
+    ["legacy", {}, "-\n>[a]:#\n  \n [\n"],
+    // A break between attention and a tag goes out raw (legacy).
+    ["legacy", {}, "_m\n_\n#a\n"],
+    ["legacy", {}, "*<a> *\n#a\n"],
+  ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
+    expect(
+      await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
+    ).toEqual([]);
+  });
+});

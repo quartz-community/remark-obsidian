@@ -344,8 +344,7 @@ export function autolinkLiteralToMarkdown(
           options.strict &&
           text !== undefined &&
           !node.title &&
-          node.url === MAILTO + text &&
-          /^[+\-._]/u.test(text)
+          node.url === MAILTO + text
         ) {
           const at = text.lastIndexOf("@");
           const domain = text.slice(at + 1);
@@ -359,7 +358,12 @@ export function autolinkLiteralToMarkdown(
             (domain !== tokenizerPrefix(domain) ||
               (next?.type === "text" && next.value.startsWith("#")))
           ) {
-            return `\\${text}`;
+            // A local part opening with a letter or digit was read from behind an escaped
+            // `@` (`a\@a.e._a`), and keeps it: in angles or bare the tokenizer took `a@a.e`
+            // (census examples).
+            return /^[+\-._]/u.test(text)
+              ? `\\${text}`
+              : `${text.slice(0, at)}\\@${domain}`;
           }
         }
         // Matched by GFM and rejected by CommonMark is the exact condition. It means
@@ -385,8 +389,10 @@ export function autolinkLiteralToMarkdown(
           while (info.before[info.before.length - 1 - escapes] === "\\") {
             escapes += 1;
           }
+          // Nor where the text before ends in a character the address could take: bare,
+          // `\++@_.a` came back `++@_.a`, one address (`legacy` census examples).
           return angled !== undefined &&
-            /^[^\s]/u.test(info.after) &&
+            (/^[^\s]/u.test(info.after) || /[\w+.-]$/u.test(info.before)) &&
             escapes % 2 === 0
             ? angled
             : text;

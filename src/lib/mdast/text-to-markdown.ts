@@ -25,6 +25,9 @@ export function textToMarkdown(
       // written text is checked instead: a bare `#` before a non-space, straight after an escape
       // or a character reference, is escaped too.
       text(node, parent, state, info) {
+        // An autolink reads its text raw, so nothing in it is escaped: `<#@a>` came back
+        // `<\#@a>`, text (census examples, `strict`).
+        if (state.stack.includes("autolink")) return node.value;
         // Matched left to right, so the second backslash of `\\\\` is never read as an escape.
         let written = escapeHashRuns(
           defaultHandlers.text(node, parent, state, info),
@@ -154,8 +157,14 @@ export function textToMarkdown(
           const own = siblingsOf.indexOf(node as never);
           let ahead = own + 1;
           while (siblingsOf[ahead]?.type === "break") ahead += 1;
+          // Or a `$` in any later text of the paragraph, which pairs before emphasis does:
+          // `$*` / `·$*` was written `$\*` / `$\*`, a formula over the line (census examples).
           const closerAfter =
-            info.after === "$" || siblingsOf[ahead]?.type === "inlineMath";
+            info.after === "$" ||
+            siblingsOf[ahead]?.type === "inlineMath" ||
+            siblingsOf
+              .slice(own + 1)
+              .some((sibling) => toPlain(sibling as never).includes("$"));
           const formulaBefore = siblingsOf[own - 1]?.type === "inlineMath";
           written = units
             .map((unit, index) =>
@@ -189,6 +198,28 @@ export function textToMarkdown(
             // The text's first `$`, wherever it is: `[^$[]a$$a$` pairs `a$`'s (round 6, about 30
             // census seeds).
             written = unescapeFirst(written, "$");
+          }
+        }
+        // A backtick after a label holding one opens a code span to micromark, so an escaped
+        // backtick closes it, a backslash being no escape inside code: `[^`]``` came back
+        // `[^`]\`\`` holding the code `]\` (strict with `bareFootnoteRefs`, census examples).
+        // A character reference closes nothing.
+        if (!legacy && bareRefs && written.includes("\\`")) {
+          let back = siblingsOf.indexOf(node as never) - 1;
+          // Back over breaks and text, which the parse may split anywhere (`]` / `` `] ``).
+          while (
+            siblingsOf[back]?.type === "break" ||
+            siblingsOf[back]?.type === "text"
+          ) {
+            back -= 1;
+          }
+          const before = siblingsOf[back] as
+            { type: string; label?: string } | undefined;
+          if (
+            before?.type === "footnoteReference" &&
+            (before.label ?? "").includes("`")
+          ) {
+            written = written.replace(/(?<!\\)((?:\\\\)*)\\`/gu, "$1&#x60;");
           }
         }
         // So does a `[` after a label holding more `[` than `]`, directly or as the last thing in

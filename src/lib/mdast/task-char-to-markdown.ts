@@ -95,6 +95,35 @@ function endsInParagraph(node: Node): boolean {
   return at !== node && at?.type === "paragraph";
 }
 
+/**
+ * Whether a paragraph written straight under `node` is its lazy line: it ends, through last
+ * lists, items, quotes, callouts and definitions, in a paragraph, a callout title or a link
+ * definition (`- >[!a] a` / `··_`, `-` / `[^1]:>!` / `·$`, `-` / `>[a]:#` / `·[`: `legacy`
+ * census examples).
+ */
+function takesLazyLine(node: Node): boolean {
+  let at: Node | undefined = node;
+  while (
+    at &&
+    [
+      "list",
+      "listItem",
+      "blockquote",
+      "callout",
+      "footnoteDefinition",
+    ].includes(at.type)
+  ) {
+    const children: Node[] | undefined = (at as { children?: Node[] }).children;
+    at = children?.at(-1);
+  }
+  return (
+    at !== node &&
+    (at?.type === "paragraph" ||
+      at?.type === "calloutTitle" ||
+      at?.type === "definition")
+  );
+}
+
 /** Node types whose value is written as it reads, line indents included. */
 const VERBATIM = new Set(["html", "inlineCode", "comment", "inlineMath"]);
 
@@ -151,11 +180,9 @@ export function taskCharToMarkdown(
             (endsEmpty(left) ||
               (right.type === "paragraph" && endsInParagraph(left)))) ||
           // And a definition ending in a paragraph, which took the next as its lazy line
-          // (`* [^a]: a` / `  a`).
-          (right.type === "paragraph" &&
-            (left.type as string) === "footnoteDefinition" &&
-            (left as unknown as { children: Node[] }).children.at(-1)?.type ===
-              "paragraph")) &&
+          // (`* [^a]: a` / `  a`), or any container ending in one, a callout title or a link
+          // definition.
+          (right.type === "paragraph" && takesLazyLine(left as Node))) &&
         "spread" in parent &&
         (parent as { spread?: boolean | null }).spread === false
           ? 1

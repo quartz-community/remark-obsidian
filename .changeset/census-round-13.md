@@ -1,0 +1,16 @@
+---
+"@quartz-community/remark-obsidian": patch
+---
+
+Formatting keeps more documents as they read (round 13 of the invariant census):
+
+- An autolink's text is written raw, so `<#@a>` no longer comes back as text.
+- A `$` before an escaped character keeps its escape when a later text in the paragraph holds a
+  `$` (`$*` / ` $*` was written as one formula).
+- `strict` with `bareFootnoteRefs`: a backtick after a label holding one is written `&#x60;`,
+  which closes no code span.
+- `strict`: an email read from behind an escaped `@` (`a\@a.e._a`) keeps the escape.
+- `legacy`: an email after a character its address could take goes in angles (`\++@_.a`).
+- `legacy`: a container ending in a callout title or a link definition, in a tight list item,
+  takes a blank line before a paragraph, which was its lazy line.
+- `legacy`: a line ending between emphasis and a tag is written raw, not `&#xA;`.
