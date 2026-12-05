@@ -13,6 +13,7 @@ import { decodeNamedCharacterReference } from "decode-named-character-reference"
 import type { Root } from "mdast";
 import type { Node } from "unist";
 import { SKIP, visit } from "unist-util-visit";
+import { visitParents } from "unist-util-visit-parents";
 import { applyTextTransform, parseOurs, type ProfileName } from "./chain.js";
 import type {
   ComputedMeta,
@@ -610,7 +611,7 @@ function rawPhrasingElement(
  * nothing (`[^1](u)`, the recorded `probe/caret-link` cases). Asked live (1.15.0) on 20 probes, after the live differential found
  * the trimmed text projection wrong on 194 of 3,000 `structure` seeds.
  */
-function linkDisplay(node: Node, source: string): string {
+function linkDisplay(node: Node, source: string, strip = 0): string {
   const value = (node as { value?: unknown }).value;
   switch (node.type) {
     case "footnoteReference":
@@ -625,9 +626,19 @@ function linkDisplay(node: Node, source: string): string {
         start?.offset === undefined || end?.offset === undefined
           ? ""
           : source.slice(start.offset, end.offset);
-      return /^[ \t]*(?:\r\n|\r|\n)[ \t]*$/u.test(written)
-        ? written.replace(/^[ \t]+/u, "")
-        : "\n";
+      if (!/^[ \t]*(?:\r\n|\r|\n)[ \t]*$/u.test(written)) return "\n";
+      // Less the columns of the containers around it, which their reader strips from the line:
+      // `- [a` / `·····b](u)` displays `a\n···b`, `[^1]:[a` / `⇥b](u)` `a\nb` (live
+      // differential, 1.15.0). A tab the strip reaches into goes whole.
+      const lineEnd = written.replace(/^[ \t]+/u, "");
+      const ending = /^(?:\r\n|\r|\n)/u.exec(lineEnd)?.[0] ?? "";
+      let indent = lineEnd.slice(ending.length);
+      let column = 0;
+      while (indent !== "" && column < strip) {
+        column = indent[0] === "\t" ? column + 4 - (column % 4) : column + 1;
+        indent = indent.slice(1);
+      }
+      return ending + indent;
     }
     case "tag":
       return `#${String(value ?? "")}`;
@@ -654,7 +665,7 @@ function linkDisplay(node: Node, source: string): string {
     node.type !== "inlineMath" &&
     node.type !== "math"
   ) {
-    return children.map((child) => linkDisplay(child, source)).join("");
+    return children.map((child) => linkDisplay(child, source, strip)).join("");
   }
   return typeof value === "string" ? value : "";
 }
@@ -2458,6 +2469,27 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
   const spanOf = (node: Node): string =>
     `${atPoint(node.position!.start)}-${atPoint(node.position!.end)}`;
 
+  // The columns each link's containers strip from its continuation lines: a footnote
+  // definition four, a list item its content column, at least four for a one-digit `N.`, which
+  // remark-parse 8 widens (as the writer's `wide` rule has it).
+  const linkStrip = new Map<Node, number>();
+  visitParents(tree, "link", (node: Node, ancestors: Node[]) => {
+    let width = 0;
+    for (const ancestor of ancestors) {
+      if (ancestor.type === "footnoteDefinition") width += 4;
+      if (ancestor.type === "listItem" && ancestor.position) {
+        const from = ancestor.position.start.offset!;
+        const marker = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]*)/u.exec(
+          source.slice(from),
+        );
+        if (marker) {
+          const own = marker[2]!.length + Math.max(1, marker[3]!.length);
+          width += /^\d\.$/u.test(marker[2]!) ? Math.max(own, 4) : own;
+        }
+      }
+    }
+    if (width > 0) linkStrip.set(node, width);
+  });
   const links: string[] = [];
   const embeds: string[] = [];
   const tags: string[] = [];
@@ -2533,7 +2565,7 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
         // hold the marker, while 341 `text` projections do -- so it belongs to `text`
         // alone. The renderer makes the marker its own anchor beside the link rather than
         // content of it, which is why `mdastText` is right to emit it and wrong here.
-        `${original}=>${resolved}|${/^\[\^[^\]\s]/u.test(original) ? "" : linkDisplay(node, source).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
+        `${original}=>${resolved}|${/^\[\^[^\]\s]/u.test(original) ? "" : linkDisplay(node, source, linkStrip.get(node)).replace(/[\r\n]+$/u, "")}@${spanOf(node)}`,
       );
       return;
     }
