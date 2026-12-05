@@ -525,8 +525,13 @@ function displayAwareMathToMarkdown(
     // `pool` census seeds). Not under `strict`, whose reading there depends on text past the one
     // character checked, and where the candidates skip the default writer's tab conversion
     // (`>$` / `⇥$$` / `$`: 20 census seeds).
+    // Except where the writer's own spelling opens with `$$$`, a fence `strict` never reads,
+    // which is wrong whatever follows (`$$$\$$` / `$$a$` came back `$$$ $\$$` / ` $$$a\$`:
+    // about 25 census examples).
+    const deadFence = strict && written.startsWith("$$$");
     if (
       spaced ||
+      deadFence ||
       (node.value.includes("$") && !(strict && /[\r\n]/u.test(node.value))) ||
       (node.value.endsWith("\\") && !/[\r\n]/u.test(node.value))
     ) {

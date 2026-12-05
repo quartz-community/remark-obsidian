@@ -337,6 +337,20 @@ export function calloutTransform(
     // value, which is where a break-only rule swallowed the body as the title.
     const leadText = lead as Text;
     const newlineAt = lineEndFrom(leadText.value, 0);
+    // Where the title's text starts. An unplaced lead (GFM's literal autolinks, run again over
+    // rebuilt text, splice in unplaced nodes: `>[!a] %%a\@a.a`) starts where its paragraph does,
+    // past the marker: the marker is spelled in the source as matched. Without it a block read
+    // off the title line kept its offsets from 0, before the callout (`pool` census seeds).
+    const paragraphStart = paragraph.position?.start;
+    const leadStart =
+      (leadText as unknown as Positioned).position?.start ??
+      (paragraphStart?.offset === undefined
+        ? undefined
+        : {
+            line: paragraphStart.line,
+            column: paragraphStart.column + consumed.length,
+            offset: paragraphStart.offset + consumed.length,
+          });
 
     // Before splitting title from body: if the rest of this line is a block
     // rather than prose, the callout has no title and that block is its
@@ -347,8 +361,7 @@ export function calloutTransform(
     // lone `*` here, `*` alone parses as a list, so the title was declared a block
     // and the `strong` holding the rest of it was dropped. Obsidian shows
     // `**strong`, and our own emphasis had it right before this threw it away.
-    const titleFrom = (leadText as unknown as Positioned).position?.start
-      ?.offset;
+    const titleFrom = leadStart?.offset;
     let firstLine =
       newlineAt === -1 ? leadText.value : leadText.value.slice(0, newlineAt);
     if (source !== "" && titleFrom !== undefined) {
@@ -402,7 +415,7 @@ export function calloutTransform(
     }
 
     function bodyUnderTitleLine(): Node[] {
-      const from = (leadText as unknown as Positioned).position?.start?.offset;
+      const from = leadStart?.offset;
       const to = (paragraph as unknown as Positioned).position?.end?.offset;
       if (from === undefined || to === undefined || source === "") return [];
       const breakAt = lineEndFrom(source, from);
@@ -424,7 +437,7 @@ export function calloutTransform(
 
     const asBlock = titleLineIsBlock(firstLine, reparse);
     if (asBlock) {
-      const titleStart = (leadText as unknown as Positioned).position?.start;
+      const titleStart = leadStart;
       if (titleStart?.offset !== undefined) {
         for (const block of asBlock) {
           shiftOnto(block, titleStart.offset, titleStart.line);

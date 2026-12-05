@@ -1,0 +1,24 @@
+---
+"@quartz-community/remark-obsidian": patch
+---
+
+Formatting keeps more documents as they were read (census round 12):
+
+- `legacy`: a paragraph opening with `1.` or `1)` straight after a list is written with that
+  `.` or `)` escaped, since remark-parse 8 takes it into the list's last item over the blank
+  line between them.
+- `legacy`: a `<` before emphasis, strikethrough, a highlight or an inline note that opens
+  with an autolink is escaped.
+- A list nested three deep straight after another list is no longer written as a thematic
+  break (`- - -`).
+- `legacy`: an empty last item before a block opening with whitespace keeps the space after
+  its marker. A callout or footnote definition ending in an empty quote takes a blank line
+  before the next paragraph in a tight item.
+- `strict`: a comment's tail after its closer inside a footnote definition is read as blocks,
+  as in a quote or list item. A comment after a definition ending in a paragraph takes a
+  blank line in a tight item.
+- `strict`: a block read off a callout's title line is placed in the source even when the
+  title's text has no position of its own (GFM's literal autolinks).
+- `strict` with `bareFootnoteRefs`: a label's unpaired `[` or `$` pairs past line breaks, and
+  `$` behind any character. A formula over lines holding `$` that the writer would fence with
+  `$$$` is written with a fence `strict` reads.

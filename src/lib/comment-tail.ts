@@ -16,7 +16,7 @@ import { span } from "./normalize-points.js";
  * trimmed to its closer and the tail is parsed on its own and spliced in after it.
  * Positions therefore stay true to the document the author wrote.
  *
- * Inside a quote or list item too: `> %%` / `> hidden` / `> %% [^1]: freed` defines `1`.
+ * Inside a quote, list item or footnote definition too: `> %%` / `> hidden` / `> %% [^1]: freed` defines `1`.
  */
 export function commentTailTransform(
   tree: Root,
@@ -25,7 +25,14 @@ export function commentTailTransform(
 ): void {
   const parents: Parent[] = [tree];
   visit(tree, (node) => {
-    if (node.type === "blockquote" || node.type === "listItem") {
+    // And a footnote definition: `[^1]:%%` / `····%%%%` closed at the first `%%` of its
+    // second line in `legacy` and Obsidian, and kept `%%` in the comment's value under `strict`
+    // (a `structure` census family).
+    if (
+      node.type === "blockquote" ||
+      node.type === "listItem" ||
+      node.type === "footnoteDefinition"
+    ) {
       parents.push(node as Parent);
     }
   });

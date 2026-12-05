@@ -5080,3 +5080,49 @@ describe("census families, round 11 (what round 10 left, across spaces)", () => 
     ).toEqual([]);
   });
 });
+
+describe("census families, round 12 (what round 11 left)", () => {
+  it.each([
+    // A paragraph opening with an ordinal after a list is written with the `.` escaped
+    // (legacy): remark-parse 8 takes it into the last item over the blank line.
+    ["legacy", {}, "-\ta\na\n\n2.a\n"],
+    ["legacy", {}, " - a\n   #\n\n1.0\n"],
+    ["legacy", {}, "2)  <!--\na\n\n10.[\n"],
+    // A `<` before a wrapper opening with an autolink is escaped (legacy).
+    ["legacy", {}, "<_http://e.p_\n"],
+    ["legacy", {}, "<~~http://e.a~~\n"],
+    ["legacy", {}, "<^[http://e.p]\n"],
+    // Three nested lists after another list are no thematic break.
+    ["legacy", {}, "-\n* *\t*\n"],
+    ["strict", {}, "*\n\n- * *\n"],
+    // An empty last item before a block opening with whitespace keeps its space (legacy).
+    ["legacy", {}, "- \n\n <a>\n"],
+    ["legacy", {}, "-\n \n_a_\n"],
+    // A callout or definition ending in an empty quote takes a blank line before the next
+    // paragraph in a tight item (legacy).
+    ["legacy", {}, "-\n[^1]:>\n  \n $\n"],
+    ["legacy", {}, "- >[!a]\n   \n  _\n"],
+    // A comment's tail inside a definition is read after its closer (strict).
+    ["quartz-strict", {}, "[^1]:%%\n    %%%%\n"],
+    ["quartz-strict", {}, ">>>>[^3]:%%\n>>>>     %%%%\n"],
+    // A comment after a definition ending in a paragraph takes a blank line (strict).
+    ["quartz-strict", {}, ">* [^3]:[\n>\n>   %%\n"],
+    ["quartz-strict", {}, ">0. [^1]:|\n>\n>    %%\n"],
+    // A block read off a callout title whose text arrives unplaced (strict).
+    ["quartz-strict", {}, "\n>[!a] %%a\\@a.a\n"],
+    ["quartz-strict", {}, " >[!a] [1]:x\na\\@a.a\n"],
+    // A label's unpaired `[` or `$` pairs past line breaks, and `$` behind any character
+    // (quartz-strict).
+    ["quartz-strict", {}, "[^[[]==a\n[]==\n"],
+    ["quartz-strict", {}, "[^[[]\n[[a]][]\n"],
+    ["quartz-strict", {}, "[^$[]]$$~$\n"],
+    ["quartz-strict", {}, "[^$[]\n$$^$\n"],
+    // A formula over lines holding `$` whose writer chose a `$$$` fence (strict).
+    ["quartz-strict", {}, "$$$\\$$\n2$$\n"],
+    ["quartz-strict", {}, "$$\\$$\n\\$$$\n"],
+  ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
+    expect(
+      await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
+    ).toEqual([]);
+  });
+});

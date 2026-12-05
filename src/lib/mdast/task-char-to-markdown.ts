@@ -38,6 +38,24 @@ function opensWithBullet(node: Node | undefined): boolean {
   );
 }
 
+/**
+ * Whether `node` is written opening with whitespace remark-parse 8 sees (JavaScript's `\s`, a
+ * no-break space included): HTML keeping its indent, or a paragraph whose text kept it. After an
+ * empty last item written as its bare marker, that line is the item's content over the blank
+ * line between (`-` / `⍽` / `_a_`, `- ` / blank / `·<a>`: `legacy` census examples).
+ */
+function opensWithWhitespace(node: Node | undefined): boolean {
+  if (node?.type === "html") {
+    return /^\s/u.test((node as unknown as { value: string }).value);
+  }
+  if (node?.type !== "paragraph") return false;
+  const first = (node as unknown as { children: Node[] }).children[0];
+  return (
+    first?.type === "text" &&
+    /^\s/u.test((first as unknown as { value: string }).value)
+  );
+}
+
 /** Whether `node` is a paragraph whose text opens with digits and `.` or `)`. */
 function opensWithOrdinal(node: Node | undefined): boolean {
   if (node?.type !== "paragraph") return false;
@@ -51,7 +69,16 @@ function opensWithOrdinal(node: Node | undefined): boolean {
 /** Whether `node`'s last line is an empty item or an empty quote, through last children. */
 function endsEmpty(node: Node): boolean {
   let at: Node | undefined = node;
-  while (at && ["list", "listItem", "blockquote"].includes(at.type)) {
+  while (
+    at &&
+    [
+      "list",
+      "listItem",
+      "blockquote",
+      "callout",
+      "footnoteDefinition",
+    ].includes(at.type)
+  ) {
     const children: Node[] | undefined = (at as { children?: Node[] }).children;
     if (!children?.length) return at.type !== "list";
     at = children.at(-1);
@@ -114,6 +141,12 @@ export function taskCharToMarkdown(
         // And a quote straight after a quote, which joined on is more of it (`0. >a` / `·····` /
         // `⇥>`, two quotes, came back one: `pool` census seeds).
         ((left.type === "blockquote" && right.type === "blockquote") ||
+          // And a callout or definition ending in an empty quote: `- [^1]:>` / `··$` and
+          // `- >[!a]` / `··_` joined on made the paragraph the quote's lazy line (`legacy`
+          // census examples).
+          (((left.type as string) === "callout" ||
+            (left.type as string) === "footnoteDefinition") &&
+            endsEmpty(left)) ||
           ((left.type === "list" || left.type === "blockquote") &&
             (endsEmpty(left) ||
               (right.type === "paragraph" && endsInParagraph(left)))) ||
@@ -129,6 +162,25 @@ export function taskCharToMarkdown(
           : undefined,
     ],
     handlers: {
+      // `mdast-util-to-markdown` alternates a list's bullet against `bulletLastUsed`, which the
+      // list BEFORE the outer one set, so after `*` at the root, `- * *` (three lists, each the
+      // first child) was written `- - -`, a thematic break (both presets; `legacy` census
+      // examples, `-` / `* *⇥*`). A list opening an item that opens its list follows no list
+      // of its own parent's, so it compares against nothing; upstream's own rule for the third
+      // level then picks the other bullet (`- * -`).
+      list(node, parent, state, info) {
+        const items = (
+          parentOf.get(parent as never) as { children?: Node[] } | undefined
+        )?.children;
+        if (
+          parent?.type === "listItem" &&
+          parent.children[0] === node &&
+          items?.[0] === parent
+        ) {
+          state.bulletLastUsed = undefined;
+        }
+        return defaultHandlers.list(node, parent, state, info);
+      },
       listItem(
         node: ListItem,
         parent: Parents | undefined,
@@ -195,9 +247,12 @@ export function taskCharToMarkdown(
               head === undefined &&
               items?.at(-1) === node &&
               /^[*+-]$/u.test(written) &&
-              opensWithBullet(
+              (opensWithBullet(
                 parent === undefined ? undefined : blockAfter(parent),
-              )
+              ) ||
+                opensWithWhitespace(
+                  parent === undefined ? undefined : blockAfter(parent),
+                ))
             ) {
               return `${written} `;
             }

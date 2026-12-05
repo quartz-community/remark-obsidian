@@ -83,6 +83,24 @@ export function textToMarkdown(
           legacy ? guardBlankLines(written, afterBreak, info.after) : written,
           legacy && opensAttention,
         );
+        // `legacy`: a paragraph opening with digits and `.` or `)` straight after a list is
+        // taken into the list's last item over the blank line between them, unless the item's
+        // marker is followed by a tab (`- a` / `··a` / blank / `2.a`, `- a` / `··#` / blank /
+        // `1.0`). The writer leaves `.` bare there; escaped, it ends the item.
+        if (
+          legacy &&
+          parent?.type === "paragraph" &&
+          parent.children[0] === node
+        ) {
+          const block = parentOf.get(parent as never) as
+            { children?: Node[] } | undefined;
+          const siblings = block?.children;
+          if (
+            siblings?.[siblings.indexOf(parent as never) - 1]?.type === "list"
+          ) {
+            written = written.replace(/^(\d+)([.)])/u, "$1\\$2");
+          }
+        }
         // Not in a link's text that is its own address, an autolink literal: a URL's `=` is no
         // highlight, and escaped it put a backslash into the address (691 seeds of the second
         // million-seed census, `https://e.test/p====m`).
@@ -122,7 +140,10 @@ export function textToMarkdown(
           // formula and the reference pass rebuilds the label from it. Escaped, `[^$[]\$$a$`
           // paired nothing and lost the formula after it (about 45 census seeds, strict with
           // `bareFootnoteRefs`).
-          const before = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
+          // Back over line breaks, which pair nothing (`[^$[]` / `$$^$`).
+          let back = siblingsOf.indexOf(node as never) - 1;
+          while (siblingsOf[back]?.type === "break") back -= 1;
+          const before = siblingsOf[back] as
             { type: string; label?: string } | undefined;
           if (
             !legacy &&
@@ -152,15 +173,33 @@ export function textToMarkdown(
         // And one the text leaves open before a link written in angles: `<]` before
         // `http://a.a` came back `<]<http://a.a>`, one link from the first `<` (about 75 mutant
         // census seeds); the reader's scan stops only at whitespace or `>`.
+        type Next = {
+          type: string;
+          url?: string;
+          value?: string;
+          children?: Next[];
+        };
         const nextLink = siblingsOf[siblingsOf.indexOf(node as never) + 1] as
-          | { type: string; url?: string; children?: Array<{ value?: string }> }
-          | undefined;
-        const nextText = nextLink?.children?.[0]?.value;
+          Next | undefined;
+        // Or one opening a wrapper there, whose delimiters hold no whitespace for the scan to
+        // stop at: `<_http://e.p_` came back `<*<http://e.p>*`, one link from the first `<`
+        // (`legacy`, mutant census examples, through emphasis, strikethrough, highlights and
+        // inline notes).
+        let angled = nextLink;
+        while (
+          angled &&
+          ["emphasis", "strong", "delete", "highlight", "footnote"].includes(
+            angled.type,
+          )
+        ) {
+          angled = angled.children?.[0];
+        }
+        const nextText = angled?.children?.[0]?.value;
         const beforeAngles =
-          nextLink?.type === "link" &&
-          nextLink.children?.length === 1 &&
+          angled?.type === "link" &&
+          angled.children?.length === 1 &&
           nextText !== undefined &&
-          (nextLink.url === nextText || nextLink.url === `mailto:${nextText}`);
+          (angled.url === nextText || angled.url === `mailto:${nextText}`);
         if (legacy && !ownAddress) {
           written = guardAutoLinkOpeners(written, beforeAngles);
           // remark-parse 8 locates a URL by `http://` in lower case and reads one in any case, so
@@ -845,7 +884,8 @@ function unpairedLabelBefore(node: Node): boolean {
           (label.match(/\]/gu)?.length ?? 0)
         );
       }
-      if (ATOMIC.has(kid.type)) continue;
+      // A break holds no bracket either (`[^[[]==a` / `[]==`, `[^[[]` / `[[a]][]`).
+      if (ATOMIC.has(kid.type) || kid.type === "break") continue;
       if (kid.type === "text") {
         if (/[[\]]/u.test(String(kid.value))) return false;
         continue;
@@ -905,6 +945,7 @@ function unescapeFirst(written: string, character: string): string {
     // census seeds of round 6's first run).
     if (
       units[index] !== `\\${character}` &&
+      character !== "$" &&
       !/^[\p{L}\p{N} ]$/u.test(units[index]!)
     ) {
       return written;

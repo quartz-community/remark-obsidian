@@ -77,8 +77,13 @@ export function quoteBeforeLazyToMarkdown(): Options {
         right.children[0]?.type === "html"
           ? 0
           : undefined,
+      // And a comment after a definition ending in a paragraph: a `%%` line straight under a
+      // definition's text is more of that text (D5), so `>* [^3]:[` / `>` / `>   %%` came back
+      // with the comment as text (`strict`, `structure` census examples).
       (left, right, parent) =>
-        right.type === "paragraph" &&
+        (right.type === "paragraph" ||
+          ((right.type as string) === "comment" &&
+            left.type === "footnoteDefinition")) &&
         (left.type === "list" ||
           (left.type as string) === "callout" ||
           left.type === "footnoteDefinition") &&
