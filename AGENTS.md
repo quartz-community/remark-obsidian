@@ -1914,7 +1914,7 @@ which the census does not read.
 
 **Round 12: what round 11 left** (2026-12-05). Every cluster example of round 11's census
 (run 47472894895) re-run at its merge, `5ef0a14`, per (configuration, form): 1,157 failing pairs.
-Each fix has a pin that fails on the commit before it; after eight batches, **732** fail.
+Each fix has a pin that fails on the commit before it; after nine batches, **731** fail.
 
 - **Display math after a task box** (`strict`, 83 pairs, the largest family not left by
   decision). micromark pairs `$` with `$\n$` inside `1. [ ] $$` / `···$` / `···$$`, so no text
@@ -1976,6 +1976,10 @@ One spelling stays: `[^[[]` / `[][[a[[]]]]` (seed 783736 of grammar and mutant),
 Against `main`, 91 of 93,225 fingerprints moved; their invariant failures 5 -> 0 (structure
 seeds failing on `main`), none new. strict-measure unchanged by identity (8 / 2,966 / 5,350 /
 1,526).
+
+Censuses (CI, on `800fcfc`) against round 11's baselines: grammar 121 -> **95**, mutant 197 ->
+**150**, structure 181 -> **119**, pool 300 -> **238**. The one new seed is 783736 above, so the
+grammar and mutant baselines were written from the run (`--reset-baseline` over its shards).
 
 Left, beyond the families left by decision (nested emphasis stacks, callout titles over lazy
 setext, spec example 215, `>>%%` lazy comments, about 220 pairs together): `>` / `[^1]:a` /
