@@ -215,6 +215,21 @@ export function taskCharToMarkdown(
             ) {
               return `${written}\t`;
             }
+            // A last item written on one line takes it in too (`*⇥a` / blank / `1..`, written
+            // `* a`): its marker's space goes to a tab. One line only, since a tab moves the
+            // content column continuation lines are written to (18 `pool` census examples).
+            if (
+              options.legacy === true &&
+              head !== undefined &&
+              items?.at(-1) === node &&
+              !/[\r\n]/u.test(written) &&
+              /^(?:[*+-]|\d+[.)]) /u.test(written) &&
+              opensWithOrdinal(
+                parent === undefined ? undefined : blockAfter(parent),
+              )
+            ) {
+              return written.replace(" ", "\t");
+            }
             return written;
           }
 

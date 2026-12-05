@@ -969,11 +969,11 @@ export default function remarkObsidian(
     const parents = new Map<Node, Node>();
     type Holder = Node & { children: Node[] };
     type Leaf = Node & { value?: unknown; position?: Position };
-    // Whitespace a removed comment leaves opening or closing a paragraph or heading renders
-    // nothing, and the writer encodes it, which holds off what follows: `%%%%` / `#a` was written
-    // `&#xA;#a`, no tag, and `*http://e.a*⇥%%%%` `…*&#x9;`, which the literal took in. Inside an
-    // inline wrapper it moves outside, since `==⇥a==` is no highlight (about 100 census
-    // examples, `keepComments: false`).
+    // Whitespace a removed comment leaves opening a paragraph or heading before a tag, or closing
+    // one, renders nothing, and the writer encodes it, which holds off what is next to it:
+    // `%%%%` / `#a` was written `&#xA;#a`, no tag, and `*http://e.a*⇥%%%%` `…*&#x9;`, which the
+    // literal took in. Inside an inline wrapper it moves outside, since `==⇥a==` is no highlight
+    // (about 100 census examples, `keepComments: false`).
     const edgeWhitespace = (holder: Holder, side: "start" | "end"): void => {
       const block = holder.type === "paragraph" || holder.type === "heading";
       if (!block && !wrappers.has(holder.type)) return;
@@ -992,6 +992,18 @@ export default function remarkObsidian(
         side === "start"
           ? kid.value.slice(run.length)
           : kid.value.slice(0, kid.value.length - run.length);
+      // At a block's edge only a text of whitespace alone goes, and only where its encoding
+      // would hold something off: a tag after it, or a literal before it. Elsewhere the encoded
+      // whitespace is what keeps the line from opening a block (`&#x9;<a>`, `&#x9;~~~~a`,
+      // `<a>&#x9;`: census seeds this rule's first version made new).
+      if (
+        block &&
+        (rest !== "" ||
+          (side === "start"
+            ? holder.children[1]?.type !== "tag"
+            : holder.children.at(-2)?.type === "html"))
+      )
+        return;
       if (rest === "") holder.children.splice(side === "start" ? 0 : -1, 1);
       else {
         kid.value = rest;

@@ -302,6 +302,16 @@ function edgeWhitespace(node: Node8, made: Node8[]): Node8[] {
     const run = edgeRun(kid.value, side);
     if (run === undefined || (run === kid.value && kids.length === 1))
       return undefined;
+    // At a block's edge, as under `strict`: a text of whitespace alone, before a tag or not
+    // after HTML. Elsewhere its encoding keeps the line from opening a block (`&#x9;~~~~a`).
+    if (
+      block &&
+      (run !== kid.value ||
+        (side === "start"
+          ? kids[1]?.type !== "tag"
+          : kids.at(-2)?.type === "html"))
+    )
+      return undefined;
     const { start, end } = kid.position;
     const from =
       side === "start"

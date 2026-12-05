@@ -5060,6 +5060,20 @@ describe("census families, round 11 (what round 10 left, across spaces)", () => 
       { escapedLineBreaks: true, positionedBreaks: true },
       "- _http://e.a_\n=\n",
     ],
+    // Encoded whitespace a removed comment leaves stays where it keeps a line from opening a
+    // block (the first version of the edge rule made these new).
+    ["strict", off, "%%%%\t<a>\na\n=\n"],
+    ["legacy", off, ">[!a] %%%%\t<a>\n"],
+    ["legacy", off, "- [a] %%%%\t<a>\n"],
+    ["strict", off, ">[!a] <a>\t%%%%\n"],
+    ["strict", off, ">[!a] <a> %%%%\n"],
+    ["legacy", off, "%%%%\t~~~~a\n"],
+    ["legacy", off, "1. %%%% ~~~~\n"],
+    // A wikilink path ending in whitespace keeps its empty heading's `#` (legacy).
+    ["legacy", {}, "[[a #]]\n"],
+    // A last one-line item before a paragraph opening with `1.` takes a tab (legacy).
+    ["legacy", {}, "*\ta\n\n1..\n"],
+    ["legacy", {}, " - a\n\n1.0\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
