@@ -2550,9 +2550,20 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     // resolve to `a`, and a predicate over the whole inner text would have moved them.
     const inner = original.replace(/^!?\[\[/u, "").replace(/\]\]$/u, "");
     const beforeAlias = inner.split("|", 1)[0] ?? "";
+    // So does a `#` whose heading is backslashes alone, which resolve away: `[[#\]]` links to
+    // `#` and displays `\` (live differential, 1.15.0).
+    // Whitespace before them too, kept in the display (`[[a#·\]]` displays `a > ·\`) unless no
+    // path precedes (`[[#·\]]` displays `\`).
+    const slashRun =
+      node.heading === "" ? /#([ \t]*\\+)$/u.exec(beforeAlias) : null;
+    const slashHeading = slashRun
+      ? inner.startsWith("#")
+        ? slashRun[1]!.trimStart()
+        : slashRun[1]
+      : undefined;
     const target =
       node.heading === ""
-        ? beforeAlias.endsWith("#")
+        ? beforeAlias.trimEnd().endsWith("#") || slashHeading !== undefined
           ? `${node.path}#`
           : node.path
         : `${node.path}#${node.heading}`;
@@ -2581,8 +2592,12 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     // form) and DISPLAYS it as written, so the written spelling is kept wherever it is the same
     // heading.
     const writtenHeading = rawHeading.slice(0, rawHeading.length - slashes);
+    // Before trailing backslashes its whitespace stays in the display too, as the path's does:
+    // `[[a#^⇥\]]` displays `a > ^⇥\` (live differential, 1.15.0).
     const headingText =
-      writtenHeading.normalize("NFC") === node.heading
+      writtenHeading.normalize("NFC") === node.heading ||
+      (slashes > 0 &&
+        writtenHeading.trimEnd().normalize("NFC") === node.heading)
         ? writtenHeading
         : node.heading;
     const heading =
@@ -2616,10 +2631,17 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       writtenPath.replace(/\u00a0/gu, " ").normalize("NFC") === node.path
         ? writtenPath
         : node.path;
+    // Where backslashes end the path, the display is the path as written, whitespace before
+    // them included: `[[a ·\]]` resolves to `a` and displays `a ·\`, `[[^⇥\]]` displays `^⇥\`
+    // (live differential, 1.15.0), leading whitespace aside (`[[⇥\]]` displays `\`). And a
+    // path before an empty trailing `#` displays trimmed:
+    // `[[h #]]` links to `h #` and displays `h`.
     const shownPath =
-      pathSlashes > 0 && !resolvedPath.endsWith("\\")
-        ? resolvedPath + "\\".repeat(pathSlashes)
-        : resolvedPath;
+      pathSlashes > 0
+        ? writtenPath.trimStart()
+        : node.heading === "" && beforeAlias.trimEnd().endsWith("#")
+          ? resolvedPath.trimEnd()
+          : resolvedPath;
     // An EMPTY alias displays empty rather than falling back to the path: `[[a|]]`
     // resolves to `a` and displays nothing at all. `node.alias` is `""` either way, so
     // the written form is what distinguishes "no alias" from "an alias that is empty".
@@ -2636,9 +2658,17 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     // convert all of them and ZERO convert only the first. The two that match neither
     // shape are not counter-examples -- `[[a#b#c|d]]` has an alias so it never reaches
     // this join, and `[[## heading text]]` takes the strip branch above.
-    const shownHeading = (
-      inner.startsWith("#") ? heading.replace(/^#+[ \t]*/u, "") : heading
-    ).replaceAll("#", " > ");
+    // A heading of `#` alone displays nothing: `[[a##]]` links to `a##` and displays `a`. And
+    // one of whitespace alone is no heading, its `#` staying in the link: `[[a#·]]` links to
+    // `a#` (live differential, 1.15.0).
+    // A `#` run opening the heading goes from the display after a path too (`[[a##\]]` displays
+    // `a > \`).
+    const bareHeading = inner.startsWith("#")
+      ? heading.replace(/^#+[ \t]*/u, "")
+      : heading.replace(/^#+/u, "");
+    const shownHeading = /^\s*$/u.test(bareHeading)
+      ? ""
+      : bareHeading.replaceAll("#", " > ");
     // An EMPTY path with a pipe is not an alias at all: `[[|b]]` displays `|b`, the whole
     // inner verbatim, because there is no note for the pipe to separate an alias from.
     //
@@ -2653,7 +2683,7 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       ? inner
       : hasAlias
         ? node.alias
-        : [shownPath, shownHeading].filter(Boolean).join(" > ");
+        : [shownPath, slashHeading ?? shownHeading].filter(Boolean).join(" > ");
     (node.embedded ? embeds : links).push(
       `${original}=>${target}|${shown}@${spanOf(node)}`,
     );
