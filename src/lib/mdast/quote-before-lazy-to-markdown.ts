@@ -98,6 +98,15 @@ export function quoteBeforeLazyToMarkdown(): Options {
       // And a table: under a paragraph its header row was the paragraph's last line, so
       // `>- [|b` / `-|-` / `>   -|-` (a paragraph and a table) came back one table (76 `pool`
       // census examples).
+      // And a paragraph after a table, which joined on is another row: GFM continues a table
+      // over any line that opens no other block (`* a|` / `  |-` / `·||`, census examples).
+      (left, right, parent) =>
+        left.type === "table" &&
+        right.type === "paragraph" &&
+        "spread" in parent &&
+        (parent as { spread?: boolean | null }).spread === false
+          ? 1
+          : undefined,
       (left, right, parent) =>
         left.type === "paragraph" &&
         ((right.type === "list" && opensUninterruptingList(right)) ||

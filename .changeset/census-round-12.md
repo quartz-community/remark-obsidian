@@ -22,3 +22,12 @@ Formatting keeps more documents as they were read (census round 12):
 - `strict` with `bareFootnoteRefs`: a label's unpaired `[` or `$` pairs past line breaks, and
   `$` behind any character. A formula over lines holding `$` that the writer would fence with
   `$$$` is written with a fence `strict` reads.
+- A formula line that reads as a table's delimiter row is written four columns in, as one
+  that would underline already was.
+- `strict`: an email read from behind an escape (`\+@a.a._a`) keeps the escape, where bare
+  micromark's tokenizer reads a shorter address or lets a tag start after it.
+- With `keepComments: false`, a break a removed comment leaves ending a setext heading goes.
+- `legacy`: a destination holding a no-break space or other non-ASCII whitespace is written in
+  angles; a line ending in a setext heading's text is written as a character reference; a
+  paragraph opening with `|` after a table in a tight item has that `|` escaped.
+- A `%` ending a text straight before a comment is escaped.

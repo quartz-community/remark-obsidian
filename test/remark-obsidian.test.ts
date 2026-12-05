@@ -5120,6 +5120,23 @@ describe("census families, round 12 (what round 11 left)", () => {
     // A formula over lines holding `$` whose writer chose a `$$$` fence (strict).
     ["quartz-strict", {}, "$$$\\$$\n2$$\n"],
     ["quartz-strict", {}, "$$\\$$\n\\$$$\n"],
+    // A formula line that reads as a table's delimiter row is written four columns in.
+    ["strict", {}, ">$||\n-|-\n$\n"],
+    ["strict", {}, "0. $^\n-|\n$\n"],
+    // An email read from behind an escape keeps it (strict).
+    ["quartz-strict", {}, "\\+@a.a._a\n"],
+    ["quartz-strict", {}, "\\+@a.e_a#a\n"],
+    // A break a removed comment leaves ending a setext heading goes (strict).
+    ["strict", { keepComments: false, positionedBreaks: true }, "a\n%%%%\n-\n"],
+    // A destination holding a no-break space goes in angles (legacy).
+    ["legacy", {}, "[1]:<\u00a0>\n"],
+    ["legacy", {}, "[](<u\u00a0v>)\n"],
+    // A line ending in a setext heading's text is written encoded (legacy).
+    ["legacy", {}, ";&#10;;\n=\n"],
+    // A `%` ending a text before a comment is escaped.
+    ["legacy", {}, "%\\%%%%%\n"],
+    // A paragraph opening with `|` after a table in a tight item.
+    ["legacy", {}, "- ]|\n-|\n||\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

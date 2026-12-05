@@ -83,6 +83,19 @@ export function textToMarkdown(
           legacy ? guardBlankLines(written, afterBreak, info.after) : written,
           legacy && opensAttention,
         );
+        // `legacy`: a setext heading's content is one line to remark-parse 8, so a line ending in
+        // its text came from a reference (`;&#10;;` / `=`) and is written as one; raw, the
+        // heading was a paragraph of three lines (`legacy` census examples).
+        if (legacy && state.stack.includes("headingSetext")) {
+          written = written.replace(/\r\n|\r|\n/gu, (ending) =>
+            [...ending]
+              .map(
+                (unit) =>
+                  `&#x${unit.charCodeAt(0).toString(16).toUpperCase()};`,
+              )
+              .join(""),
+          );
+        }
         // `legacy`: a paragraph opening with digits and `.` or `)` straight after a list is
         // taken into the list's last item over the blank line between them, unless the item's
         // marker is followed by a tab (`- a` / `··a` / blank / `2.a`, `- a` / `··#` / blank /
@@ -99,6 +112,18 @@ export function textToMarkdown(
             siblings?.[siblings.indexOf(parent as never) - 1]?.type === "list"
           ) {
             written = written.replace(/^(\d+)([.)])/u, "$1\\$2");
+          }
+          // And one opening with `|` straight after a table, which remark-parse 8 reads as one
+          // more row (`- ]|` / `-|` / `||`): the writer escapes that `|` only before whitespace,
+          // `:` or `-`. Only in a tight item, where the writer joins the two with no blank line.
+          if (
+            siblings?.[siblings.indexOf(parent as never) - 1]?.type ===
+              "table" &&
+            (block as { type?: string; spread?: boolean | null }).type ===
+              "listItem" &&
+            !(block as { spread?: boolean | null }).spread
+          ) {
+            written = written.replace(/^\|/u, "\\|");
           }
         }
         // Not in a link's text that is its own address, an autolink literal: a URL's `=` is no
@@ -335,6 +360,11 @@ export function textToMarkdown(
         const previous = siblings[siblings.indexOf(node as never) - 1];
         if (previous?.type === "comment" && written.startsWith("%%")) {
           written = `\\${written}`;
+        }
+        // And a `%` ending the text straight before a comment, which joins its opener: `%\%` then
+        // `%%%%` came back `\%%%%%%`, a comment one `%` later (both presets, census examples).
+        if (next?.type === "comment" && /(?<!\\)(?:\\\\)*%$/u.test(written)) {
+          written = `${written.slice(0, -1)}\\%`;
         }
         // A reference opening a line, then `:`, is a definition's label once the line is written
         // where a definition can start: a paragraph's text `body text` / `[^note]: Definition`

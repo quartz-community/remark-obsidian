@@ -374,6 +374,8 @@ function displayAwareMathToMarkdown(
     // Indented four columns rather than joined to the line above: joined, a line opening the
     // formula (`$` / `=$`, value `\n=`) came back `$ =$`, and a `$` before a space opens nothing.
     // Four columns make no underline or break, and continue the paragraph, under both presets.
+    // Nor a table's delimiter row: `>$||` / `-|-` / `$` (the row lazy, so no table) was written
+    // with the row behind `> `, a table (`strict` census examples).
     // A tab anywhere in a line's indent is written as four spaces, not only before a `$`: a lazy
     // `⇥>` in `>$` / `⇥>$` was written `> ⇥>`, where `>` opened a quote (a `structure` census
     // family). So is a line opening a quote, a comment or a `$$` block within three columns:
@@ -382,7 +384,7 @@ function displayAwareMathToMarkdown(
     const quoted = state.stack.includes("blockquote");
     const value = node.value
       .replace(
-        /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
+        /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*|(?=[^\r\n]*\|)(?=[^\r\n]*-)[|:-][|: \t-]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
         "$1    ",
       )
       .replace(
@@ -1064,7 +1066,12 @@ export default function remarkObsidian(
         // A break the comment followed, left ending a paragraph, has no spelling there: written
         // `\`, it was text (`a` / `%%%%` with `positionedBreaks`, `pool` census seeds).
         // Nor a line ending a text then ends it, which `positionedBreaks` makes that break.
-        if (holder.type === "paragraph" && at === holder.children.length) {
+        // And one ending a setext heading, which written lost its underline (`a` / `%%%%` /
+        // `-`: drawn census examples).
+        if (
+          (holder.type === "paragraph" || holder.type === "heading") &&
+          at === holder.children.length
+        ) {
           const last = holder.children.at(-1) as
             (Node & { value?: string; position?: Position }) | undefined;
           if (last?.type === "break") holder.children.pop();
