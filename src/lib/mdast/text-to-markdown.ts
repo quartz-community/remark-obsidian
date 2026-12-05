@@ -889,7 +889,15 @@ function escapeHashRuns(written: string, tags: boolean): string {
 /** Wrappers whose delimiters hold no brackets: a label's unpaired `[` reaches through them. */
 const BRACKET_FREE = new Set(["emphasis", "strong", "delete", "highlight"]);
 /** Nodes micromark reads as one construct, whose brackets pair nothing outside them. */
-const ATOMIC = new Set(["wikilink", "embed", "inlineCode", "inlineMath"]);
+const ATOMIC = new Set([
+  "wikilink",
+  "embed",
+  "inlineCode",
+  "inlineMath",
+  // A tag holds no bracket and a comment is read whole (`[^[[]#a[]`, `[^[[]%%%%[]`).
+  "tag",
+  "comment",
+]);
 
 /**
  * Whether the nearest footnote reference before `node` in its paragraph has a label holding more
@@ -914,8 +922,11 @@ function unpairedLabelBefore(node: Node): boolean {
           (label.match(/\]/gu)?.length ?? 0)
         );
       }
-      // A break holds no bracket either (`[^[[]==a` / `[]==`, `[^[[]` / `[[a]][]`).
-      if (ATOMIC.has(kid.type) || kid.type === "break") continue;
+      // A break holds no bracket either (`[^[[]==a` / `[]==`, `[^[[]` / `[[a]][]`), nor an
+      // autolink in angles (`[^[[]<to:>[]`).
+      if (ATOMIC.has(kid.type) || kid.type === "break" || autolinked(kid)) {
+        continue;
+      }
       if (kid.type === "text") {
         if (/[[\]]/u.test(String(kid.value))) return false;
         continue;
@@ -939,6 +950,20 @@ function unpairedLabelBefore(node: Node): boolean {
     if (!BRACKET_FREE.has(parent.type)) return false;
     at = parent;
   }
+}
+
+/** Whether `node` is a link whose text is its own address, written in angles or bare. */
+function autolinked(node: Node): boolean {
+  const link = node as Node & {
+    url?: string;
+    children?: Array<{ type: string; value?: string }>;
+  };
+  const text = link.children?.length === 1 ? link.children[0] : undefined;
+  return (
+    link.type === "link" &&
+    text?.type === "text" &&
+    (link.url === text.value || link.url === `mailto:${text.value}`)
+  );
 }
 
 /** The two siblings after `node`, by the parents the attention writer records at the root. */
@@ -976,7 +1001,9 @@ function unescapeFirst(written: string, character: string): string {
     if (
       units[index] !== `\\${character}` &&
       character !== "$" &&
-      !/^[\p{L}\p{N} ]$/u.test(units[index]!)
+      // A tab, `!` and `,` too (`[^[[]⇥[[[[]]]]`, `[^[[]![[[[]]]]`): neither opens anything a
+      // bracket after it could pair differently with.
+      !/^[\p{L}\p{N} \t!,]$/u.test(units[index]!)
     ) {
       return written;
     }

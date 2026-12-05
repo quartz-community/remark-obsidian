@@ -5137,6 +5137,18 @@ describe("census families, round 12 (what round 11 left)", () => {
     ["legacy", {}, "%\\%%%%%\n"],
     // A paragraph opening with `|` after a table in a tight item.
     ["legacy", {}, "- ]|\n-|\n||\n"],
+    // A label's unpaired `[` pairs past tags, comments and autolinks, and behind a tab, `!` or
+    // `,` (quartz-strict).
+    ["quartz-strict", {}, "[^[[]#a[]\n"],
+    ["quartz-strict", {}, "[^[[]%%%%[]\n"],
+    ["quartz-strict", {}, "[^[[]<to:>[]\n"],
+    ["quartz-strict", {}, "[^[[]\t[[[[]]]]\n"],
+    ["quartz-strict", {}, "[^[[]![[[[]]]]\n"],
+    // A formula's last line of `$` alone is written four columns in.
+    ["quartz-strict", {}, ">$\n $$2$$\n>$$\n"],
+    // A callout type is written with the escapes it was read with (strict).
+    ["quartz-strict", {}, ">[!\\_a_]\n"],
+    ["quartz-strict", {}, ">[!`]\t``\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

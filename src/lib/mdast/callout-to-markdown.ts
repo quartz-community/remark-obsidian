@@ -125,7 +125,17 @@ export function calloutToMarkdown(
           !overLines(body[0]) &&
           !opensWithCode(body[0]);
         if (onTitleLine && body[0]) ON_TITLE_LINE.add(body[0]);
-        const head = `[!${node.calloutType}]${fold}${
+        // `strict` reads the type from decoded text, so a character that opens a construct is
+        // written escaped, as it was read: `>[!\_a_]` (type `_a_`) came back emphasis, no
+        // callout (census examples). `legacy` takes the type raw.
+        const type =
+          options.strict === true
+            ? node.calloutType.replace(
+                /\\(?=[!-/:-@[-`{-~])|[`*_~=$%[<&]/gu,
+                "\\$&",
+              )
+            : node.calloutType;
+        const head = `[!${type}]${fold}${
           title ? ` ${title}` : onTitleLine ? " " : empty ? " &#x20;" : ""
         }`;
 

@@ -31,3 +31,8 @@ Formatting keeps more documents as they were read (census round 12):
   angles; a line ending in a setext heading's text is written as a character reference; a
   paragraph opening with `|` after a table in a tight item has that `|` escaped.
 - A `%` ending a text straight before a comment is escaped.
+- `strict` with `bareFootnoteRefs`: a label's unpaired `[` also pairs past tags, comments and
+  autolinks, and behind a tab, `!` or `,`.
+- A formula whose last line is `$` alone writes that line four columns in, where the closing
+  `$` would otherwise make it a `$$` that opens a block.
+- `strict`: a callout type is written with the escapes it was read with (`[!\_a_]`).

@@ -374,6 +374,8 @@ function displayAwareMathToMarkdown(
     // Indented four columns rather than joined to the line above: joined, a line opening the
     // formula (`$` / `=$`, value `\n=`) came back `$ =$`, and a `$` before a space opens nothing.
     // Four columns make no underline or break, and continue the paragraph, under both presets.
+    // Nor a last line of `$` alone, which the closing `$` joins into a `$$` (`>$` / `·$$2$$` /
+    // `>$$`, value `\n·$`, came back a math block: census examples).
     // Nor a table's delimiter row: `>$||` / `-|-` / `$` (the row lazy, so no table) was written
     // with the row behind `> `, a table (`strict` census examples).
     // A tab anywhere in a line's indent is written as four spaces, not only before a `$`: a lazy
@@ -387,6 +389,7 @@ function displayAwareMathToMarkdown(
         /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*|(?=[^\r\n]*\|)(?=[^\r\n]*-)[|:-][|: \t-]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
         "$1    ",
       )
+      .replace(/(\r\n?|\n)[ \t]{0,3}(?=\$$)/u, "$1    ")
       .replace(
         /(\r\n?|\n)([ \t]+)/gu,
         (
