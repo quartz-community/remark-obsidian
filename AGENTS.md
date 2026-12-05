@@ -1829,6 +1829,89 @@ opening a callout body, which the title's blank line (A2) turns into a block, un
 `>$` / `a` / `>⇥$a` and `>$` / `>I` / `>⇥$$`, round 9's edge line endings; `[^`[]` / `` ` ``
 with `escapedLineBreaks` and `bareFootnoteRefs`; `^[[^a][%%]%%]` (`quartz-strict`).
 
+**Round 11: what round 10 left, across the four spaces, and the live differential** (2026-12-05).
+Every cluster example of round 10's census re-run at its merge: 1,181 still failed, in families
+that cross spaces. Fixed, each with a pin that fails on the commit before:
+
+- **`keepComments: false`, what a removed comment leaves** (about 330 examples).
+  - A paragraph left opening with HTML that would open a block is written behind `&#x20;`
+    (`<a>%%%%`, 155): start conditions 1-6, or a lone tag with nothing after it on its line.
+    Not after a task box, which is written first on the line (`* [ ] <br>`; the task writer
+    marks the item it is writing, since it clears `checked` while it does).
+  - Whitespace left opening or closing a paragraph or heading goes; inside emphasis, strong,
+    strikethrough or a highlight it moves outside (`%%%%` / `#a` lost its tag, `==%%%%⇥a==` its
+    highlight). Under `legacy` in `adapt.ts`, where the comment is dropped, with an empty span at
+    the wrapper's edge for the moved run: `legacy` positions every node.
+  - `strict` callout titles are re-synced after the last strip: a title of a comment named the
+    callout by the comment's text (`>[!a] %%a%%` / `=`, about 80).
+  - With `customTaskChars` off too (`strict`), a task over nothing is written `- [ ] &#x20;`:
+    GFM's own box wants a character after it that is not whitespace, which a no-break space is
+    not to it (32).
+- **An undefined `[^x]` before a tag** (`legacy`, `bareFootnoteRefs` off, about 130 across three
+  spaces). Round 9 wrote the label raw, but not where a raw character could pair with something
+  outside it (`` `*_~=$< ``); there `[^\_]#a` read back as a call holding the backslash. The caret
+  is escaped instead: `[\^\_]` is no call, and its pair still holds the tag off.
+- **A label's unpaired `[`** (`quartz-strict`): the first `[` after it is found through
+  emphasis, strikethrough and highlights, and past wikilinks, code and formulas, which pair
+  their own (`[^[[]*[]*`, `[^[[]a[[a]][]`). Round 5 looked at the next sibling only.
+- **A hard break after a literal closing attention** (`strict`, `escapedLineBreaks`) is written
+  with two spaces: GFM's literal ran on over `*\` (`*http://e.a*\` / `b`).
+
+Fingerprints against `main` (`c2db445`): 1 moved (`quartz-strict`, a structure seed), invariant
+failures 0 -> 0. A first version of the HTML guard moved 274: it took a whitespace text before
+another node on the same line for the line's end (`<br>⇥![[d.pdf]]`), then fired after task
+boxes. strict-measure unchanged. Cluster examples still failing: 1,181 -> **806**.
+
+**The live differential, re-run** (seeds 0-2,999, `legacy`): structure 135, mutant 59, pool 94
+on arrival, the same as before rounds 8-10, so those rounds moved no cache fact. Two projection
+families, each asked of 1.15.0 with controls:
+
+- **A list item's end over whitespace lines.** remark-parse 8 already ends an item past a
+  whitespace line as wide as its content column (`- a` / `··` is `0:0-1:2`; `- a` / `·`, narrower,
+  `0:0-0:3`), and past the blank line before a sibling when the item holds one paragraph, fence
+  or quote (`- a` / `··b` / blank / `- c` is `0:0-2:0`), as the cache does. `itemEnd` cut every
+  item back to its content. Not a table (`0. [ ] ||` / `|-|` / blank / `0.` ends at its row), two
+  blocks (`- a` / blank / `··b` / blank / `- c` ends at the `b`, `probe/item-end/loose-then-sibling`),
+  or an item ending in a nested list.
+- **Wikilinks around backslashes and empty headings.** Backslashes ending a path or heading leave
+  it displayed as written, whitespace before them included (`[[a ·\]]` displays `a ·\`); a
+  heading of whitespace, backslashes or both resolves empty and keeps its `#` in the link
+  (`[[#\]]` links to `#`, displays `\`); a `#` run opening a heading leaves the display
+  (`[[a##]]` displays `a`); a path before an empty `#` displays trimmed (`[[h #]]` displays `h`).
+
+- **A tab opening a quote line** does not place the item inside it: the tab rule (an item
+  indented by a tab begins past its run) fired for `-` / `⇥>- a`, putting the quoted item at
+  `1:1` where the tree and the cache have `1:2`. Only where the marker follows the run.
+
+- **A link label's continuation indent** is the source's less its containers' columns, as their
+  reader strips them: `[^1]:[a` / `·····b](u)` displays `a\n·b`, `- [a` / `·····b](u)`
+  `a\n···b`, `1. [a` / `······b](u)` `a\n··b` (four for a one-digit `N.`), and a tab the strip
+  reaches into goes whole. At the root it stays (`[` / `·](u)` displays `\n·`).
+
+- **Smaller display rules:** a quoted label's continuation keeps the indent past its `>` and one
+  space (`> [a` / `>···b](u)` displays `a\n··b`); `[^x](u)` displays nothing only where `x` is
+  ASCII letters, digits and `-`, the block-id class (`[^*](u)` displays `^*`); a wikilink whose
+  trimmed body opens with `|` links to and displays it (`[[·|]]` as `[[|]]`); a block id ending
+  a list item's paragraph through the wrappers closing it names the item (`- *^a*` / `-`), not
+  the list.
+
+And `live-diff.ts` sets aside a third recorded cache defect, as it does the other two: after an
+unclosed `%%` on its line, the cache places a reference, link or tag two characters early, the
+opener's length (`%%ab [[a]]` gives `b [[a@0:3-0:8`, `%% [^1]` gives `1@0:1`).
+
+After: structure 135 -> **101**, mutant 59 -> **25**, pool 94 -> **58**, 0 new. Held out, seeds
+3,000-5,999, against `main`'s projection: structure 124 -> **90**, mutant 40 -> **24**, pool 101 -> **50**,
+0 new, so the rules were not fitted to the seeds they came from; `compute.test.ts`,
+`projection-triage` and the contract unchanged. Left: structure's long tail of one- and two-seed
+forms, and items under an empty item where the cache's own
+nesting defect also moves the span (`1. ` / `····+`).
+
+Censuses (CI, on `af7f732`) against round 10's baselines: grammar 281 -> **121**, mutant 349 ->
+**197**, structure 201 -> **181**, pool 309 -> **300**, **0 new**; the baselines are that run's.
+The first run on the round found 10 new seeds, every one the edge-whitespace rule's first
+version (above), fixed and pinned. The commits after `af7f732` touch only the parity harness,
+which the census does not read.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
