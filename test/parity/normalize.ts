@@ -2858,9 +2858,29 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
             to !== undefined &&
             own?.position
           ) {
-            const match = /(?:^|\s)\^([A-Za-z0-9-]+)[ \t]*$/u.exec(
-              source.slice(from, to),
-            );
+            // Or one ending the paragraph's last text through the wrappers closing it:
+            // `- *^a*` / `-` registers `a` for the item, not the list (live differential,
+            // 1.15.0), as `1. ~~^a~~` / `1.` does.
+            let tail = first as Node | undefined;
+            while (
+              tail &&
+              (tail.type === "paragraph" ||
+                tail.type === "emphasis" ||
+                tail.type === "strong" ||
+                tail.type === "delete" ||
+                (tail.type as string) === "highlight")
+            ) {
+              tail = (tail as ParentNode).children.at(-1);
+            }
+            const match =
+              /(?:^|\s)\^([A-Za-z0-9-]+)[ \t]*$/u.exec(
+                source.slice(from, to),
+              ) ??
+              (tail?.type === "text"
+                ? /(?:^|\s)\^([A-Za-z0-9-]+)[ \t]*$/u.exec(
+                    String((tail as { value?: unknown }).value),
+                  )
+                : null);
             if (match) {
               blocks.push(
                 `${match[1]}@${atPoint(item.position.start)}-${atPoint(own.position.end)}`,
