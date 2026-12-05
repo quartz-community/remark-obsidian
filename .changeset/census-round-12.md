@@ -36,3 +36,7 @@ Formatting keeps more documents as they were read (census round 12):
 - A formula whose last line is `$` alone writes that line four columns in, where the closing
   `$` would otherwise make it a `$$` that opens a block.
 - `strict`: a callout type is written with the escapes it was read with (`[!\_a_]`).
+- A `$` before an escaped character keeps its escape where a formula follows past a line
+  break, or where the `$` opens a text straight after a formula.
+- `legacy`: a text `[^x]` before a tag keeps its caret escaped whatever the label holds, since
+  with `bareFootnoteRefs` on the raw spelling is a reference.

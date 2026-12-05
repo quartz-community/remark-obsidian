@@ -5149,6 +5149,14 @@ describe("census families, round 12 (what round 11 left)", () => {
     // A callout type is written with the escapes it was read with (strict).
     ["quartz-strict", {}, ">[!\\_a_]\n"],
     ["quartz-strict", {}, ">[!`]\t``\n"],
+    // A `$` before an escaped character keeps its escape before a formula past a break, and
+    // after one.
+    ["legacy", {}, "\\$_\n$^$\n"],
+    ["legacy", {}, "[$~]\n$2$\n"],
+    ["legacy", {}, "$\n$\\$~\n"],
+    // A text `[^x]` before a tag keeps its caret escaped (legacy, `bareFootnoteRefs` on).
+    ["legacy", {}, "[\\^1]#a\n"],
+    ["legacy", {}, "%%%[\\^1]#a\n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

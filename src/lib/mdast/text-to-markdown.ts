@@ -147,15 +147,22 @@ export function textToMarkdown(
           )
         ) {
           const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+          // A formula after it counts across line breaks (`\$_` / `$^$`), and one straight
+          // before it too, whose closer a `$` opening the text joins (`$` / `$\$~`: `legacy`
+          // census examples).
+          const own = siblingsOf.indexOf(node as never);
+          let ahead = own + 1;
+          while (siblingsOf[ahead]?.type === "break") ahead += 1;
           const closerAfter =
-            info.after === "$" ||
-            siblingsOf[siblingsOf.indexOf(node as never) + 1]?.type ===
-              "inlineMath";
+            info.after === "$" || siblingsOf[ahead]?.type === "inlineMath";
+          const formulaBefore = siblingsOf[own - 1]?.type === "inlineMath";
           written = units
             .map((unit, index) =>
               unit === "$" &&
               units[index + 1]?.startsWith("\\") &&
-              (closerAfter || units.indexOf("$", index + 1) !== -1)
+              (closerAfter ||
+                (index === 0 && formulaBefore) ||
+                units.indexOf("$", index + 1) !== -1)
                 ? "\\$"
                 : unit,
             )
@@ -604,13 +611,15 @@ export function textToMarkdown(
             // census examples across three spaces).
             const call =
               legacy && written.slice(opener + 2, opener + 3) === "^";
+            // With `bareFootnoteRefs` on, the raw spelling is a reference: `[\^1]#a` came back
+            // `[^1]#a`, a call (`legacy` census examples). The writer cannot see the option, and
+            // the escaped caret reads as text either way, so a clean label takes it too.
+            void label;
             written = caret
               ? `${written.slice(0, opener - 1)}\\^${written.slice(opener + 1)}`
-              : call && label !== undefined
-                ? `${written.slice(0, opener)}[^${label}]`
-                : call
-                  ? `${written.slice(0, opener)}[\\^${written.slice(opener + 3)}`
-                  : written.slice(0, opener) + written.slice(opener + 1);
+              : call
+                ? `${written.slice(0, opener)}[\\^${written.slice(opener + 3)}`
+                : written.slice(0, opener) + written.slice(opener + 1);
           }
         }
         // Any ASCII punctuation before a tag holds it off as literal text (`x ^#a`, `x (#a`, both
