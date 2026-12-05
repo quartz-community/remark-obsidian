@@ -3023,6 +3023,38 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
     ) {
       return item.position!.end;
     }
+    // A whitespace line the item's own reader took in, as wide as its content column or wider,
+    // is the item's: remark-parse 8 ends the item past it, and so does the cache (`- a` / `··`
+    // is `0:0-1:2`, `- a` / `⇥` `0:0-1:1`, `- a` / `··` / `- b` `0:0-1:2`; a line narrower
+    // than the column is not taken, `- a` / `·` is `0:0-0:3`). Asked of 1.15.0 through the
+    // live differential, its largest `listItems` family. Not where the item ends in a nested
+    // list (`- a` / `··- b` / `····` ends `a` at `0:3`), and not at a line start, which the
+    // rules below decide.
+    const end = item.position!.end;
+    if (
+      children.at(-1)?.type !== "list" &&
+      end.offset !== undefined &&
+      base.offset !== undefined &&
+      end.offset > base.offset &&
+      // Quote markers too, the only text outside every node there (`> - a` / `>···`).
+      /^[\s>]*$/u.test(source.slice(base.offset, end.offset)) &&
+      // At a line start only before a sibling and over a line holding whitespace
+      // (`- a` / `··` / blank / `- b` is `0:0-2:0`): over blank lines alone the rules below
+      // decide (`- a` / blank / `··b` / blank / `- c` ends at the `b`).
+      // Or over blank lines where the item holds one paragraph, fence or quote (`-` / `a` / blank / `-`
+      // and `- a` / `··b` / blank / `- c` are `…-2:0`; 13 seeds of the live differential). Not
+      // a table, which ends at its last row (`0. [ ] ||` / `|-|` / blank / `0.`). With two blocks it ends at the last (`- a` / blank / `··b` / blank / `- c`
+      // ends at the `b`), which the rules below give.
+      (end.column > 1 ||
+        (hasSibling &&
+          (/[ \t]/u.test(source.slice(base.offset, end.offset)) ||
+            (children.length === 1 &&
+              (children[0]!.type === "paragraph" ||
+                children[0]!.type === "code" ||
+                children[0]!.type === "blockquote")))))
+    ) {
+      return end;
+    }
     const oneLine = base.line === item.position!.start.line;
     const blank = hasSibling && oneLine ? blankBefore(base.line) : undefined;
     if (blank !== undefined) {
