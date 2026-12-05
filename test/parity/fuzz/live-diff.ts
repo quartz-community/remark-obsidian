@@ -106,11 +106,27 @@ export function divergedKeys(markdown: string, want: ComputedMeta): string[] {
             })
           : key === "blocks" && Array.isArray(theirs)
             ? (theirs as string[]).map((entry) => phantomBlock(entry, ours))
-            : key === "listItems" && Array.isArray(theirs)
+            : (key === "footnoteRefs" ||
+                  key === "tags" ||
+                  key === "links" ||
+                  key === "embeds") &&
+                Array.isArray(theirs)
               ? (theirs as string[]).map((entry, index) =>
-                  unnestedUnderEmpty(entry, ours.listItems?.[index], markdown),
+                  atCommentOpener(
+                    entry,
+                    (ours[key] as string[] | undefined)?.[index],
+                    markdown,
+                  ),
                 )
-              : theirs;
+              : key === "listItems" && Array.isArray(theirs)
+                ? (theirs as string[]).map((entry, index) =>
+                    unnestedUnderEmpty(
+                      entry,
+                      ours.listItems?.[index],
+                      markdown,
+                    ),
+                  )
+                : theirs;
       const nothing = (value: unknown) =>
         value === undefined || (Array.isArray(value) && value.length === 0);
       if (nothing(expected) && nothing(ours[key])) return false;
@@ -134,6 +150,27 @@ function phantomBlock(entry: string, ours: ComputedMeta): string {
     (ours.blocks ?? []).find((block) => block.startsWith(`${match[1]}@`)) ??
     entry
   );
+}
+
+/**
+ * A third cache defect AGENTS.md records: after an unclosed `%%` on its line, the cache places a
+ * reference, link or tag two characters early, the opener's length, its `original` shifted with
+ * it (`%%[[b]]` gives `%%[[b@0:0-0:5`, `%%ab [[a]]` gives `b [[a@0:3-0:8`, `%% [^1]` gives
+ * `1@0:1`; asked of 1.15.0). Where ours is the same entry two columns on, after a `%%` on that
+ * line, it stands for the cache's.
+ */
+function atCommentOpener(
+  entry: string,
+  mine: string | undefined,
+  markdown: string,
+): string {
+  if (mine === undefined) return entry;
+  const at = /@(\d+):(\d+)/u.exec(entry);
+  const ours = /@(\d+):(\d+)/u.exec(mine);
+  if (!at || !ours || at[1] !== ours[1]) return entry;
+  if (Number(ours[2]) !== Number(at[2]) + 2) return entry;
+  const line = markdown.split(/\r\n|\r|\n/u)[Number(at[1])] ?? "";
+  return line.slice(0, Number(ours[2])).includes("%%") ? mine : entry;
 }
 
 /**

@@ -37,7 +37,9 @@ export function wikilinkToMarkdown(
           !node.heading &&
           stripped === undefined &&
           !node.alias &&
-          /\\$/u.test(path);
+          // And one ending in whitespace, which reading keeps only before a `#` or `|`: `[[a #]]`
+          // links to `a·`, and written `[[a ]]` it linked to `a` (18 `pool` census examples).
+          /[\\\s]$/u.test(path);
         const heading =
           node.heading || stripped === "heading" || keepHash
             ? `#${writtenPart(node.heading, data?.spelledHeading, stripped === "heading")}`

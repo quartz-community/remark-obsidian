@@ -141,20 +141,7 @@ export function textToMarkdown(
         // Not before `^`, where the bare `[` makes a footnote call (`[^[]\[^1]`).
         // The text's first `[`, wherever it is (`[^[[]a[[[[]]]]`, round 6).
         if (!legacy && /(?<!\\)(?:\\\\)*\\\[(?!\^)/u.test(written)) {
-          let reference = siblingsOf[siblingsOf.indexOf(node as never) - 1] as
-            { type: string; label?: string; children?: unknown[] } | undefined;
-          while (
-            reference &&
-            (reference.type === "emphasis" || reference.type === "strong")
-          ) {
-            reference = reference.children?.at(-1) as typeof reference;
-          }
-          const label = reference?.label ?? "";
-          if (
-            reference?.type === "footnoteReference" &&
-            (label.match(/\[/gu)?.length ?? 0) >
-              (label.match(/\]/gu)?.length ?? 0)
-          ) {
+          if (unpairedLabelBefore(node as Node)) {
             written = unescapeFirst(written, "[");
           }
         }
@@ -543,13 +530,18 @@ export function textToMarkdown(
             const label = /\[\^([^\s[\]`*_~=$<]+)\]$/u.exec(
               (node as { value: string }).value,
             )?.[1];
+            // Where the label holds such a character, the caret is escaped instead: `[\^\_]` is
+            // no call, and its pair still holds the tag off (`[^_]#a` grew `[^\_]#a`, about 130
+            // census examples across three spaces).
+            const call =
+              legacy && written.slice(opener + 2, opener + 3) === "^";
             written = caret
               ? `${written.slice(0, opener - 1)}\\^${written.slice(opener + 1)}`
-              : legacy &&
-                  label !== undefined &&
-                  written.slice(opener + 2, opener + 3) === "^"
+              : call && label !== undefined
                 ? `${written.slice(0, opener)}[^${label}]`
-                : written.slice(0, opener) + written.slice(opener + 1);
+                : call
+                  ? `${written.slice(0, opener)}[\\^${written.slice(opener + 3)}`
+                  : written.slice(0, opener) + written.slice(opener + 1);
           }
         }
         // Any ASCII punctuation before a tag holds it off as literal text (`x ^#a`, `x (#a`, both
@@ -823,6 +815,60 @@ function escapeHashRuns(written: string, tags: boolean): string {
     );
   }
   return written;
+}
+
+/** Wrappers whose delimiters hold no brackets: a label's unpaired `[` reaches through them. */
+const BRACKET_FREE = new Set(["emphasis", "strong", "delete", "highlight"]);
+/** Nodes micromark reads as one construct, whose brackets pair nothing outside them. */
+const ATOMIC = new Set(["wikilink", "embed", "inlineCode", "inlineMath"]);
+
+/**
+ * Whether the nearest footnote reference before `node` in its paragraph has a label holding more
+ * `[` than `]`, with no bracket written between them: through the emphasis, strong,
+ * strikethrough and highlights around either, and past wikilinks, code and formulas, which pair
+ * their own (`[^[[]*[]*`, `[^[[]a[[a]][]`, `[^[[]~~a~~[]`: about 100 census examples,
+ * `quartz-strict`).
+ */
+function unpairedLabelBefore(node: Node): boolean {
+  // `undefined`: nothing decided in `kids` up to `end`, keep looking further back.
+  const scan = (kids: Node[], end: number): boolean | undefined => {
+    for (let index = end - 1; index >= 0; index -= 1) {
+      const kid = kids[index] as Node & {
+        label?: string;
+        value?: unknown;
+        children?: Node[];
+      };
+      if (kid.type === "footnoteReference") {
+        const label = kid.label ?? "";
+        return (
+          (label.match(/\[/gu)?.length ?? 0) >
+          (label.match(/\]/gu)?.length ?? 0)
+        );
+      }
+      if (ATOMIC.has(kid.type)) continue;
+      if (kid.type === "text") {
+        if (/[[\]]/u.test(String(kid.value))) return false;
+        continue;
+      }
+      if (BRACKET_FREE.has(kid.type) && kid.children) {
+        const inner = scan(kid.children, kid.children.length);
+        if (inner !== undefined) return inner;
+        continue;
+      }
+      return false;
+    }
+    return undefined;
+  };
+  let at: Node = node;
+  for (;;) {
+    const parent = parentOf.get(at) as
+      (Node & { children?: Node[] }) | undefined;
+    if (!parent?.children) return false;
+    const found = scan(parent.children, parent.children.indexOf(at));
+    if (found !== undefined) return found;
+    if (!BRACKET_FREE.has(parent.type)) return false;
+    at = parent;
+  }
 }
 
 /** The two siblings after `node`, by the parents the attention writer records at the root. */
