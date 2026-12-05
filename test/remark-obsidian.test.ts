@@ -5171,6 +5171,8 @@ describe("census families, round 12 (what round 11 left)", () => {
     ["quartz-strict", {}, "1. [ ] $$\n    $\n   $$\n"],
     ["quartz-strict", {}, "- [x] $$\n$$]$$\n\t$$\n"],
     ["quartz-strict", {}, "0. [ ] $$\n$$2$$\n   $$\n"],
+    // A colon after a line-opening link reference, defined or not, is encoded.
+    ["legacy", {}, "[foo]:/\n[foo]: \n"],
   ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
     expect(
       await invariantViolations(md, { ...CONFIGS[config]!, ...options }),

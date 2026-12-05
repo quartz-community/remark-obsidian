@@ -49,3 +49,5 @@ Formatting keeps more documents as they were read (census round 12):
 - `strict`: display math after a task box (`1. [ ] $$` / `····$` / `···$$`) reads as one
   formula when its value holds `$`, as `legacy` reads it, where it was a paragraph; and it is
   written with `$$` fences when its value holds `$$`.
+- `legacy`: a colon after a link reference opening a line is encoded when the label is defined
+  too, so `[foo]: ` under `[foo]: /` stays text rather than becoming a second definition.

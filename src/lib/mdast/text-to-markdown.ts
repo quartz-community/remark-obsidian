@@ -382,7 +382,10 @@ export function textToMarkdown(
           siblings.indexOf(node as never) - 2
         ] as { type: string; value?: string } | undefined;
         if (
+          // A defined link reference too: `[foo]:/` / `[foo]: ` holds a reference and the text
+          // `: `, which written `[foo]:&#x20;` was a second definition (`legacy` census examples).
           (previous?.type === "footnoteReference" ||
+            previous?.type === "linkReference" ||
             (previous as { data?: { defined?: boolean } } | undefined)?.data
               ?.defined === false) &&
           written.startsWith(":") &&
