@@ -95,6 +95,37 @@ function endsInParagraph(node: Node): boolean {
   return at !== node && at?.type === "paragraph";
 }
 
+/**
+ * Whether a paragraph written straight under `node` is its lazy line: it ends, through last
+ * lists, items, quotes, callouts and definitions, in a paragraph, a callout title or a link
+ * definition (`- >[!a] a` / `··_`, `-` / `[^1]:>!` / `·$`, `-` / `>[a]:#` / `·[`: `legacy`
+ * census examples).
+ */
+function takesLazyLine(node: Node): boolean {
+  let at: Node | undefined = node;
+  while (
+    at &&
+    [
+      "list",
+      "listItem",
+      "blockquote",
+      "callout",
+      "footnoteDefinition",
+    ].includes(at.type)
+  ) {
+    const children: Node[] | undefined = (at as { children?: Node[] }).children;
+    // A callout with no title node ends in its marker line, a paragraph to a lazy line.
+    if (at.type === "callout" && !children?.length) return true;
+    at = children?.at(-1);
+  }
+  return (
+    at !== node &&
+    (at?.type === "paragraph" ||
+      at?.type === "calloutTitle" ||
+      at?.type === "definition")
+  );
+}
+
 /** Node types whose value is written as it reads, line indents included. */
 const VERBATIM = new Set(["html", "inlineCode", "comment", "inlineMath"]);
 
@@ -151,11 +182,9 @@ export function taskCharToMarkdown(
             (endsEmpty(left) ||
               (right.type === "paragraph" && endsInParagraph(left)))) ||
           // And a definition ending in a paragraph, which took the next as its lazy line
-          // (`* [^a]: a` / `  a`).
-          (right.type === "paragraph" &&
-            (left.type as string) === "footnoteDefinition" &&
-            (left as unknown as { children: Node[] }).children.at(-1)?.type ===
-              "paragraph")) &&
+          // (`* [^a]: a` / `  a`), or any container ending in one, a callout title or a link
+          // definition.
+          (right.type === "paragraph" && takesLazyLine(left as Node))) &&
         "spread" in parent &&
         (parent as { spread?: boolean | null }).spread === false
           ? 1
@@ -354,13 +383,16 @@ export function taskCharToMarkdown(
               first.length - run >= 3 && first.slice(0, run).endsWith("] ")
                 ? [first, first.slice(0, run)]
                 : null;
+            // The first line that is the opener's own fence: the item may go on past the formula
+            // (`[^a]:1. [x] $$` / `·······$a$$` / `a`, census examples).
             let closer = -1;
-            for (let at = lines.length - 1; at > 0; at -= 2) {
-              if (fence.test(lines[at]!)) {
+            const width = first.length - run;
+            for (let at = 2; at < lines.length; at += 2) {
+              const line = lines[at]!;
+              if (fence.test(line) && line.trim().length === width) {
                 closer = at;
                 break;
               }
-              if (lines[at]!.trim() !== "") break;
             }
             if (opener && closer > 0) {
               lines[0] = `${opener[1]}$$`;

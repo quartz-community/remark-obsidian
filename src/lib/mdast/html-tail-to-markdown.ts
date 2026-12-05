@@ -31,7 +31,7 @@ function opensAfterDefinition(
 }
 
 /** CommonMark's HTML block start conditions 1-6, which hold whatever follows on the line. */
-const BLOCK_START =
+export const BLOCK_START =
   /^<(?:(?:script|pre|style|textarea)(?:[\t\n\f\r >]|$)|!--|\?|![A-Za-z]|!\[CDATA\[|\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[\t\n\f\r >]|\/>|$))/iu;
 
 /**

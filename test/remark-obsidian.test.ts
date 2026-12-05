@@ -5194,3 +5194,74 @@ describe("census families, round 12 (what round 11 left)", () => {
     ).toEqual([]);
   });
 });
+
+describe("census families, round 13 (what round 12 left)", () => {
+  it.each([
+    // An autolink's text is written raw: `<\#@a>` is text.
+    ["strict", {}, "<#@a>\n"],
+    // A `$` before an escaped character keeps its escape before a `$` in any later text.
+    ["quartz-strict", {}, "$*\n $*\n"],
+    ["quartz-strict", {}, "$[\n $[\n"],
+    // A backtick after a label holding one is written `&#x60;` (strict, `bareFootnoteRefs`).
+    ["quartz-strict", {}, "[^`]``\n"],
+    // Only where no backtick follows: the escaped one closes the label's code span, which the
+    // reference pass rebuilds (the round's first census).
+    ["quartz-strict", {}, "[^`[]`[^`[]\n"],
+    ["quartz-strict", {}, "[^`[]` `a`\n"],
+    ["quartz-strict", {}, "[^`[]`\n`]`\n"],
+    // A `legacy` edge space the encoder spelled before a closer, a line ending's stand-in after.
+    ["legacy", {}, "***a*b **\n#a\n"],
+    // An email read from behind an escaped `@` keeps it (strict).
+    ["strict", {}, "a\\@a.e._a\n"],
+    ["strict", {}, "a\\@a.e_a#a\n"],
+    // A `legacy` email after a character its address could take goes in angles.
+    ["legacy", {}, "\\++@_.a\n"],
+    // A container ending in a callout title or a link definition, in a tight item, takes a
+    // blank line before a paragraph (legacy).
+    ["legacy", {}, "- >[!a] a\n   \n  _\n"],
+    ["legacy", {}, "-\n[^1]:>!\n  \n $\n"],
+    ["legacy", {}, "-\n>[a]:#\n  \n [\n"],
+    // A break between attention and a tag goes out raw (legacy).
+    ["legacy", {}, "_m\n_\n#a\n"],
+    ["legacy", {}, "*<a> *\n#a\n"],
+    // A callout opening its body with HTML that cannot interrupt a paragraph takes a blank
+    // `>` line after the marker (strict).
+    ["strict", {}, ">[!a]\n>\n><a>\n>-\n"],
+    ["strict", {}, ">>[!a]\n>>\n>><a>\n>>=\n"],
+    // A callout with no title node ends in its marker line, which takes a lazy line.
+    ["strict", {}, "2)\n   >[!a]\n   >\n   [\n"],
+    ["strict", {}, ">>*\n>>   >[!a]\n>>   >\n>>   a\n"],
+    ["strict", {}, ">2) >[!a]\n>    >\n>    ]\n"],
+    // Display math after a task box, read as `legacy` reads it (strict).
+    ["strict", {}, "- [x] $$\n  $$\n  $$\n  $\n"],
+    ["quartz-strict", {}, ">+ [x] $$\n>   $$\n>   $$\n>   $\n"],
+    ["strict", {}, "0. [?] $$\n   $$\n   $$\n   $\n"],
+  ] as const)("%s %j: formats %j keeping it", async (config, options, md) => {
+    expect(
+      await invariantViolations(md, { ...CONFIGS[config]!, ...options }),
+    ).toEqual([]);
+  });
+
+  it("reads a `$$` ending a task box's line as display math in the item (strict)", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = "- [?] $$\n  $$\n  $$\n  $\n";
+    const item = (
+      processor.runSync(processor.parse(md), md) as unknown as {
+        children: Array<{
+          children: Array<{
+            checked: boolean;
+            children: Array<{ type: string; value?: string }>;
+          }>;
+        }>;
+      }
+    ).children[0]!.children[0]!;
+    expect(item.checked).toBe(true);
+    expect(item.children.map((c) => [c.type, c.value])).toEqual([
+      ["math", ""],
+      ["math", "$"],
+    ]);
+  });
+});

@@ -1988,6 +1988,54 @@ pass), `[^[[]a[[a]]\]` (whether a bare `]` pairs with the label's `[` depends on
 `===[[~]]` / `==(` (a `=` run before a construct with a closer later in the paragraph), and
 the edge line endings of round 9 (`>$` / `>I` / `>⇥$$`).
 
+**Round 13: what round 12 left** (2026-12-05). Every cluster example of round 12's census re-run
+at its merge, `5c1ab05`, per (configuration, form): 825 failing pairs. Each fix has a pin that
+fails on the commit before it; after four batches, **692** fail.
+
+- **Display math after a task box** (`strict`, the largest family round 12 left open). `- [x] $$`
+  over lines is display math inside the item, as Obsidian and `legacy` read it; GFM's box made
+  it paragraph text. The reading pass's `unbox` edit applies before a bare `$$` too
+  (`BOX_BEFORE_LABEL`), and the strict task-math writer closes at the first line as wide as its
+  opener's run (a `$$$` closer search broke structure seed 96 on the way).
+- **Backticks after a footnote label holding one** (`strict`, `bareFootnoteRefs`): an escaped
+  backtick there closed the label's code span (``` [^`]`` ``` came back holding the code `]\`),
+  so it is written `&#x60;` -- but only where nothing after it in the paragraph holds a
+  backtick or is code. Otherwise the escaped one is what closes the span the reference pass rebuilds, and
+  `&#x60;` let the label's backtick pair with the next (``[^`[]`[^`[]``; the first census on
+  the round, 405 `pool` seeds).
+- **`legacy` lazy joins:** a list, quote, callout or definition ending in a callout title or a
+  link definition, or an empty callout, takes a blank line before a paragraph in a tight item
+  (`takesLazyLine`).
+- **A `legacy` line ending between emphasis and a tag** is written raw through a third edge
+  stand-in before a real `\n` (written alone, the stand-in dropped the list indent); the restore
+  takes an edge space the encoder spelled as a reference before such a closer
+  (`__*a*b&#x2E7E;__`, 3 `pool` seeds of the first census).
+- **Emails and autolinks:** an autolink's text is written raw (`<#@a>`); `strict` reads an email
+  from behind an escaped `@` whatever its local part; `legacy` angles an email after a character
+  its address could take.
+- **`$` before an escaped character** keeps its escape where any later sibling holds a `$`.
+- **`strict` callouts:** a titleless callout whose body opens with HTML that cannot interrupt a
+  paragraph keeps its blank `>` line; an empty callout takes a lazy line in `endsInParagraph`.
+  A first version took titled callouts too and moved four referee documents' formatting for
+  nothing; one still moves (`broad-20261004.json#184`, a blank line after `[!note]+` over
+  `<br>`, which reads the same).
+
+Against `main`, 35 of 93,225 fingerprints moved, their invariant failures 2 -> 0, none new.
+strict-measure unchanged by identity (8 / 2,966 / 5,350 / 1,526).
+
+Censuses (CI, on `4be37d8`) against round 12's baselines: grammar 95 -> **92**, mutant 150 ->
+**138**, structure 119 -> **84**, pool 238 -> **219**, **0 new**; the baselines are that run's.
+The first run on the round (on `9b64060`) found 423 new seeds, every one the backtick and
+edge-space rules above reaching too far, both fixed and pinned.
+
+Left, beyond the families left by decision (nested emphasis stacks, callout titles over lazy
+setext, spec example 215, `>>%%` lazy comments): the `[^[[]` label pairing (`quartz-strict`,
+about 70 pairs), where whether a bare bracket pairs depends on what follows and no writer rule
+holds; `keepComments: false` singletons; `[^1]:%%` / `····%%%%` (round 12's narrowed comment
+tail); round 9's edge line endings (`~$$` / `1` / `$`); task math over lazy lines
+(`>2) >+ [?] $$`); and a backtick label before code or emphasis (`` [^`]*``* ``), which fails on
+`main` too.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

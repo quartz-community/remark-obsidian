@@ -4,6 +4,7 @@ import type { Break, Heading, Parents } from "mdast";
 import { EXIT, visit } from "../visit.js";
 import { toString } from "mdast-util-to-string";
 import { isEmptyDelete } from "./empty-delete-to-markdown.js";
+import { EDGE_LINE } from "./tag-to-markdown.js";
 
 /**
  * Write a line break as a newline rather than a trailing backslash.
@@ -27,7 +28,7 @@ import { isEmptyDelete } from "./empty-delete-to-markdown.js";
  * `remark-breaks`, where a `break` really is a hard break and a newline would
  * lose it.
  */
-export function breakToMarkdown(escaped = false): Options {
+export function breakToMarkdown(escaped = false, legacy = false): Options {
   return {
     handlers: {
       // A heading over two lines must be setext, and the writer writes setext only when its text
@@ -108,6 +109,19 @@ export function breakToMarkdown(escaped = false): Options {
         // at this handler with no `before` to choose how to end the text above. Not where the
         // break closes emphasis or strong: the writer encodes that edge line ending, and after a
         // backslash `\&#xA;` reads as an escaped `&`.
+        // `legacy`: a break between attention and a tag goes out as a stand-in, a line ending
+        // the root writer restores. The encoder spelled it `&#xA;` where the closer's inside
+        // edge was whitespace too, and no tag follows a reference (`_m` / `_` / `#a`,
+        // `*<a> *` / `#a`: census examples).
+        if (
+          legacy &&
+          (previous?.type === "emphasis" || previous?.type === "strong") &&
+          siblings[at + 1]?.type === "tag"
+        ) {
+          // Before the line ending itself, which the container then indents; the root writer
+          // drops the stand-in there.
+          return `${EDGE_LINE}\n`;
+        }
         const closes =
           (parent?.type === "emphasis" || parent?.type === "strong") &&
           at === siblings.length - 1;

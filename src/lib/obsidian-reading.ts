@@ -586,9 +586,13 @@ function detect(
   return { alone, edits, late, settled };
 }
 
-/** A list marker, a task box and the space after it, then a footnote label. */
+/**
+ * A list marker, a task box and the space after it, then a footnote label -- or a `$$` ending
+ * its line, which Obsidian and `legacy` read as display math inside the item (`- [x] $$` /
+ * `··$$` holds an empty formula), where GFM's box leaves it paragraph text (census examples).
+ */
 const BOX_BEFORE_LABEL =
-  /^(?:[*+-]|\d{1,9}[.)])[ \t]+(\[([^\]\r\n])\][ \t]+)\[\^[^\]\s]+\]:/u;
+  /^(?:[*+-]|\d{1,9}[.)])[ \t]+(\[([^\]\r\n])\][ \t]+)(?:\[\^[^\]\s]+\]:|\$\$[ \t]*(?:[\r\n]|$))/u;
 
 /** Rule 4: the box opening a task item whose content is a footnote label. */
 function taskBox(

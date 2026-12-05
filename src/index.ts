@@ -921,7 +921,9 @@ export default function remarkObsidian(
   }
   // A line break is written as a newline, not a trailing backslash; see the
   // handler for what the backslash costs.
-  data.toMarkdownExtensions.push(breakToMarkdown(opts.escapedLineBreaks));
+  data.toMarkdownExtensions.push(
+    breakToMarkdown(opts.escapedLineBreaks, preset === "legacy"),
+  );
   if (opts.math) {
     const base = mathSyntax();
     // Upstream applies no flanking rules, so `$5 and $10` parses as math. Keep its
