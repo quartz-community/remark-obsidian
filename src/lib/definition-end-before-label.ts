@@ -1,6 +1,6 @@
 import type { Root } from "mdast";
 import type { Node } from "unist";
-import { visitParents } from "unist-util-visit-parents";
+import { visitParents } from "./visit.js";
 import { visit } from "./visit.js";
 import { splitLines } from "./line-map.js";
 

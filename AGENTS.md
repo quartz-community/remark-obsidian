@@ -2184,6 +2184,36 @@ shards to it, so the limit is 150 now. The shrinker also passes the family it as
 `invariantViolations` (`focus`, skipping other families' line-ending, render and format checks)
 and keeps each candidate's answer: same minimal forms, a few percent faster.
 
+**Then the first optimizations** (2026-12-06). Where checked writing's time went, over the corpus
+and referee: under `legacy` two-thirds the re-read and a third the two keys, under `strict` nearly
+all re-read.
+
+- **A note's own text is not re-read.** Each tree's source is recorded where it is parsed. When the
+  writer gives it back, its reading is the tree being written. A second format in a fresh processor
+  went from 6.2 s to 3.8 s (`legacy`) and 16.8 s to 9.0 s (`strict`), what the plain writer costs.
+- **Keys serialize with sorted keys directly**, the same string as `JSON.stringify` with a sorting
+  replacer; about 0.1 s of 2.1. A search reads each candidate text once.
+- **Refused: a reading cache across searches.** Only about 2% of reads repeat within one
+  processor. In a census, the check is about 7% of the run with no failing seed and 13% with some,
+  nearly all of it the search on shrink candidates that still fail (about 144 reads each).
+
+A profile of `strict` itself then found **most of its time in the tree walk**: `unist-util-visit-parents`
+renames a closure per node (`Object.defineProperty` with a coloured debug string), builds two
+closures and copies the ancestor list, under about thirty passes. `src/lib/visit.ts` walks trees
+itself, in the stock order and with its results, and gains `visitParents`. On the built package the
+corpus parses in 4.6 s against 7.2 s (`strict`), and formats with the check in 10.9 s against 15.7
+(`strict`) and 4.1 against 4.7 (`legacy`). 0 of 93,225 fingerprints moved; skipping each parent's
+last child moves 37,170. Ignoring the indices visitors return moved NONE, so the corpus cannot gate
+them: `test/visit.test.ts` compares both functions with stock on generated trees whose visitors
+return every result kind and splice their parent (ignoring indices fails it).
+
+- **Trap: profile the build, not `tsx`.** esbuild's `keepNames` wraps every closure in `__name`, an
+  `Object.defineProperty` that profiles show as `set TextDecoder`, which inflates closure-heavy
+  code. `dist` holds none.
+- **Left:** micromark re-combines its extensions on every parse (the passes re-parse fragments
+  often), `obsidianReadingTransform`'s re-parses, and upstream's `findAndReplace`, which walks with
+  the stock walker (GFM literal autolinks, run twice under `strict`).
+
 **Owners: which pass makes each failing form** (2026-12-06, `fuzz/owners.ts`). After checked
 writing the open pairs are mostly `strict` parse questions, which `blame.ts`'s coverage groups
 poorly: a failing run and its passing neighbours run the same passes. So each of the 49 pass call

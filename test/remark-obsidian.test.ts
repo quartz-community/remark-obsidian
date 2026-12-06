@@ -5399,6 +5399,45 @@ describe("callout body on a lazy line (strict)", () => {
   });
 });
 
+describe("checked writing's source skip", () => {
+  // A note formatted before and formatted again writes the text it was parsed from, whose
+  // reading is the tree being written: no re-read. Counted by a transformer after ours, which
+  // runs once for the processor's own run and once more for every re-read.
+  const counting = (preset: "legacy" | "strict") => {
+    let runs = 0;
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset })
+      .use(() => () => {
+        runs += 1;
+      })
+      .use(remarkStringify);
+    return {
+      format: (md: string) => {
+        runs = 0;
+        const out = String(processor.processSync(md));
+        return { out, runs };
+      },
+    };
+  };
+
+  it.each(["legacy", "strict"] as const)(
+    "%s: formats its own output without re-reading it",
+    (preset) => {
+      const md =
+        "# T\n\nSome *text* with [[a link]] and a tag #t.\n\n- [ ] a task\n";
+      const first = counting(preset).format(md);
+      // A fresh processor: no reading remembered from the first format.
+      const again = counting(preset).format(first.out);
+      expect(again.out).toBe(first.out);
+      expect(again.runs).toBe(1);
+      // Control: text that formats differently is re-read.
+      expect(counting(preset).format("- a\n").runs).toBe(2);
+    },
+  );
+});
+
 describe("checked writing's read budget", () => {
   it("re-reads a long text a few times at most, then returns it as written", async () => {
     const { checkWritten } =
