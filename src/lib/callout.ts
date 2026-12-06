@@ -760,7 +760,7 @@ export function calloutTransform(
         titleStart?.offset === undefined
           ? undefined
           : titleStart.offset + newlineAt;
-      const bodyStart =
+      let bodyStart =
         titleEnd === undefined
           ? undefined
           : pastLineEnd(source, titleEnd) +
@@ -791,6 +791,32 @@ export function calloutTransform(
       leadText.value = leadText.value.slice(
         pastLineEnd(leadText.value, newlineAt),
       );
+      // A LAZY line holds no markers, so a `>` on it is text and the prefix strip above ate it
+      // (`>[!a]` / `····> ` placed the body's `>` at 12-11; 41 forms-corpus pairs). Where the
+      // text left ends the source line, the body starts where that text does, as `bodyStartOn`
+      // finds it for the title split below.
+      if (bodyStart !== undefined && titleEnd !== undefined) {
+        const next = pastLineEnd(source, titleEnd);
+        const end = lineEndFrom(source, next);
+        const line = source.slice(next, end === -1 ? undefined : end).trimEnd();
+        const textEnd = lineEndFrom(leadText.value, 0);
+        const first = (
+          textEnd === -1 ? leadText.value : leadText.value.slice(0, textEnd)
+        ).trim();
+        const candidate = next + line.length - first.length;
+        // Only where what the strip ate is the start of the text itself. Three referee
+        // documents move with it, each a tab-indented `\t> ` line micromark reads lazily
+        // (`broad-20261004.json#152`, `#184`, `#387`): their text, `> ipsum…`, started two
+        // characters after its own `>`.
+        if (
+          first !== "" &&
+          line.endsWith(first) &&
+          candidate < bodyStart &&
+          first.startsWith(source.slice(candidate, bodyStart).trimEnd())
+        ) {
+          bodyStart = candidate;
+        }
+      }
       if (leadText.value === "") paragraph.children.shift();
       else if (bodyStart !== undefined && titleStart) {
         moveStartTo(leadText, source, bodyStart, titleStart.line + 1);

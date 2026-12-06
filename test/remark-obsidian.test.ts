@@ -5315,3 +5315,22 @@ describe("checked writing (checkedWriting)", () => {
     expect(format(once, options)).toBe(once);
   });
 });
+
+describe("callout body on a lazy line (strict)", () => {
+  it("places a lazy line's `>` where it is, as text", async () => {
+    const md = ">[!a]\n    > \n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const text = findNodes(
+      processor.runSync(processor.parse(md), md),
+      "text",
+    )[0];
+    expect(text.value).toBe(">");
+    expect([text.position.start.offset, text.position.end.offset]).toEqual([
+      10, 11,
+    ]);
+  });
+});
