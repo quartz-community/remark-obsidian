@@ -4,12 +4,7 @@ import { SKIP, visit } from "./visit.js";
 import { characterEntitiesLegacy } from "character-entities-legacy";
 import { decodeNamedCharacterReference } from "decode-named-character-reference";
 import { decodeString } from "micromark-util-decode-string";
-import {
-  lineEndAt,
-  lineNumberAt,
-  lineStartOf,
-  paragraphSlice,
-} from "./line-map.js";
+import { paragraphSlice } from "./line-map.js";
 
 /**
  * ASCII whitespace only, written out because `\s` is wider than the rule.
@@ -598,14 +593,60 @@ function tailAfter(
   return decodeString(paragraphSlice(source.slice(from, to)));
 }
 
-function inClosedComment(source: string, offset: number | undefined): boolean {
-  if (offset === undefined) return false;
+/** How many of the ascending `values` are below `bound`. */
+function countBelow(values: readonly number[], bound: number): number {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (values[middle]! < bound) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
 
-  const from = lineStartOf(source, offset);
-  const to = lineEndAt(source, offset)?.at ?? -1;
-  const line = source.slice(from, to === -1 ? undefined : to);
-  const column = offset - from;
+/** Every index of `\r` or `\n` in `text`, ascending. */
+function breaksOf(text: string): number[] {
+  const breaks: number[] = [];
+  for (let at = 0; at < text.length; at += 1) {
+    if (text[at] === "\n" || text[at] === "\r") breaks.push(at);
+  }
+  return breaks;
+}
 
+/**
+ * Whether `offset` sits inside a closed `<!-- … -->` on its line. Built once per transform: a
+ * paragraph of 20,000 references on one line otherwise scanned that line once per reference
+ * (`footnote-refs` in the pathological suite, quadratic under `strict`).
+ */
+function closedComments(
+  source: string,
+): (offset: number | undefined) => boolean {
+  let breaks: number[] | undefined;
+  const ranges = new Map<number, Array<[number, number]>>();
+
+  return (offset) => {
+    if (offset === undefined) return false;
+    breaks ??= breaksOf(source);
+    const below = countBelow(breaks, offset);
+    const from = below === 0 ? 0 : breaks[below - 1]! + 1;
+    let found = ranges.get(from);
+    if (found === undefined) {
+      const to = below < breaks.length ? breaks[below]! : source.length;
+      found = commentRanges(source.slice(from, to));
+      ranges.set(from, found);
+    }
+    const column = offset - from;
+    return found.some(([at, end]) => column > at && column < end);
+  };
+}
+
+/**
+ * The closed comments on one line, as `[opener, past closer]`, up to the first opener that no
+ * closer follows: past it nothing counts as inside a comment.
+ */
+function commentRanges(line: string): Array<[number, number]> {
+  const found: Array<[number, number]> = [];
   for (let at = line.indexOf("<!--"); at !== -1;) {
     // An escaped `<` opens no comment: `\<!--[^a]-->` holds a reference (the writer's spelling of
     // text `<!--` before one, `pool` census seeds, `quartz-strict`).
@@ -616,11 +657,11 @@ function inClosedComment(source: string, offset: number | undefined): boolean {
       continue;
     }
     const close = line.indexOf("-->", at + 4);
-    if (close === -1) return false;
-    if (column > at && column < close + 3) return true;
+    if (close === -1) break;
+    found.push([at, close + 3]);
     at = line.indexOf("<!--", close + 3);
   }
-  return false;
+  return found;
 }
 
 export function insideAutolink(parent: unknown, source: string): boolean {
@@ -657,6 +698,8 @@ export function bareFootnoteRefTransform(
     rejoinSplitReferences(tree, source);
   }
 
+  const inClosedComment = closedComments(source);
+
   visit(tree, "text", (node: Node, index, parent) => {
     const text = node as Text;
     if (!text.value.includes("[^")) return;
@@ -673,6 +716,10 @@ export function bareFootnoteRefTransform(
         ? source.slice(from, to)
         : "";
     const aligned = slice ? alignToSource(slice, text.value) : null;
+    const sliceBreaks = aligned ? breaksOf(slice) : [];
+    const sliceEndings = sliceBreaks.filter(
+      (at) => slice[at] === "\r" || slice[at - 1] !== "\r",
+    );
 
     /**
      * Where a value index sits in the document.
@@ -688,13 +735,11 @@ export function bareFootnoteRefTransform(
       aligned && from !== undefined && startPoint
         ? (valueIndex: number) => {
             const sliceIndex = aligned.at[valueIndex] ?? slice.length;
-            const before = slice.slice(0, sliceIndex);
-            // Line endings as micromark counts them, `\r\n` as one (round 7).
-            const lastBreak = Math.max(
-              before.lastIndexOf("\n"),
-              before.lastIndexOf("\r"),
-            );
-            const newlines = lineNumberAt(before, before.length) - 1;
+            // Line endings as micromark counts them, `\r\n` as one (round 7). Searched in tables
+            // built once per node: slicing and counting from 0 per reference was quadratic.
+            const below = countBelow(sliceBreaks, sliceIndex);
+            const lastBreak = below === 0 ? -1 : sliceBreaks[below - 1]!;
+            const newlines = countBelow(sliceEndings, sliceIndex);
             return {
               line: startPoint.line + newlines,
               // After a line break the next character is column 1, so the
@@ -758,7 +803,7 @@ export function bareFootnoteRefTransform(
       // the reference live inside an unclosed one -- `x <!-- [^1] y` reports it at
       // 0:7. The inline `html` node normally keeps this text away from the scan;
       // where a reparse has flattened it back, this is the guard.
-      if (inClosedComment(source, pointAt?.(match.index)?.offset)) continue;
+      if (inClosedComment(pointAt?.(match.index)?.offset)) continue;
       // mdast lowercases a footnote identifier, and Obsidian shows that rather
       // than the label as written: `[^Cell]` reads `cell`.
       // Read the label from the source, not the value: Obsidian does not apply
