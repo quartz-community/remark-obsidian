@@ -30,7 +30,16 @@ const prefix = (line: string, _index: number, blank: boolean): string =>
  * lines written there lost its inline footnote, highlight, emphasis or code span to the line
  * break (`> [!note] ^[in` / `> inline]`, 7 seeds of the million-seed census).
  */
-const BELOW_TITLE_LINE = new Set(["code", "comment", "paragraph"]);
+const BELOW_TITLE_LINE = new Set([
+  "code",
+  "comment",
+  "paragraph",
+  // A table's header row there is title text and its delimiter row a paragraph, and a `$$`
+  // block is title text, under both presets; below an `&#x20;` title both read as written
+  // (`>[!a] %%%%` / `x` / `-|` with comments removed, `forms` corpus).
+  "table",
+  "math",
+]);
 
 /**
  * Whether a footnote definition holds more than one line: on a callout's title line it takes no
@@ -119,12 +128,32 @@ export function calloutToMarkdown(
         // below a bare marker displayed the type instead (about 790 seeds of the million-seed
         // census, under "formatting keeps the tree").
         const empty = titleNode !== undefined && title === "";
+        // A quote, list or HTML block on the title line must fit on it: `strict` reads the title
+        // line alone (A2), so one opened there ends with the line and the rest is another block
+        // (`>[!a]%%%%` / `>>>` / `>>=` with comments removed came back two quotes).
+        const writtenOverLines = (block: RootContent | undefined): boolean => {
+          if (
+            block === undefined ||
+            !["blockquote", "list", "html"].includes(block.type)
+          )
+            return false;
+          // Rendered to measure, then forgotten: the list writer remembers its last bullet,
+          // and a second rendering alternated it (`- item` came back `* item`).
+          const bullet = state.bulletLastUsed;
+          const written = state.containerFlow(
+            { type: "root", children: [block] } satisfies Root,
+            tracker.current(),
+          );
+          state.bulletLastUsed = bullet;
+          return /[\r\n]/u.test(written);
+        };
         const onTitleLine =
           empty &&
           body.length > 0 &&
           !BELOW_TITLE_LINE.has(body[0]?.type ?? "") &&
           !overLines(body[0]) &&
-          !opensWithCode(body[0]);
+          !opensWithCode(body[0]) &&
+          !writtenOverLines(body[0]);
         if (onTitleLine && body[0]) ON_TITLE_LINE.add(body[0]);
         // `strict` reads the type from decoded text, so a character that opens a construct is
         // written escaped, as it was read: `>[!\_a_]` (type `_a_`) came back emphasis, no
