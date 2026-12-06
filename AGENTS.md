@@ -2184,6 +2184,28 @@ shards to it, so the limit is 150 now. The shrinker also passes the family it as
 `invariantViolations` (`focus`, skipping other families' line-ending, render and format checks)
 and keeps each candidate's answer: same minimal forms, a few percent faster.
 
+**A comment opened in a closer's tail hides what follows** (2026-12-06, `strict`). Found by
+`blame.ts` on the pairs no pass owns: its largest `strict` group was comments in definitions, and
+the tree, not the writer, was wrong. Asked of 1.15.0 first (11 probes, Reading view): after a
+closer, a rest of line that opens a comment -- after any whitespace `%%` and no other `%`, F1 for a
+line -- runs on over the lines below, through blank lines (`# h` included), until a closer or the
+end of its quote, list item or definition. `a %%` and `%%%%%`'s `%%%` open nothing. `legacy`
+agreed on all 11; `strict` on 5, and on `%%` / `h` / `%%%%` / `secret` / `%%` / `shown` it showed
+`secret` and hid `shown`, since `commentTailTransform` read the tail alone, as a one-line comment.
+For Quartz that published hidden text.
+
+The reading pass now inserts a line break straight after such a closer, carrying the closing
+line's container prefix, so micromark's own comment construct opens at the tail's `%%`
+(`tailOpener`). That needed a fourth kind of edit, `break`, a line break INSIDE a line: what
+follows it is one line up in the source and continues that line's columns there, a point inside the
+insertion goes to where it went in, and `lineOffsets` drops the edited line, as for an inserted
+blank line. The line break is the source line's own (`\r\n`, `\r`).
+
+Forms 703 -> 694 (0 new); strict-measure unchanged; 8 of 93,225 fingerprints moved, four
+`structure` seeds under both strict profiles, none failing before or after, each read toward
+`legacy` (seed 254 stopped showing what `legacy` hides). Gate: "a comment opened in a closer's
+tail" (7 of 11 fail before; the controls pass either way).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
