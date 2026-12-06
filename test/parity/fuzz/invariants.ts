@@ -146,7 +146,15 @@ const hintText = (nodes: unknown[] | undefined): string | undefined => {
 export async function invariantViolations(
   markdown: string,
   options: RemarkObsidianOptions,
+  /**
+   * A violation family (`familyOf`) the caller asks about alone: the costly checks of other
+   * families -- line endings, the rendered page, formatting -- are skipped. For a shrinker, which
+   * only asks whether one family still fails; the parse and span checks always run.
+   */
+  focus?: string,
 ): Promise<string[]> {
+  const wants = (family: string) =>
+    focus === undefined || focus.startsWith(family);
   const found: string[] = [];
   const parser = unified()
     .use(remarkParse)
@@ -174,7 +182,7 @@ export async function invariantViolations(
   // it holds with `\n` (CommonMark 2.1), values compared with their line endings normalized.
   // Mutation inserts a single `\r` here and there and never converts a document, so a pass
   // splitting on `\n` alone went unseen (`[^2]:---` / `b`, round 6).
-  if (/\n/u.test(markdown) && !/\r/u.test(markdown)) {
+  if (wants("line endings") && /\n/u.test(markdown) && !/\r/u.test(markdown)) {
     const normal = (node: Node) =>
       JSON.stringify(shapeOf(node), (_key, value: unknown) =>
         typeof value === "string" ? value.replace(/\r\n?/gu, "\n") : value,
@@ -210,30 +218,31 @@ export async function invariantViolations(
 
   // The rendered page, through Quartz's chain.
   let html = "";
-  try {
-    html = String(
-      await unified()
-        .use(remarkParse)
-        .use(remarkGfm)
-        .use(remarkObsidian, options)
-        .use(remarkBreaks)
-        .use(remarkRehype, { allowDangerousHtml: true })
-        .use(rehypeRaw)
-        .use(rehypeObsidian, {
-          ...PROFILES["quartz-default"].rehypeObsidian,
-          // No network from a fuzz run.
-          youTubeEmbed: false,
-          tweetEmbed: false,
-        })
-        .use(rehypeStringify, { allowDangerousHtml: true })
-        .process({
-          value: markdown,
-          data: { slug: "fuzz", filePath: "fuzz.md" },
-        }),
-    );
-  } catch (error) {
-    found.push(`render threw: ${String(error).slice(0, 60)}`);
-  }
+  if (wants("render"))
+    try {
+      html = String(
+        await unified()
+          .use(remarkParse)
+          .use(remarkGfm)
+          .use(remarkObsidian, options)
+          .use(remarkBreaks)
+          .use(remarkRehype, { allowDangerousHtml: true })
+          .use(rehypeRaw)
+          .use(rehypeObsidian, {
+            ...PROFILES["quartz-default"].rehypeObsidian,
+            // No network from a fuzz run.
+            youTubeEmbed: false,
+            tweetEmbed: false,
+          })
+          .use(rehypeStringify, { allowDangerousHtml: true })
+          .process({
+            value: markdown,
+            data: { slug: "fuzz", filePath: "fuzz.md" },
+          }),
+      );
+    } catch (error) {
+      found.push(`render threw: ${String(error).slice(0, 60)}`);
+    }
   // Rendered elements only, not markup an author wrote inside code.
   const live = html.replace(/<(code|pre)[^>]*>[\s\S]*?<\/\1>/g, "");
   if (/<obsidian-comment/u.test(live))
@@ -259,6 +268,7 @@ export async function invariantViolations(
   }
 
   // Formatting terminates.
+  if (!wants("format")) return found;
   const formatter = unified()
     .use(remarkParse)
     .use(remarkGfm)

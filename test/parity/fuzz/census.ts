@@ -155,14 +155,25 @@ async function shrinkShard(
   for (let index = worker; index < jobs.length; index += workers) {
     const job = jobs[index]!;
     const options = optionsFor(job.config, job.seed);
+    // The same candidate comes up again across rounds and in `generalize`; the check is
+    // deterministic, so its answer is kept. It costs more since checked writing: a failing
+    // candidate runs the writer's repair search.
+    const answers = new Map<string, boolean>();
     const fails = async (candidate: string) => {
+      const known = answers.get(candidate);
+      if (known !== undefined) {
+        return known;
+      }
+      let answer: boolean;
       try {
-        return (await invariantViolations(candidate, options)).some(
+        answer = (await invariantViolations(candidate, options, job.kind)).some(
           (kind) => familyOf(kind) === job.kind,
         );
       } catch {
-        return false;
+        answer = false;
       }
+      answers.set(candidate, answer);
+      return answer;
     };
     let markdown = generate(job.seed);
     // Lines and blocks first, then inside lines: the finer pass is cheap once lines are short.
