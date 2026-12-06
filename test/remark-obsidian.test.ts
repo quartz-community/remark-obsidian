@@ -5267,6 +5267,69 @@ describe("census families, round 13 (what round 12 left)", () => {
   });
 });
 
+describe("a comment opened in a closer's tail", () => {
+  // Asked of Obsidian 1.15.0 (Reading view, `ask-dom.mts`), each with its visible text. After a
+  // closer, a tail that opens a comment (after any whitespace `%%`, no other `%`: F1) runs on over
+  // the lines below, through blank lines, until a closer or its container's end. `strict` read
+  // the tail alone and showed what it hides.
+  const visible = (md: string, preset: "legacy" | "strict") => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset });
+    const shown = (node: {
+      type: string;
+      value?: unknown;
+      children?: unknown[];
+    }): string =>
+      node.type === "comment" || node.type === "footnoteDefinition"
+        ? ""
+        : node.children
+          ? node.children.map((child) => shown(child as never)).join(" ")
+          : node.type === "footnoteReference"
+            ? "[fn]"
+            : typeof node.value === "string"
+              ? node.value
+              : "";
+    return shown(processor.runSync(processor.parse(md), md) as never)
+      .replace(/\s+/gu, " ")
+      .trim();
+  };
+  it.each([
+    ["%%\n%%%%\nsecret\n\n# h\n", ""],
+    ["%%\n%%\nshown\n", "shown"],
+    ["%%\nh\n%%%%\nsecret\n%%\nshown\n", "shown"],
+    ["> %%\n> %%%%\n> secret\n\nshown\n", "shown"],
+    ["- %%\n  %%%%\n  secret\n- shown\n", "shown"],
+    ["%%\nh\n%%  %%\nsecret\n", ""],
+    ["%%\nh\n%%%% y\nsecret\n", ""],
+    // Controls: no comment opens.
+    ["%%\nh\n%% a %%\nshown\n", "a %% shown"],
+    ["%%\nh\n%%%%%\nsecret\n", "%%% secret"],
+    ["%%\nh\n%% x\nshown\n", "x shown"],
+  ] as const)("%j shows %j", (md, shown) => {
+    expect(visible(md, "strict")).toBe(shown);
+    expect(visible(md, "legacy")).toBe(shown);
+  });
+
+  it("keeps positions on the source", () => {
+    const md = "> %%\n> %%%%\n> secret\n\nshown\n";
+    const tree = parse(md, { preset: "strict" });
+    const quote = tree.children[0] as { children: unknown[] };
+    const [first, second] = quote.children as Array<{
+      position: { start: { offset: number }; end: { offset: number } };
+    }>;
+    // The first comment ends at its closer, the second starts at the tail's `%%`.
+    expect([first!.position.start.offset, first!.position.end.offset]).toEqual([
+      2, 9,
+    ]);
+    expect(second!.position.start.offset).toBe(9);
+    expect(
+      md.slice(second!.position.start.offset, second!.position.end.offset),
+    ).toBe("%%\n> secret");
+  });
+});
+
 describe("the words check reads a formula as a word of its own", () => {
   it("does not count a formula's edge line endings, which strict strips once written", async () => {
     expect(

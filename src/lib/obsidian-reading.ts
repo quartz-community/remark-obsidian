@@ -202,6 +202,8 @@ type Edit =
       readonly as?: string;
     }
   | { readonly kind: "split"; readonly offset: number; readonly text: string }
+  /** A line break inside a line, then `text` (the line's container prefix) before the rest. */
+  | { readonly kind: "break"; readonly offset: number; readonly text: string }
   | { readonly kind: "prefix"; readonly offset: number; readonly text: string }
   | {
       readonly kind: "unbox";
@@ -321,6 +323,19 @@ function detect(
             ? lazyCommentNode(node, parent, lines)
             : undefined;
       if (split) alone.push(split);
+    }
+    // A comment opened in a closer's tail runs on over the lines below it, as one opening a line
+    // does: `%%` / `%%%%` / `secret` hides `secret`, through blank lines, until a closer or the
+    // container's end (live, 1.15.0). micromark reads the tail inside the closing line's comment,
+    // where the comment-tail pass then reads it alone, so `strict` showed what Obsidian hides.
+    // A line break after the closer puts the tail's `%%` where micromark opens comments.
+    if (
+      options.comments &&
+      node.type === "comment" &&
+      (parent === undefined || FLOW_PARENTS.has(parent.type))
+    ) {
+      const edit = tailOpener(node, lines);
+      if (edit) alone.push(edit);
     }
     // A callout title stands alone inside a definition too: `[^1]: > [!note]` forms a callout
     // there (as Obsidian renders it), and without its own line the lines under the title were
@@ -867,6 +882,45 @@ function closesSpanAbove(
   return before.type === "paragraph" && fences % 2 === 1;
 }
 
+const FLOW_PARENTS = new Set([
+  "root",
+  "blockquote",
+  "listItem",
+  "footnoteDefinition",
+]);
+
+/**
+ * A line break after a flow comment's closer, where the rest of the closing line opens a comment:
+ * after any whitespace `%%` and no other `%`, their F1 for a line. `%%%%%`'s tail `%%%` is text,
+ * and so is `a %%` (live, 1.15.0). The closer is the first `%%` on the comment's last line, as
+ * `commentTailTransform` takes it. The line break carries the closing line's container prefix,
+ * so the tail stays in the comment's containers.
+ */
+function tailOpener(node: Node, lines: Lines): Edit | undefined {
+  const start = node.position?.start;
+  const end = node.position?.end;
+  if (start?.offset === undefined || end?.offset === undefined)
+    return undefined;
+  const last = endLine(end);
+  const lineStart = lines.starts[last - 1];
+  const text = lines.text[last - 1];
+  if (
+    lineStart === undefined ||
+    text === undefined ||
+    lineStart <= start.offset
+  ) {
+    return undefined;
+  }
+  const closing = text.slice(0, end.offset - lineStart);
+  const closer = closing.indexOf("%%");
+  if (closer < 0) return undefined;
+  const tail = closing.slice(closer + 2).replace(/^[ \t]+/u, "");
+  if (!COMMENT_OPENER.test(tail)) return undefined;
+  const prefix =
+    /^(?:[ \t]*>)*[ \t]*/u.exec(closing.slice(0, closer))?.[0] ?? "";
+  return { kind: "break", offset: lineStart + closer + 2, text: prefix };
+}
+
 /**
  * The last line a span covers. In a list item micromark ends an unclosed `$$` block, and the
  * item, at the start of the next line, past the line ending (`- $$` ends at 2:1).
@@ -1354,6 +1408,18 @@ interface Edited {
     readonly length: number;
     readonly before: number;
   }>;
+  /**
+   * Each line break inserted inside a line: where it sits in the edited text, how long it is
+   * with the prefix after it, the edited line (1-based) it ends, the prefix's length, and the
+   * column (0-based) in the source line where the rest of that line, now on the next, began.
+   */
+  readonly breaks: ReadonlyArray<{
+    readonly at: number;
+    readonly length: number;
+    readonly line: number;
+    readonly prefix: number;
+    readonly column: number;
+  }>;
 }
 
 function applyEdits(
@@ -1362,7 +1428,13 @@ function applyEdits(
   edits: readonly Edit[],
 ): Edited {
   // A split goes in before a prefix at the same line start: the blank line comes first.
-  const order = { split: 0, prefix: 1, neutralize: 2, unbox: 2 } as const;
+  const order = {
+    split: 0,
+    prefix: 1,
+    neutralize: 2,
+    unbox: 2,
+    break: 2,
+  } as const;
   const sorted = [...edits].sort(
     (a, b) => a.offset - b.offset || order[a.kind] - order[b.kind],
   );
@@ -1380,6 +1452,13 @@ function applyEdits(
     text += part;
   };
   const insertions: Array<{ at: number; length: number; before: number }> = [];
+  const breaks: Array<{
+    at: number;
+    length: number;
+    line: number;
+    prefix: number;
+    column: number;
+  }> = [];
   const inline: Array<{
     at: number;
     removed: number;
@@ -1407,6 +1486,29 @@ function applyEdits(
         line,
       });
       append(edit.text);
+    } else if (edit.kind === "break") {
+      // The line's own ending, so a `\r\n` or `\r` document stays one (round 7).
+      let sourceLine = 0;
+      while ((lines.starts[sourceLine + 1] ?? Infinity) <= edit.offset) {
+        sourceLine += 1;
+      }
+      const next = lines.starts[sourceLine + 1];
+      const ending =
+        next === undefined
+          ? "\n"
+          : source.slice(
+              (lines.starts[sourceLine] ?? 0) +
+                (lines.text[sourceLine]?.length ?? 0),
+              next,
+            ) || "\n";
+      breaks.push({
+        at: text.length,
+        length: ending.length + edit.text.length,
+        line,
+        prefix: edit.text.length,
+        column: edit.offset - (lines.starts[sourceLine] ?? 0),
+      });
+      append(`${ending}${edit.text}`);
     } else if (edit.kind === "neutralize") {
       append(
         edit.as ?? PLACEHOLDERS[source[edit.offset]!] ?? source[edit.offset]!,
@@ -1424,15 +1526,36 @@ function applyEdits(
     }
   }
   append(source.slice(cursor));
-  return { text, insertions, inline };
+  return { text, insertions, inline, breaks };
 }
 
 /** Positions and values back into the source's own terms. */
 function mapBack(tree: Root, edited: Edited, lines: Lines): void {
-  const { insertions, inline } = edited;
+  const { insertions, inline, breaks } = edited;
 
   const point = (p: Point, end: boolean): void => {
     if (p.offset === undefined) return;
+    // A line break inserted inside a line: what follows it is one line up in the source, and on
+    // that line it continues the columns before the break. A point inside the insertion goes to
+    // where it went in.
+    let broken = 0;
+    let lifted = 0;
+    let column: number | undefined;
+    for (const insertion of breaks) {
+      if (p.offset < insertion.at) break;
+      if (p.offset < insertion.at + insertion.length) {
+        p.offset = insertion.at;
+        p.line = insertion.line;
+        p.column = insertion.column + 1;
+        break;
+      }
+      if (p.line === insertion.line + 1) {
+        column = p.column - insertion.prefix + insertion.column;
+      }
+      broken += insertion.length;
+      lifted += 1;
+    }
+
     // A removed box comes back before whatever starts where it was, and after whatever ends
     // there; an inserted prefix goes away, and a point inside it moves to where it went in.
     let restored = 0;
@@ -1469,9 +1592,10 @@ function mapBack(tree: Root, edited: Edited, lines: Lines): void {
       }
       break;
     }
-    p.offset += restored - shift;
+    p.offset += restored - shift - broken;
     p.column += widened;
-    p.line -= moved;
+    p.line -= moved + lifted;
+    if (column !== undefined) p.column = column;
   };
 
   const visit = (node: Node): void => {
@@ -1515,11 +1639,15 @@ function mapBack(tree: Root, edited: Edited, lines: Lines): void {
       offsets![edit.line] = Math.max(0, width - edit.inserted);
     }
   }
-  if (offsets && insertions.length > 0) {
-    // Lines in the edited text: the inserted ones drop, the rest move up past them.
-    const inserted = insertions.map(
-      (insertion) => lineOfOffset(edited.text, insertion.at) + 1,
-    );
+  if (offsets && (insertions.length > 0 || breaks.length > 0)) {
+    // Lines in the edited text: the inserted ones drop, the rest move up past them, and so does
+    // the line a break inserted.
+    const inserted = [
+      ...insertions.map(
+        (insertion) => lineOfOffset(edited.text, insertion.at) + 1,
+      ),
+      ...breaks.map((insertion) => insertion.line + 1),
+    ];
     const remapped: Record<number, number> = {};
     for (const [key, value] of Object.entries(offsets)) {
       const line = Number(key);
