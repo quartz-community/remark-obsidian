@@ -2184,6 +2184,19 @@ shards to it, so the limit is 150 now. The shrinker also passes the family it as
 `invariantViolations` (`focus`, skipping other families' line-ending, render and format checks)
 and keeps each candidate's answer: same minimal forms, a few percent faster.
 
+**Checked writing turns attention markers round** (2026-12-06). `blame.ts` on the `legacy` pairs
+no pass owns put the largest group in `attention-to-markdown.ts`: runs of adjacent emphasis and
+strong. Each marker there depends on its neighbours' -- `**a**_]_**b**` needs `**` first so the
+emphasis can take `_` (upstream's encoder refuses `_` against `__`), so the last strong can stay
+`**` -- and the writer's per-node rules wrote `__a__*]***b**`. A chain is no rule's to fix, and a
+marker is two or four characters, out of reach of single respellings. So the check's last
+candidates are the tree written again with the attention in the blocks around the first
+difference turned round (`flippedAttention`: `*` first for `_`, `_` for `*`), each of the first 12
+alone, then 32 pairs. The stability check needs the same hook, given the tree it writes: the
+first version searched the repair's reading without it, found nothing, and rejected every flip.
+Forms 703 -> **641** (0 new); the decided family "`legacy` nested emphasis stacks" 31 -> **5**;
+0 of 93,225 fingerprints moved; a census slice with failing seeds took 109 s against 107.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

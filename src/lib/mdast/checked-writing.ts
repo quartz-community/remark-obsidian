@@ -37,6 +37,9 @@ const SINGLES = 32;
 const FIRST_OF_PAIR = 12;
 const PAIRS = 64;
 const LINE_EDITS = 48;
+/** Attention nodes whose markers a search turns round, alone, and pairs of them. */
+const FLIPS = 12;
+const FLIP_PAIRS = 32;
 /** Characters a search may re-read, and the fewest whole re-reads it is allowed. */
 const READ_BUDGET = 400_000;
 const MIN_READS = 4;
@@ -209,6 +212,8 @@ export function checkWritten(
   read: Reader,
   write: (tree: Node) => string,
   readings?: Map<string, string>,
+  /** A tree written with these emphasis and strong nodes' marker preferences turned round. */
+  flip?: (tree: Node, nodes: readonly Node[]) => string,
 ): string {
   // Characters re-read, all candidates and the stability check together. A long note pays for
   // every candidate in full: 264 KB of referee documents under `legacy` took 19 s, against 0.3 s
@@ -226,7 +231,7 @@ export function checkWritten(
     return first(text);
   };
   read = budgeted;
-  const repaired = search(tree, written, read, readings);
+  const repaired = search(tree, written, read, readings, flip);
   if (repaired === written) return written;
   try {
     const reading = read(repaired);
@@ -235,7 +240,7 @@ export function checkWritten(
     const again = write(reading);
     if (
       ended(again) === ended(repaired) ||
-      ended(search(reading, again, read)) === ended(repaired)
+      ended(search(reading, again, read, undefined, flip)) === ended(repaired)
     ) {
       return repaired;
     }
@@ -251,6 +256,7 @@ function search(
   written: string,
   read: Reader,
   readings?: Map<string, string>,
+  flip?: (tree: Node, nodes: readonly Node[]) => string,
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
@@ -310,7 +316,63 @@ function search(
   )) {
     if (accepts(edit.text)) return edit.text;
   }
+  // Last, the attention around the first difference written with its markers turned round, one
+  // node and then two: what a respelling of single characters cannot reach, since a marker is
+  // two or four characters and its neighbours' choice depends on it.
+  if (flip) {
+    const nodes = attentionAround(tree, got);
+    const rewrite = (chosen: Node[]): string | undefined => {
+      try {
+        return flip(tree, chosen).replace(/\n$/u, "");
+      } catch {
+        return undefined;
+      }
+    };
+    for (const node of nodes.slice(0, FLIPS)) {
+      const text = rewrite([node]);
+      if (text !== undefined && text !== written && accepts(text)) return text;
+    }
+    let left = FLIP_PAIRS;
+    for (let a = 0; a < Math.min(nodes.length, FLIPS); a++) {
+      for (let b = a + 1; b < Math.min(nodes.length, FLIPS); b++) {
+        if (left-- <= 0) return written;
+        const text = rewrite([nodes[a]!, nodes[b]!]);
+        if (text !== undefined && text !== written && accepts(text))
+          return text;
+      }
+    }
+  }
   return written;
+}
+
+/**
+ * The emphasis and strong nodes of the tree's top-level blocks around the first one whose
+ * reading differs, in document order.
+ */
+function attentionAround(want: Node, got: Node): Node[] {
+  const blocks = (want as Parent).children ?? [];
+  const wanted = merged(blocks).map(shapeKey);
+  const children = merged((got as Parent).children ?? []);
+  let first = 0;
+  while (
+    first < children.length &&
+    first < wanted.length &&
+    shapeKey(children[first]!) === wanted[first]
+  ) {
+    first += 1;
+  }
+  const out: Node[] = [];
+  const pending: Node[] = blocks
+    .slice(Math.max(0, first - 1), first + 2)
+    .reverse();
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    if (node.type === "emphasis" || node.type === "strong") out.push(node);
+    const kids = (node as Parent).children;
+    if (kids)
+      for (let at = kids.length - 1; at >= 0; at--) pending.push(kids[at]!);
+  }
+  return out;
 }
 
 /**

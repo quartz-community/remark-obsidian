@@ -73,7 +73,10 @@ import { countByteOrderMark } from "./lib/byte-order-mark.js";
 import { calloutMarkerTransform } from "./lib/callout-marker.js";
 import { restoreInlinePositionsTransform } from "./lib/restore-inline-positions.js";
 import { checkWritten } from "./lib/mdast/checked-writing.js";
-import { attentionToMarkdown } from "./lib/mdast/attention-to-markdown.js";
+import {
+  attentionToMarkdown,
+  flippedAttention,
+} from "./lib/mdast/attention-to-markdown.js";
 import { emptyDeleteToMarkdown } from "./lib/mdast/empty-delete-to-markdown.js";
 import { autolinkLiteralToMarkdown } from "./lib/mdast/autolink-literal-to-markdown.js";
 import { quoteBeforeLazyToMarkdown } from "./lib/mdast/quote-before-lazy-to-markdown.js";
@@ -861,6 +864,14 @@ export default function remarkObsidian(
                 (markdown) => self.runSync(self.parse(markdown), markdown),
                 (reading) => String(self.stringify(reading as Root)),
                 readings,
+                (written, nodes) => {
+                  for (const node of nodes) flippedAttention.add(node);
+                  try {
+                    return String(self.stringify(written as Root));
+                  } finally {
+                    flippedAttention.clear();
+                  }
+                },
               );
             } finally {
               checking = false;
