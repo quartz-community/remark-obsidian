@@ -5267,6 +5267,36 @@ describe("census families, round 13 (what round 12 left)", () => {
   });
 });
 
+describe("the words check reads a formula as a word of its own", () => {
+  it("does not count a formula's edge line endings, which strict strips once written", async () => {
+    expect(
+      await invariantViolations(">$\n>I\n>\t$$\n", { preset: "strict" }),
+    ).toEqual([]);
+    expect(
+      await invariantViolations("1.\n   $\na\n\t$$\n", { preset: "strict" }),
+    ).toEqual([]);
+  });
+
+  it("still counts the words inside one", async () => {
+    const { wordsOf } = await import("../src/lib/mdast/shape.js");
+    const tree = (value: string) =>
+      ({
+        type: "root",
+        children: [
+          {
+            type: "paragraph",
+            children: [
+              { type: "inlineMath", value },
+              { type: "text", value: "$" },
+            ],
+          },
+        ],
+      }) as never;
+    expect(wordsOf(tree("\nI\n"))).toEqual(wordsOf(tree("I")));
+    expect(wordsOf(tree("a b"))).not.toEqual(wordsOf(tree("ab")));
+  });
+});
+
 describe("an empty callout title's line", () => {
   // Forms the `owners.ts` triage gave to the callout pass, each a title a removed comment left
   // empty or holding HTML alone (`keepComments: false`, drawn options of the census). Held with
