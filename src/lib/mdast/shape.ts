@@ -1,5 +1,5 @@
 import type { Node } from "unist";
-import { SKIP, visit } from "unist-util-visit";
+import { SKIP, visit } from "../visit.js";
 
 /**
  * What formatting must keep: the census's two format checks, here so the writer can hold its own
