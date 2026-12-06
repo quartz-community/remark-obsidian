@@ -72,7 +72,7 @@ import { mathMidlineTransform } from "./lib/math-midline.js";
 import { countByteOrderMark } from "./lib/byte-order-mark.js";
 import { calloutMarkerTransform } from "./lib/callout-marker.js";
 import { restoreInlinePositionsTransform } from "./lib/restore-inline-positions.js";
-import { checkWritten } from "./lib/mdast/checked-writing.js";
+import { checkWritten, ended } from "./lib/mdast/checked-writing.js";
 import {
   attentionToMarkdown,
   flippedAttention,
@@ -847,6 +847,14 @@ export default function remarkObsidian(
   );
   let checking = false;
   const readings = new Map<string, string>();
+  /**
+   * The text each tree was parsed from. Written back unchanged, it needs no re-read: its reading
+   * is the processor's own parse and run of that text, which is the tree being written. The
+   * common case for a formatter: a note formatted before, formatted again (on save, by a linter).
+   * A tree changed after its run (by hand between `run` and `stringify`) can only lose a repair
+   * here, never gain a change: the plain output stands, as without the check.
+   */
+  const sources = new WeakMap<object, string>();
   data.toMarkdownExtensions.push(
     attentionToMarkdown({
       legacy: preset === "legacy",
@@ -856,6 +864,10 @@ export default function remarkObsidian(
         ? (tree, written) => {
             // A write from inside the check is the plain writer's.
             if (checking) return written;
+            const source = sources.get(tree);
+            if (source !== undefined && ended(source) === ended(written)) {
+              return written;
+            }
             checking = true;
             try {
               return checkWritten(
@@ -1000,7 +1012,11 @@ export default function remarkObsidian(
   // `legacy` parses with remark-parse 8, the parser Obsidian forks, rather than correcting
   // micromark towards it. Only the micromark extensions' `toMarkdown` halves above matter then.
   if (preset === "legacy") {
-    self.parser = (document: string) => parseLegacy8(document, opts);
+    self.parser = (document: string) => {
+      const tree = parseLegacy8(document, opts);
+      sources.set(tree, document);
+      return tree;
+    };
     return undefined;
   }
 
@@ -1506,12 +1522,17 @@ export default function remarkObsidian(
         extensions.push(taskCheckFix);
       }
       const tree = parser(document, file) as Root;
-      if (!finishing) finishOnce(tree, file);
+      if (!finishing) {
+        sources.set(tree, String(file));
+        finishOnce(tree, file);
+      }
       return tree;
     };
   }
   return (tree: Root, file: unknown): void => {
-    if (!finished.has(tree)) finishOnce(tree, file);
+    if (finished.has(tree)) return;
+    sources.set(tree, String(file));
+    finishOnce(tree, file);
   };
 }
 

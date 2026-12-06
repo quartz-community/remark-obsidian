@@ -2184,6 +2184,89 @@ shards to it, so the limit is 150 now. The shrinker also passes the family it as
 `invariantViolations` (`focus`, skipping other families' line-ending, render and format checks)
 and keeps each candidate's answer: same minimal forms, a few percent faster.
 
+**Then the first optimizations** (2026-12-06). Where checked writing's time went, over the corpus
+and referee: under `legacy` two-thirds the re-read and a third the two keys, under `strict` nearly
+all re-read.
+
+- **A note's own text is not re-read.** Each tree's source is recorded where it is parsed. When the
+  writer gives it back, its reading is the tree being written. A second format in a fresh processor
+  went from 6.2 s to 3.8 s (`legacy`) and 16.8 s to 9.0 s (`strict`), what the plain writer costs.
+- **Keys serialize with sorted keys directly**, the same string as `JSON.stringify` with a sorting
+  replacer; about 0.1 s of 2.1. A search reads each candidate text once.
+- **Refused: a reading cache across searches.** Only about 2% of reads repeat within one
+  processor. In a census, the check is about 7% of the run with no failing seed and 13% with some,
+  nearly all of it the search on shrink candidates that still fail (about 144 reads each).
+
+A profile of `strict` itself then found **most of its time in the tree walk**: `unist-util-visit-parents`
+renames a closure per node (`Object.defineProperty` with a coloured debug string), builds two
+closures and copies the ancestor list, under about thirty passes. `src/lib/visit.ts` walks trees
+itself, in the stock order and with its results, and gains `visitParents`. On the built package the
+corpus parses in 4.6 s against 7.2 s (`strict`), and formats with the check in 10.9 s against 15.7
+(`strict`) and 4.1 against 4.7 (`legacy`). 0 of 93,225 fingerprints moved; skipping each parent's
+last child moves 37,170. Ignoring the indices visitors return moved NONE, so the corpus cannot gate
+them: `test/visit.test.ts` compares both functions with stock on generated trees whose visitors
+return every result kind and splice their parent (ignoring indices fails it).
+
+- **Trap: profile the build, not `tsx`.** esbuild's `keepNames` wraps every closure in `__name`, an
+  `Object.defineProperty` that profiles show as `set TextDecoder`, which inflates closure-heavy
+  code. `dist` holds none.
+- **Left:** micromark re-combines its extensions on every parse (the passes re-parse fragments
+  often), `obsidianReadingTransform`'s re-parses, and upstream's `findAndReplace`, which walks with
+  the stock walker (GFM literal autolinks, run twice under `strict`).
+
+**Owners: which pass makes each failing form** (2026-12-06, `fuzz/owners.ts`). After checked
+writing the open pairs are mostly `strict` parse questions, which `blame.ts`'s coverage groups
+poorly: a failing run and its passing neighbours run the same passes. So each of the 49 pass call
+sites in `src/index.ts` is switched off alone, in a copy beside it that a child process loads
+through a resolve hook (the source is never edited), and a site owns a pair that then stops failing
+its kind (cleanly, when nothing new fails). The unmodified file is the control: it reproduced
+439 of 439. About 5 minutes on 16 threads. At `447aecb`: `strict` 320 pairs, about 190 owned
+(`bareFootnoteRefTransform` 54, `calloutTransform` 38, `obsidianReadingTransform` 30, then groups
+of 2-8), 128 no pass (the writer or a micromark construct); `legacy` 119, all no pass. A pass that
+owns a pair may only be making a tree the writer cannot spell, so read each group before fixing
+the pass.
+
+Two groups worked through:
+
+- **The callout group was the empty title's line**, a title a removed comment left empty or
+  holding HTML alone. Asked of both presets which blocks read the same on the title line as below
+  `&#x20;`: lists, headings, breaks, quotes, HTML and definitions do; tables, `$$` and fences do
+  not. Tables and `$$` now go below (fences already did); a quote, list or HTML block goes on the
+  line only if it renders on one line (`strict` reads the title line alone, A2), measured by
+  rendering it with the list writer's `bulletLastUsed` restored (unrestored, `- item` came back
+  `* item`); a title of HTML that would open a block is written behind `&#x20;`, as a paragraph's
+  was. 38 -> 19.
+- **The words check read a formula's edge line endings.** `>$` / `>I` / `>⇥$$` holds `\nI\n` and
+  then `$`; `strict` strips the edges once written, so `I$` was one word, while the tree check
+  collapses a formula's whitespace. A formula is a word of its own now. No output moved (it is
+  also checked writing's key). The reading pass's group 30 -> 24; what is left there is round 6's
+  `$`-across-lazy-lines family, where the source keeps a formula inline only through a last-line
+  `$$` and no spelling at the root can.
+
+Forms 703 -> **661** failing pairs (0 new), open 439 -> 397; 0 of 93,225 fingerprints moved.
+
+**A comment opened in a closer's tail hides what follows** (2026-12-06, `strict`). Found by
+`blame.ts` on the pairs no pass owns: its largest `strict` group was comments in definitions, and
+the tree, not the writer, was wrong. Asked of 1.15.0 first (11 probes, Reading view): after a
+closer, a rest of line that opens a comment -- after any whitespace `%%` and no other `%`, F1 for a
+line -- runs on over the lines below, through blank lines (`# h` included), until a closer or the
+end of its quote, list item or definition. `a %%` and `%%%%%`'s `%%%` open nothing. `legacy`
+agreed on all 11; `strict` on 5, and on `%%` / `h` / `%%%%` / `secret` / `%%` / `shown` it showed
+`secret` and hid `shown`, since `commentTailTransform` read the tail alone, as a one-line comment.
+For Quartz that published hidden text.
+
+The reading pass now inserts a line break straight after such a closer, carrying the closing
+line's container prefix, so micromark's own comment construct opens at the tail's `%%`
+(`tailOpener`). That needed a fourth kind of edit, `break`, a line break INSIDE a line: what
+follows it is one line up in the source and continues that line's columns there, a point inside the
+insertion goes to where it went in, and `lineOffsets` drops the edited line, as for an inserted
+blank line. The line break is the source line's own (`\r\n`, `\r`).
+
+Forms 703 -> 694 (0 new); strict-measure unchanged; 8 of 93,225 fingerprints moved, four
+`structure` seeds under both strict profiles, none failing before or after, each read toward
+`legacy` (seed 254 stopped showing what `legacy` hides). Gate: "a comment opened in a closer's
+tail" (7 of 11 fail before; the controls pass either way).
+
 **Checked writing turns attention markers round** (2026-12-06). `blame.ts` on the `legacy` pairs
 no pass owns put the largest group in `attention-to-markdown.ts`: runs of adjacent emphasis and
 strong. Each marker there depends on its neighbours' -- `**a**_]_**b**` needs `**` first so the
