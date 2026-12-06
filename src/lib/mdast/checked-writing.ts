@@ -1,0 +1,327 @@
+import type { Node, Parent } from "unist";
+
+import { shapeOf, wordsOf } from "./shape.js";
+
+/**
+ * The writer's output held to the tree it wrote: re-read it, and where it does not read back as
+ * that tree, try respelling one or two punctuation characters until it does.
+ *
+ * Fourteen census rounds fixed formatting one spelling at a time: a rule per character, per
+ * context, each with boundaries the next round found (round 13's backtick rule broke 423 seeds
+ * while fixing a dozen forms). Most of what was left was one question asked again and again --
+ * does this character, written here, open something when read back -- and the reader answers it
+ * exactly. So the writer asks it.
+ *
+ * Only output that already fails is touched: a document that formats right formats exactly as
+ * before, so this can fix forms but never break one. A candidate is accepted only if its reading
+ * keeps the words and the shape (`shape.ts`, the census's own checks); if none does, the plain
+ * output is returned, as before.
+ *
+ * A candidate respells one ASCII punctuation character: escaped with a backslash, written as a
+ * character reference, or an escape before it dropped. The search is bounded, since each
+ * candidate is a full re-read:
+ *
+ * - singles within the top-level blocks around the first one that differs, nearest the first
+ *   differing node first, at most `SINGLES` (on the census's forms, 94% of single repairs rank
+ *   within 32 this way, against 89% in source order);
+ * - then pairs: a first respelling among the nearest `FIRST_OF_PAIR`, and a second of the same
+ *   character or its bracket partner, at most `PAIRS` (82 of 83 two-step repairs were `]` and
+ *   `]`, `]` and `[`, `$` and `$`, `[` and `[`, or `*` and `*`);
+ * - then edits at line level (`lineEdits`), at most `LINE_EDITS`.
+ */
+
+export type Reader = (markdown: string) => Node;
+
+const PUNCTUATION = /[!-/:-@[-`{-~]/u;
+const SINGLES = 32;
+const FIRST_OF_PAIR = 12;
+const PAIRS = 64;
+const LINE_EDITS = 48;
+/** Readings remembered, by text. */
+const READINGS = 8;
+
+interface Respelling {
+  /** Offset of the character respelled, in the text it was made from. */
+  at: number;
+  character: string;
+  text: string;
+}
+
+/**
+ * The words and the shape, as one string, with object keys sorted: the writer restores a field it
+ * clears while writing (the task writer's `checked`) at the end of its node, so the tree being
+ * written spells its keys in another order than a fresh reading does.
+ */
+function keyOf(tree: Node): string {
+  return `${wordsOf(tree).join(" ")}\u0000${JSON.stringify(shapeOf(tree), sortedKeys)}`;
+}
+
+function sortedKeys(_key: string, value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    ),
+  );
+}
+
+function reference(character: string): string {
+  return `&#x${character.charCodeAt(0).toString(16).toUpperCase()};`;
+}
+
+/** The same character, or the other half of a bracket pair. */
+function sameClass(a: string, b: string): boolean {
+  if (a === b) return true;
+  const pair = a < b ? a + b : b + a;
+  return pair === "[]" || pair === "()" || pair === "<>" || pair === "{}";
+}
+
+/** Every respelling of a punctuation character in `[from, to)`. */
+function respellings(text: string, from: number, to: number): Respelling[] {
+  const out: Respelling[] = [];
+  for (let at = from; at < to && at < text.length; at++) {
+    const character = text[at]!;
+    const next = text[at + 1] ?? "";
+    if (character === "\\" && PUNCTUATION.test(next)) {
+      out.push({
+        at,
+        character: next,
+        text: text.slice(0, at) + next + text.slice(at + 2),
+      });
+      out.push({
+        at,
+        character: next,
+        text: text.slice(0, at) + reference(next) + text.slice(at + 2),
+      });
+      at += 1;
+    } else if (PUNCTUATION.test(character)) {
+      out.push({
+        at,
+        character,
+        text: `${text.slice(0, at)}\\${text.slice(at)}`,
+      });
+      out.push({
+        at,
+        character,
+        text: text.slice(0, at) + reference(character) + text.slice(at + 1),
+      });
+    }
+  }
+  return out;
+}
+
+const shapeKey = (node: Node) => JSON.stringify(shapeOf(node), sortedKeys);
+
+/**
+ * The offset, in the written text, of the first node whose shape differs from the tree's: down
+ * through children of the same type, else where the differing node starts.
+ */
+function firstDifference(want: Node, got: Node): number | undefined {
+  const wanted = (want as Parent).children ?? [];
+  const children = (got as Parent).children ?? [];
+  for (
+    let index = 0;
+    index < Math.max(wanted.length, children.length);
+    index++
+  ) {
+    const a = wanted[index];
+    const b = children[index];
+    if (!a || !b) return (b ?? children.at(-1))?.position?.start.offset;
+    if (shapeKey(a) === shapeKey(b)) continue;
+    if (a.type === b.type && (a as Parent).children && (b as Parent).children) {
+      return firstDifference(a, b) ?? b.position?.start.offset;
+    }
+    return b.position?.start.offset;
+  }
+  return undefined;
+}
+
+/**
+ * Where to look: from the start of the top-level block before the first one that differs to the
+ * end of the block after it. The whole text when the reading has no positions there.
+ */
+function regionOf(want: Node, got: Node, length: number): [number, number] {
+  const wanted = ((want as Parent).children ?? []).map(shapeKey);
+  const children = (got as Parent).children ?? [];
+  let first = 0;
+  while (
+    first < children.length &&
+    first < wanted.length &&
+    shapeKey(children[first]!) === wanted[first]
+  ) {
+    first += 1;
+  }
+  const before = children[first - 1] ?? children[first];
+  const after = children[first + 1] ?? children[first];
+  const from = before?.position?.start.offset;
+  const to = after?.position?.end.offset;
+  if (from === undefined || to === undefined) return [0, length];
+  return [from, Math.min(length, to + 1)];
+}
+
+/** Nearest `point` first, ties in source order. */
+function byDistance(list: Respelling[], point: number): Respelling[] {
+  return [...list].sort(
+    (a, b) => Math.abs(a.at - point) - Math.abs(b.at - point) || a.at - b.at,
+  );
+}
+
+/**
+ * `written`, or a respelling of it that reads back as `tree` and is STABLE: writing its own
+ * reading (plainly, then checked) gives it back. The reading of a respelling is not the tree --
+ * a label is written as it was spelled, so the next format starts from other text and can find
+ * another respelling, which never settles (6 census forms with a bounded search). Where the
+ * respelling is not stable, the plain output, so the writer behaves exactly as without the check.
+ */
+export function checkWritten(
+  tree: Node,
+  written: string,
+  read: Reader,
+  write: (tree: Node) => string,
+  readings?: Map<string, string>,
+): string {
+  const repaired = search(tree, written, read, readings);
+  if (repaired === written) return written;
+  try {
+    const reading = read(repaired);
+    // The root's text has no final line ending yet; the writer adds one after it.
+    const ended = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
+    const again = write(reading);
+    if (
+      ended(again) === ended(repaired) ||
+      ended(search(reading, again, read)) === ended(repaired)
+    ) {
+      return repaired;
+    }
+  } catch {
+    // A reading or a write that throws is no stable repair.
+  }
+  return written;
+}
+
+/** `written`, or the first respelling found that reads back as `tree`. */
+function search(
+  tree: Node,
+  written: string,
+  read: Reader,
+  readings?: Map<string, string>,
+): string {
+  const want = keyOf(tree);
+  // A text read before reads the same: formatting again starts from the last output, whose
+  // reading the last check already took (a second format pass, a linter on save).
+  if (readings?.get(written) === want) return written;
+  const reads = (text: string): Node | undefined => {
+    try {
+      return read(text);
+    } catch {
+      return undefined;
+    }
+  };
+  const got = reads(written);
+  if (got && readings) {
+    readings.delete(written);
+    readings.set(written, keyOf(got));
+    // The few texts formatted last; a Map keeps insertion order, oldest first.
+    if (readings.size > READINGS)
+      readings.delete(readings.keys().next().value!);
+  }
+  if (!got || keyOf(got) === want) return written;
+  const accepts = (text: string): boolean => {
+    const reading = reads(text);
+    return reading !== undefined && keyOf(reading) === want;
+  };
+  const [from, to] = regionOf(tree, got, written.length);
+  const point = firstDifference(tree, got) ?? from;
+  const singles = byDistance(respellings(written, from, to), point);
+  for (const single of singles.slice(0, SINGLES)) {
+    if (accepts(single.text)) return single.text;
+  }
+  let budget = PAIRS;
+  for (const first of singles.slice(0, FIRST_OF_PAIR)) {
+    const shift = first.text.length - written.length;
+    const seconds = byDistance(
+      respellings(first.text, from, to + shift).filter(
+        (second) =>
+          second.at !== first.at &&
+          // Not the first's own respelling read again (its escape, or its reference).
+          !(
+            second.at > first.at &&
+            second.at < first.at + 1 + Math.max(0, shift)
+          ) &&
+          sameClass(second.character, first.character),
+      ),
+      point,
+    );
+    for (const second of seconds) {
+      if (budget-- <= 0) break;
+      if (accepts(second.text)) return second.text;
+    }
+    if (budget <= 0) break;
+  }
+  for (const edit of byDistance(lineEdits(written, from, to), point).slice(
+    0,
+    LINE_EDITS,
+  )) {
+    if (accepts(edit.text)) return edit.text;
+  }
+  return written;
+}
+
+/**
+ * Edits at line level, for what no punctuation spells: a blank line at a line ending (ending a
+ * container or a lazy continuation), a line indented four columns (past any block start), a
+ * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), and
+ * any other character written as a reference (a tag's letter, a space at an emphasis edge). On
+ * the census forms the punctuation search left, these repaired 101 of 514.
+ */
+function lineEdits(text: string, from: number, to: number): Respelling[] {
+  const out: Respelling[] = [];
+  for (let at = from; at < to && at < text.length; at++) {
+    const character = text[at]!;
+    if (character === "\n") {
+      out.push({
+        at,
+        character,
+        text: `${text.slice(0, at)}\n${text.slice(at)}`,
+      });
+      out.push({
+        at: at + 1,
+        character,
+        text: `${text.slice(0, at + 1)}    ${text.slice(at + 1)}`,
+      });
+    }
+    if (at === 0 || text[at - 1] === "\n") {
+      out.push({
+        at,
+        character,
+        text: `${text.slice(0, at)}&#x20;${text.slice(at)}`,
+      });
+      const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
+      if (quote) {
+        const end = at + quote.length;
+        out.push({
+          at: end,
+          character,
+          text: `${text.slice(0, end)}&#x20;${text.slice(end)}`,
+        });
+      }
+    }
+    if (
+      character !== "\n" &&
+      character !== "\r" &&
+      !PUNCTUATION.test(character)
+    ) {
+      const code = text.codePointAt(at)!;
+      const width = code > 0xffff ? 2 : 1;
+      out.push({
+        at,
+        character,
+        text: `${text.slice(0, at)}&#x${code.toString(16).toUpperCase()};${text.slice(at + width)}`,
+      });
+      at += width - 1;
+    }
+  }
+  return out;
+}

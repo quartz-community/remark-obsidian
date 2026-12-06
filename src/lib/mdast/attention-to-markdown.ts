@@ -247,6 +247,8 @@ function holdsStar(node: Node): boolean {
  */
 export function attentionToMarkdown(options: {
   readonly legacy: boolean;
+  /** Holds the document's written text to its tree (`checked-writing.ts`). */
+  readonly check?: (tree: Node, written: string) => string;
 }): Options {
   /** Emphasis that is a strong's only child, written `***x***` under `legacy`. */
   const pinned = new WeakSet<Node>();
@@ -441,18 +443,31 @@ export function attentionToMarkdown(options: {
     };
     return handle;
   };
+  /** Root writes in progress: a callout writes its body through a root of its own. */
+  let depth = 0;
   const root = ((...args: Parameters<typeof defaultHandlers.root>) => {
     const restoreEmptyDeletes = markEmptyDeletes(args[0]);
+    let written: string;
+    depth += 1;
     try {
       recordParents(args[0]);
       if (options.legacy) markAdjacent(args[0]);
-      const written = restoreEdgeSpaces(
+      const restored = restoreEdgeSpaces(
         removeTagEnds(defaultHandlers.root(...args)),
       );
-      return options.legacy ? rawSurrogates(written) : written;
+      written = options.legacy ? rawSurrogates(restored) : restored;
     } finally {
+      depth -= 1;
       restoreEmptyDeletes();
     }
+    // Only the document's own root, once the tree is as it was given. A root can be written
+    // inside another node's write -- a callout writes its body as one -- and while that node is
+    // being written its tree is not as given (the task writer clears `checked` on the item), so
+    // checking there searched for repairs of what was fine (18 checks on 100 generated documents
+    // that all format right).
+    return options.check && depth === 0
+      ? options.check(args[0], written)
+      : written;
   }) as typeof defaultHandlers.root;
   return {
     handlers: {

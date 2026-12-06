@@ -72,6 +72,7 @@ import { mathMidlineTransform } from "./lib/math-midline.js";
 import { countByteOrderMark } from "./lib/byte-order-mark.js";
 import { calloutMarkerTransform } from "./lib/callout-marker.js";
 import { restoreInlinePositionsTransform } from "./lib/restore-inline-positions.js";
+import { checkWritten } from "./lib/mdast/checked-writing.js";
 import { attentionToMarkdown } from "./lib/mdast/attention-to-markdown.js";
 import { emptyDeleteToMarkdown } from "./lib/mdast/empty-delete-to-markdown.js";
 import { autolinkLiteralToMarkdown } from "./lib/mdast/autolink-literal-to-markdown.js";
@@ -275,6 +276,16 @@ export interface RemarkObsidianOptions {
    * Turn it on to edit the string by position.
    */
   bomOffsets?: boolean;
+  /**
+   * When formatting, read the written text back and, where it does not read as the tree that was
+   * written, respell one or two punctuation characters until it does.
+   *
+   * On by default. Output that already reads back right is unchanged, so this only ever replaces
+   * a formatting that would have changed the document's words or structure; the cost is one extra
+   * parse per format, and a search only where the plain output fails. Turn it off to get the
+   * plain writer's output.
+   */
+  checkedWriting?: boolean;
 }
 
 /**
@@ -329,6 +340,7 @@ const defaultOptions: RemarkObsidianFlags = {
   readsPastEnd: false,
   escapedLineBreaks: false,
   bomOffsets: false,
+  checkedWriting: true,
 };
 
 /**
@@ -830,8 +842,32 @@ export default function remarkObsidian(
       opts.bareFootnoteRefs,
     ),
   );
+  let checking = false;
+  const readings = new Map<string, string>();
   data.toMarkdownExtensions.push(
-    attentionToMarkdown({ legacy: preset === "legacy" }),
+    attentionToMarkdown({
+      legacy: preset === "legacy",
+      // The processor's own reading, transforms included, so the check asks exactly what a
+      // consumer re-reading the text will get.
+      check: opts.checkedWriting
+        ? (tree, written) => {
+            // A write from inside the check is the plain writer's.
+            if (checking) return written;
+            checking = true;
+            try {
+              return checkWritten(
+                tree,
+                written,
+                (markdown) => self.runSync(self.parse(markdown), markdown),
+                (reading) => String(self.stringify(reading as Root)),
+                readings,
+              );
+            } finally {
+              checking = false;
+            }
+          }
+        : undefined,
+    }),
   );
   data.toMarkdownExtensions.push(emptyDeleteToMarkdown());
   // Obsidian (remark-parse 8) reads `<<https://x>` as one autolink whose address starts with

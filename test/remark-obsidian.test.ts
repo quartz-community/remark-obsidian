@@ -5265,3 +5265,53 @@ describe("census families, round 13 (what round 12 left)", () => {
     ]);
   });
 });
+
+describe("checked writing (checkedWriting)", () => {
+  const format = (md: string, options: RemarkObsidianOptions) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, options)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+
+  // Forms the plain writer could not keep, each repaired by the check: a respelled character,
+  // a pair of them, or an edit at line level.
+  it.each([
+    ["quartz-strict", "**~*a*_*\n"],
+    ["quartz-strict", "[^`]*``*\n"],
+    ["quartz-strict", "*\t ^$$\n\t$$`\n"],
+    ["all-off", "-\n - `\n  \n >\n"],
+  ] as const)(
+    "%s %j: keeps it, and only with the check",
+    async (config, md) => {
+      const options = CONFIGS[config]!;
+      expect(await invariantViolations(md, options)).toEqual([]);
+      expect(
+        await invariantViolations(md, { ...options, checkedWriting: false }),
+      ).not.toEqual([]);
+    },
+  );
+
+  it("leaves output that already reads back right exactly as the plain writer writes it", () => {
+    for (const md of [
+      "# Title\n\nSome *text* with [[link]] and #tag.\n",
+      "> [!note] T\n> body $x$\n",
+      "- [ ] task\n- [x] done\n",
+    ]) {
+      for (const preset of ["legacy", "strict"] as const) {
+        expect(format(md, { preset })).toBe(
+          format(md, { preset, checkedWriting: false }),
+        );
+      }
+    }
+  });
+
+  it("returns a stable respelling: formatting it again changes nothing", () => {
+    const options = CONFIGS["quartz-strict"]!;
+    const once = format("**~*a*_*\n", options);
+    expect(format(once, options)).toBe(once);
+  });
+});
