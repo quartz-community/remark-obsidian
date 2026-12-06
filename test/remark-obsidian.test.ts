@@ -5360,3 +5360,32 @@ describe("checked writing's read budget", () => {
     expect(reads).toBeLessThanOrEqual(1 + 4 + 1);
   });
 });
+
+describe("a comment opener after a quote marker with no space (strict)", () => {
+  it("keeps `> x` / `>%%` / `>a%%` one quote, as `legacy` reads it", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = "> x\n>%%\n>a%%\n";
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    expect(tree.children.map((c: any) => c.type)).toEqual(["blockquote"]);
+    expect(tree.children[0].children.map((c: any) => c.type)).toEqual([
+      "paragraph",
+      "comment",
+    ]);
+  });
+
+  it("still ends the quote at a lazy opener", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = "> q\n%%\n";
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    expect(tree.children.map((c: any) => c.type)).toEqual([
+      "blockquote",
+      "comment",
+    ]);
+  });
+});
