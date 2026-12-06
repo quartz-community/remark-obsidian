@@ -119,8 +119,8 @@ const shapeKey = (node: Node) => JSON.stringify(shapeOf(node), sortedKeys);
  * through children of the same type, else where the differing node starts.
  */
 function firstDifference(want: Node, got: Node): number | undefined {
-  const wanted = (want as Parent).children ?? [];
-  const children = (got as Parent).children ?? [];
+  const wanted = merged((want as Parent).children ?? []);
+  const children = merged((got as Parent).children ?? []);
   for (
     let index = 0;
     index < Math.max(wanted.length, children.length);
@@ -139,12 +139,37 @@ function firstDifference(want: Node, got: Node): number | undefined {
 }
 
 /**
+ * Children with each run of adjacent texts as one text spanning the run, as `shapeOf` reads them.
+ * Compared by index unmerged, a tree holding `]`, `]` and its reading holding `]]` disagreed from
+ * there on, so a repair's own reading started its search elsewhere, found another repair, and the
+ * repair was rejected as unstable.
+ */
+function merged(children: readonly Node[]): Node[] {
+  const out: Node[] = [];
+  for (const child of children) {
+    const last = out.at(-1) as (Node & { value?: string }) | undefined;
+    if (child.type === "text" && last?.type === "text") {
+      const start = last.position?.start;
+      const end = child.position?.end;
+      out[out.length - 1] = {
+        type: "text",
+        value: `${last.value ?? ""}${(child as Node & { value?: string }).value ?? ""}`,
+        ...(start && end ? { position: { start, end } } : {}),
+      } as Node;
+    } else {
+      out.push(child);
+    }
+  }
+  return out;
+}
+
+/**
  * Where to look: from the start of the top-level block before the first one that differs to the
  * end of the block after it. The whole text when the reading has no positions there.
  */
 function regionOf(want: Node, got: Node, length: number): [number, number] {
-  const wanted = ((want as Parent).children ?? []).map(shapeKey);
-  const children = (got as Parent).children ?? [];
+  const wanted = merged((want as Parent).children ?? []).map(shapeKey);
+  const children = merged((got as Parent).children ?? []);
   let first = 0;
   while (
     first < children.length &&
