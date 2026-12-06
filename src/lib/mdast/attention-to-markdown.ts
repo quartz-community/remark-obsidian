@@ -245,6 +245,15 @@ function holdsStar(node: Node): boolean {
  *   where CommonMark reads emphasis around strong and the writer chose `___*x*___`, which
  *   remark-parse 8 reads otherwise. Both are pinned to `*`.
  */
+/**
+ * Emphasis and strong whose marker preference the writer turns round, `*` first for `_` and
+ * `_` first for `*`. Empty except while the checked writer tries a candidate
+ * (`checked-writing.ts`): a run of adjacent attention needs each marker chosen against its
+ * neighbours' (`**a**_]_**b**` needs `**` first so the emphasis can take `_`), which no rule per
+ * node follows.
+ */
+export const flippedAttention = new Set<Node>();
+
 export function attentionToMarkdown(options: {
   readonly legacy: boolean;
   /** Holds the document's written text to its tree (`checked-writing.ts`). */
@@ -287,7 +296,14 @@ export function attentionToMarkdown(options: {
     const own = handle as unknown as { peek: unknown; attention: Attention };
     own.peek = (base as unknown as { peek: unknown }).peek;
     own.attention = (node, state) => {
-      const chosen = choose(node, state);
+      let chosen = choose(node, state);
+      // The checked writer's candidate: this node's preference turned round.
+      if (flippedAttention.has(node)) {
+        chosen = {
+          ...chosen,
+          markers: chosen.markers?.[0] === "_" ? ["*", "_"] : ["_", "*"],
+        };
+      }
       firstMarker.set(node, chosen.markers?.[0] ?? "*");
       return chosen;
     };

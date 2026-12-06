@@ -5462,6 +5462,28 @@ describe("callout body on a lazy line (strict)", () => {
   });
 });
 
+describe("checked writing turns attention markers round", () => {
+  // A run of adjacent emphasis and strong needs each marker chosen against its neighbours'
+  // (`**a**_]_**/**` needs `**` first, so the emphasis can take `_`, so the last strong can stay
+  // `**`), which no rule per node follows. The check rewrites with one or two nodes' preference
+  // turned round. Forms of the `legacy` blame group the census left open.
+  it.each([
+    "- **strong**_\\[^1]_**#/b**\n",
+    "**a**_]_**/**\n",
+    "_$*$#_\n",
+    "1. **__under___**\n",
+    "***@*\n**_*_\n",
+  ])("legacy %j: keeps it, and only with the check", async (md) => {
+    expect(await invariantViolations(md, { preset: "legacy" })).toEqual([]);
+    expect(
+      await invariantViolations(md, {
+        preset: "legacy",
+        checkedWriting: false,
+      }),
+    ).not.toEqual([]);
+  });
+});
+
 describe("checked writing's source skip", () => {
   // A note formatted before and formatted again writes the text it was parsed from, whose
   // reading is the tree being written: no re-read. Counted by a transformer after ours, which
