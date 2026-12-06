@@ -37,6 +37,9 @@ const SINGLES = 32;
 const FIRST_OF_PAIR = 12;
 const PAIRS = 64;
 const LINE_EDITS = 48;
+/** Characters a search may re-read, and the fewest whole re-reads it is allowed. */
+const READ_BUDGET = 400_000;
+const MIN_READS = 4;
 /** Readings remembered, by text. */
 const READINGS = 8;
 
@@ -207,6 +210,22 @@ export function checkWritten(
   write: (tree: Node) => string,
   readings?: Map<string, string>,
 ): string {
+  // Characters re-read, all candidates and the stability check together. A long note pays for
+  // every candidate in full: 264 KB of referee documents under `legacy` took 19 s, against 0.3 s
+  // plain, when one of them did not read back. Past the budget no candidate is read, and the plain
+  // output stands, as without the check. It depends on the text's length alone, so the result
+  // does too.
+  let left = Math.max(READ_BUDGET, MIN_READS * written.length);
+  const first = read;
+  let firstRead = true;
+  const budgeted: Reader = (text) => {
+    // The first reading is the check itself, never refused.
+    if (!firstRead && left <= 0) throw new Error("read budget spent");
+    firstRead = false;
+    left -= text.length;
+    return first(text);
+  };
+  read = budgeted;
   const repaired = search(tree, written, read, readings);
   if (repaired === written) return written;
   try {

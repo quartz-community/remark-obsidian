@@ -5334,3 +5334,29 @@ describe("callout body on a lazy line (strict)", () => {
     ]);
   });
 });
+
+describe("checked writing's read budget", () => {
+  it("re-reads a long text a few times at most, then returns it as written", async () => {
+    const { checkWritten } =
+      await import("../src/lib/mdast/checked-writing.js");
+    const written = `${"a [b] *c* d\n\n".repeat(20_000)}x`;
+    let reads = 0;
+    // A reading that never matches the tree, so every candidate fails.
+    const read = () => {
+      reads += 1;
+      return {
+        type: "root",
+        children: [
+          {
+            type: "paragraph",
+            children: [{ type: "text", value: String(reads) }],
+          },
+        ],
+      } as never;
+    };
+    const tree = { type: "root", children: [] } as never;
+    expect(checkWritten(tree, written, read, () => written)).toBe(written);
+    // The check, then four whole re-reads (`MIN_READS`) for a text past the character budget.
+    expect(reads).toBeLessThanOrEqual(1 + 4 + 1);
+  });
+});
