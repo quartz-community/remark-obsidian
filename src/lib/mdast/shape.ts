@@ -186,7 +186,14 @@ export function wordsOf(tree: Node): string[] {
       parts.push(String(value ?? ""));
       return SKIP;
     }
-    if (typeof value === "string" && node.type !== "yaml") parts.push(value);
+    // A formula is a word of its own: it renders as one box, whose edge whitespace never shows.
+    // `strict` strips a formula's edge line endings once written (`>$` / `>I` / `>⇥$$` holds
+    // `\nI\n` and then `$`; its output reads `I`), which joined `I` and `$` into one word while
+    // the tree check, which collapses a formula's whitespace, saw no change (about 50 forms).
+    if (node.type === "inlineMath" || node.type === "math") {
+      parts.push(" ", String(value ?? ""), " ");
+    } else if (typeof value === "string" && node.type !== "yaml")
+      parts.push(value);
     // A line break is whitespace: without this `s`, a break and `[l` read as one word, so a
     // break written back as a line ending (`&#xA;` at an emphasis edge) changed "the words".
     else if (node.type === "break") parts.push("\n");

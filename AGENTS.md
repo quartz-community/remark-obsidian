@@ -2214,6 +2214,37 @@ return every result kind and splice their parent (ignoring indices fails it).
   often), `obsidianReadingTransform`'s re-parses, and upstream's `findAndReplace`, which walks with
   the stock walker (GFM literal autolinks, run twice under `strict`).
 
+**Owners: which pass makes each failing form** (2026-12-06, `fuzz/owners.ts`). After checked
+writing the open pairs are mostly `strict` parse questions, which `blame.ts`'s coverage groups
+poorly: a failing run and its passing neighbours run the same passes. So each of the 49 pass call
+sites in `src/index.ts` is switched off alone, in a copy beside it that a child process loads
+through a resolve hook (the source is never edited), and a site owns a pair that then stops failing
+its kind (cleanly, when nothing new fails). The unmodified file is the control: it reproduced
+439 of 439. About 5 minutes on 16 threads. At `447aecb`: `strict` 320 pairs, about 190 owned
+(`bareFootnoteRefTransform` 54, `calloutTransform` 38, `obsidianReadingTransform` 30, then groups
+of 2-8), 128 no pass (the writer or a micromark construct); `legacy` 119, all no pass. A pass that
+owns a pair may only be making a tree the writer cannot spell, so read each group before fixing
+the pass.
+
+Two groups worked through:
+
+- **The callout group was the empty title's line**, a title a removed comment left empty or
+  holding HTML alone. Asked of both presets which blocks read the same on the title line as below
+  `&#x20;`: lists, headings, breaks, quotes, HTML and definitions do; tables, `$$` and fences do
+  not. Tables and `$$` now go below (fences already did); a quote, list or HTML block goes on the
+  line only if it renders on one line (`strict` reads the title line alone, A2), measured by
+  rendering it with the list writer's `bulletLastUsed` restored (unrestored, `- item` came back
+  `* item`); a title of HTML that would open a block is written behind `&#x20;`, as a paragraph's
+  was. 38 -> 19.
+- **The words check read a formula's edge line endings.** `>$` / `>I` / `>⇥$$` holds `\nI\n` and
+  then `$`; `strict` strips the edges once written, so `I$` was one word, while the tree check
+  collapses a formula's whitespace. A formula is a word of its own now. No output moved (it is
+  also checked writing's key). The reading pass's group 30 -> 24; what is left there is round 6's
+  `$`-across-lazy-lines family, where the source keeps a formula inline only through a last-line
+  `$$` and no spelling at the root can.
+
+Forms 703 -> **661** failing pairs (0 new), open 439 -> 397; 0 of 93,225 fingerprints moved.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

@@ -37,12 +37,20 @@ export const BLOCK_START =
 /**
  * Whether `node`, opening `parent`'s first line, would open an HTML block written there: a
  * start condition 1-6, or a lone tag (condition 7) with nothing but whitespace after it on its
- * line. The parser never builds such a paragraph, but removing a comment does
+ * line. The parser never builds such a paragraph or title, but removing a comment does
  * (`keepComments: false`: `<a>%%%%` leaves a paragraph of `<a>`, which came back an HTML block;
  * about 155 grammar and mutant census seeds).
  */
 function opensBlock(node: Html, parent: Parents | undefined): boolean {
-  if (parent?.type !== "paragraph" || parent.children[0] !== node) return false;
+  // A callout's title is a line of phrasing too: `>[!a] <a>%%%%` with comments removed left a
+  // title of `<a>`, which written `> [!a] <a>` came back an empty title over an HTML block.
+  if (
+    parent === undefined ||
+    (parent.type !== "paragraph" &&
+      (parent.type as string) !== "calloutTitle") ||
+    parent.children[0] !== node
+  )
+    return false;
   // A task box is written before it on the line (`* [ ] <br>`).
   const item = parentOf.get(parent) as
     (Node & { children?: Node[] }) | undefined;
