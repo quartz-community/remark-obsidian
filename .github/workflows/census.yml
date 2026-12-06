@@ -165,6 +165,28 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Every minimal form the censuses have shrunk, against its baseline (`fuzz/forms.ts`): about a
+  # minute on a runner. It finds a fixed form failing again; an over-wide rule breaks documents
+  # that passed, which the census ranges above find.
+  forms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          cache: npm
+
+      - run: npm ci
+
+      - name: Forms
+        run: |
+          node --import tsx --conditions=development test/parity/fuzz/forms.ts --families \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
   merge:
     needs: [plan, census]
     if: ${{ !cancelled() }}

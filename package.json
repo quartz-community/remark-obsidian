@@ -37,6 +37,7 @@
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:parity": "vitest run test/parity",
+    "census:quick": "node --import tsx --conditions=development test/parity/fuzz/quick.ts",
     "parity:record": "NODE_OPTIONS=--conditions=development wdio run ./wdio.conf.mts",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
