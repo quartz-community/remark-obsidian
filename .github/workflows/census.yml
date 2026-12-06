@@ -127,7 +127,7 @@ jobs:
     needs: plan
     name: census (${{ matrix.shard.generator }} ${{ matrix.shard.index }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
