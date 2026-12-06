@@ -11,6 +11,7 @@ import { visit } from "unist-util-visit";
 import { legacyHighlightQueue } from "../src/lib/syntax/highlight.js";
 import {
   CONFIGS,
+  drawnOptions,
   invariantViolations,
   shapeOf,
 } from "./parity/fuzz/invariants.js";
@@ -5263,6 +5264,39 @@ describe("census families, round 13 (what round 12 left)", () => {
       ["math", ""],
       ["math", "$"],
     ]);
+  });
+});
+
+describe("an empty callout title's line", () => {
+  // Forms the `owners.ts` triage gave to the callout pass, each a title a removed comment left
+  // empty or holding HTML alone (`keepComments: false`, drawn options of the census). Held with
+  // the check off too: these are the writer's own rules, not the check's repairs.
+  it.each([
+    // A table goes below an `&#x20;` title: on the title line its header row was title text.
+    [305722, ">[!a] %%\nx\n-|\n"],
+    // A title of HTML alone is written behind `&#x20;`: `> [!a] <a>` is an HTML block.
+    [210279, ">[!a] <a>%%%%\n"],
+    // A quote over lines goes below: `strict` reads the title line alone, so it ended there.
+    [36433, ">[!a]%%%%\n>>>\n>>=\n"],
+  ] as const)("drawn %i %j", async (seed, md) => {
+    const options = drawnOptions(seed);
+    expect(await invariantViolations(md, options)).toEqual([]);
+    expect(
+      await invariantViolations(md, { ...options, checkedWriting: false }),
+    ).toEqual([]);
+  });
+
+  it("measures a list without changing its bullet", () => {
+    const format = (md: string) =>
+      String(
+        unified()
+          .use(remarkParse)
+          .use(remarkGfm)
+          .use(remarkObsidian, { preset: "strict" })
+          .use(remarkStringify)
+          .processSync(md),
+      );
+    expect(format("> [!note] - item\n")).toBe("> [!note] * item\n");
   });
 });
 
