@@ -5265,3 +5265,127 @@ describe("census families, round 13 (what round 12 left)", () => {
     ]);
   });
 });
+
+describe("checked writing (checkedWriting)", () => {
+  const format = (md: string, options: RemarkObsidianOptions) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, options)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+
+  // Forms the plain writer could not keep, each repaired by the check: a respelled character,
+  // a pair of them, or an edit at line level.
+  it.each([
+    ["quartz-strict", "**~*a*_*\n"],
+    ["quartz-strict", "[^`]*``*\n"],
+    ["quartz-strict", "*\t ^$$\n\t$$`\n"],
+    ["all-off", "-\n - `\n  \n >\n"],
+  ] as const)(
+    "%s %j: keeps it, and only with the check",
+    async (config, md) => {
+      const options = CONFIGS[config]!;
+      expect(await invariantViolations(md, options)).toEqual([]);
+      expect(
+        await invariantViolations(md, { ...options, checkedWriting: false }),
+      ).not.toEqual([]);
+    },
+  );
+
+  it("leaves output that already reads back right exactly as the plain writer writes it", () => {
+    for (const md of [
+      "# Title\n\nSome *text* with [[link]] and #tag.\n",
+      "> [!note] T\n> body $x$\n",
+      "- [ ] task\n- [x] done\n",
+    ]) {
+      for (const preset of ["legacy", "strict"] as const) {
+        expect(format(md, { preset })).toBe(
+          format(md, { preset, checkedWriting: false }),
+        );
+      }
+    }
+  });
+
+  it("returns a stable respelling: formatting it again changes nothing", () => {
+    const options = CONFIGS["quartz-strict"]!;
+    const once = format("**~*a*_*\n", options);
+    expect(format(once, options)).toBe(once);
+  });
+});
+
+describe("callout body on a lazy line (strict)", () => {
+  it("places a lazy line's `>` where it is, as text", async () => {
+    const md = ">[!a]\n    > \n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const text = findNodes(
+      processor.runSync(processor.parse(md), md),
+      "text",
+    )[0];
+    expect(text.value).toBe(">");
+    expect([text.position.start.offset, text.position.end.offset]).toEqual([
+      10, 11,
+    ]);
+  });
+});
+
+describe("checked writing's read budget", () => {
+  it("re-reads a long text a few times at most, then returns it as written", async () => {
+    const { checkWritten } =
+      await import("../src/lib/mdast/checked-writing.js");
+    const written = `${"a [b] *c* d\n\n".repeat(20_000)}x`;
+    let reads = 0;
+    // A reading that never matches the tree, so every candidate fails.
+    const read = () => {
+      reads += 1;
+      return {
+        type: "root",
+        children: [
+          {
+            type: "paragraph",
+            children: [{ type: "text", value: String(reads) }],
+          },
+        ],
+      } as never;
+    };
+    const tree = { type: "root", children: [] } as never;
+    expect(checkWritten(tree, written, read, () => written)).toBe(written);
+    // The check, then four whole re-reads (`MIN_READS`) for a text past the character budget.
+    expect(reads).toBeLessThanOrEqual(1 + 4 + 1);
+  });
+});
+
+describe("a comment opener after a quote marker with no space (strict)", () => {
+  it("keeps `> x` / `>%%` / `>a%%` one quote, as `legacy` reads it", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = "> x\n>%%\n>a%%\n";
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    expect(tree.children.map((c: any) => c.type)).toEqual(["blockquote"]);
+    expect(tree.children[0].children.map((c: any) => c.type)).toEqual([
+      "paragraph",
+      "comment",
+    ]);
+  });
+
+  it("still ends the quote at a lazy opener", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = "> q\n%%\n";
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    expect(tree.children.map((c: any) => c.type)).toEqual([
+      "blockquote",
+      "comment",
+    ]);
+  });
+});

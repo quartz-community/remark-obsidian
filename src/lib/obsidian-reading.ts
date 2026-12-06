@@ -1097,11 +1097,16 @@ function containerPrefix(
   // A task item's paragraph starts past its box, which is no part of the container's width:
   // `> * [x] a` / `>   %%` read as a lazy opener, and its blank line split the quote in two (a
   // `structure` census family). The box is any one character, as Obsidian's.
+  // A quote's own marker takes one optional space or tab after it, which a line need not spell:
+  // `> x` / `>%%` / `>a%%` is one quote, but the `>%%` line, a column short of `> `, read as a
+  // lazy opener and split the quote in two (`strict`; `legacy` keeps one quote).
   const own =
     container.type === "listItem" &&
     typeof (container as { checked?: unknown }).checked === "boolean"
       ? prefix.replace(/\[[^\]]\][ \t]*$/u, "")
-      : prefix;
+      : container.type === "blockquote"
+        ? prefix.replace(/>[ \t]$/u, ">")
+        : prefix;
   return { quotes: own.split(">").length - 1, width: columns(own) };
 }
 

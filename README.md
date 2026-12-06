@@ -117,6 +117,7 @@ over the preset's value for it.
 | `readsPastEnd`            | off                                   | `root.data.readsPastEnd`, `legacy` only: would a top-level link definition read differently with more lines after the end? Trust `false` only for a part read with its next line attached (see the option's doc)                                                                   |
 | `escapedLineBreaks`       | off                                   | write a `break` back as a trailing backslash rather than a newline, for a chain without `remark-breaks`                                                                                                                                                                            |
 | `bomOffsets`              | off                                   | count a leading byte order mark in positions, so an offset indexes the parsed string; off, they match Obsidian's cache, which leaves it out                                                                                                                                        |
+| `checkedWriting`          | on                                    | when formatting, read the output back and respell a character or two where it would not read as the tree; output that already reads right is unchanged                                                                                                                             |
 
 ## Reading without a processor
 

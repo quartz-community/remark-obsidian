@@ -110,6 +110,7 @@ const QUARTZ_DEFAULT: ChainProfile = {
     positionedBreaks: true,
     escapedLineBreaks: false,
     bomOffsets: false,
+    checkedWriting: true,
   },
   rehypeObsidian: {
     blockReferences: true,
@@ -143,6 +144,7 @@ const ALL_FEATURES: ChainProfile = {
     positionedBreaks: true,
     escapedLineBreaks: false,
     bomOffsets: false,
+    checkedWriting: true,
   },
   rehypeObsidian: {
     blockReferences: true,

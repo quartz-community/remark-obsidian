@@ -2081,6 +2081,109 @@ the way, every family a writer rule for one more spelling. Four instruments, eac
     "about 70 pairs", and round 13's backtick rule are one mechanism. Rounds 5, 6, 11, 12 and 13
     each added a rule to `unescapeFirst` or beside it for one character of it.
 
+**Checked writing: the writer holds its output to the tree** (2026-12-06, `checked-writing.ts`,
+option `checkedWriting`, on by default). The census rounds fixed formatting one spelling at a time,
+and the blame tool showed why the tail never ended: most of it was one question -- does this
+character, written here, open something when read back -- asked per character and per context.
+The reader answers it exactly, so the root writer now asks it. It re-reads its output through the
+processor (`self.runSync(self.parse(text))`, the consumer's own chain) and compares words and
+shape with the tree, using the census's own checks, moved to `src/lib/mdast/shape.ts`
+(`invariants.ts` re-exports them). Where they differ it searches a bounded set of candidates:
+
+1. one ASCII punctuation character respelled (escaped, a character reference, or its escape
+   dropped), within the top-level blocks around the first that differs, nearest the first differing
+   node first, at most 32. On the forms, 94% of single repairs rank within 32 this way, 89% in
+   source order;
+2. pairs: a first among the 12 nearest, a second of the same character or its bracket partner, at
+   most 64. 82 of 83 two-step repairs were `]`+`]`, `]`+`[`, `$`+`$`, `[`+`[` or `*`+`*`;
+3. line-level edits, at most 48: a blank line, a four-column indent, `&#x20;` opening a line or
+   following its quote markers, any other character as a reference.
+
+**A repair is kept only if it is stable**: writing its own reading (plainly, then checked) gives
+it back. Otherwise the plain output. So output that already reads back right is byte-identical,
+and output that does not is either repaired for good or left exactly as before. A rule can no
+longer reach too far: the check changes only what already fails.
+
+- **Feasibility first, outside the plugin:** of 918 open format pairs, a respelling of one or two
+  punctuation characters repaired 459 (the `[^[[]` label group: 146 of 163). Emulated end to end
+  with four format passes, all 459 settled, none oscillated, none gained a failure.
+- **Forms corpus:** 1,236 -> **703** failing pairs, 0 new against `main`; open 951 -> **439**.
+  The decided families barely move (285 -> 264), as expected.
+- **Fingerprints against `main`:** 1 of 93,225 moved, a `legacy` GFM spec example that failed and
+  now passes; 0 new failures.
+- **Cost:** on the parity corpus and referee (10,315 documents) format time is 1.8x the plain
+  writer's under both presets: one extra read. No output differs. The slowest document went from
+  642 ms to 69 ms once the traps below were fixed. Inside the invariant check, 1.0-1.1x: a small
+  cache of readings by text makes formatting the last output again (pass 2, a linter on save)
+  free.
+- **Census (CI, run 47605422445 on `0971180`):** against round 13's baselines: grammar 92 -> **55**, mutant 138 -> **82**, structure 84 -> **65**, pool 219 -> **184**, **0 new**; the baselines are that run's. Its slowest shard took 96 minutes. The two commits after it (the shrinker's focus and the quote fix) passed `census:quick` with 0 new.
+
+Three traps, each found by a measurement that did not add up:
+
+- **The stability check compared text with and without the final line ending.** The root handler's
+  text has none; `stringify`'s does. Every repair was rejected: 0 fixed.
+- **The callout writer writes its body through a root of its own**, and the task writer clears
+  `checked` on the item it is writing. A check run on that inner root saw a tree with `checked`
+  missing. Only the outermost root write is checked now (a depth counter).
+- **The task writer restores `checked` at the END of its node**, so the tree being written spells
+  its keys in another order than a fresh reading. The key compared `JSON.stringify` output, so
+  every task item searched: 25 reads a document, 4-6x the cost, and 18 searches on 100 generated
+  documents that all format right. The key sorts object keys now.
+
+Then three refinements, each measured:
+
+- **Children are compared with adjacent texts merged**, as `shapeOf` reads them. Compared by index,
+  a tree holding the texts `]`, `]` and its reading holding `]]` disagreed from there on, so a
+  repair's own reading started its search elsewhere, found another repair, and the stability
+  check rejected it. Forms 707 -> 703 (6 fixed; 2 the old ordering repaired, both failing on
+  `main`, are no longer found).
+- **A budget in characters re-read**: 400,000, at least four whole re-reads, candidates and the
+  stability check together. A long note paid for every candidate in full: 264 KB of referee
+  documents under `legacy` formatted in 19 s against 0.3 s plain, when one did not read back.
+  0.87 s now; the forms are short and unchanged.
+- **Refused: capping each first respelling at its six nearest seconds**, so one bracket-rich line
+  cannot spend the pair budget: 19 fixed, 22 lost.
+
+Two experiments that did not pay:
+
+- **A bounded search without the stability gate** made 6 forms new: labels are written as spelled,
+  so a repaired text's reading writes differently and the next format found another repair.
+- **The first unbounded search** (up to 400 singles and every pair) took the forms check from 20
+  seconds to 420 and some corpus documents to seconds each.
+
+**What is left, blamed** (`blame.ts`, with the check's own code excluded from coverage: a failing
+run executes the search and a passing one does not, which otherwise dominates every group): 446
+open pairs in 152 groups, and they are now mostly `strict` PARSE questions, not spellings -- a
+callout title over an indented lazy `>` line (41 pairs, span errors; round 3's "title keeps a lazy
+line"), comments in definitions (25), the doubled footnote opener over lines (15), `$$$` fences
+(12 + 12). A punctuation respelling combined with a line edit, or three respellings, would
+repair 21 of the 417 open format pairs, and three respellings none: the writer search is near its ceiling, and the rest is the parse.
+
+One of those closed on the way: **a callout body on a lazy `>` line** (`strict`). The title split
+found the body's start by stripping the next line's quote markers, which on a lazy line are text,
+so `>[!a]` / `····> ` placed the body's `>` at 12-11. Where what the strip ate starts the body text
+itself, the body starts there. Three referee documents' spans move with it (`broad-20261004.json`
+`#152`, `#184`, `#387`), each a tab-indented `> ` line micromark reads lazily, whose text `> …`
+started two characters after its own `>` and now starts at it; strict-measure unchanged. The rest
+of that blame group (41 pairs) is many small causes: comments in callout titles under drawn
+options, definitions around callouts, indented code under a title. Also open:
+`> x` / `>%%` / `>a%% ` under `strict` splits the quote in two (`> [!a]` there leaves an empty
+blockquote spanning 7-6), where `legacy` keeps one quote holding the comment. Two causes. The
+reading pass's rule 5 measured a quote's width with the optional space after its marker, so
+`>%%` read as a lazy opener: fixed (`containerPrefix`; `broad-20261004.json#144` moved with it,
+toward `legacy`). The other is in micromark's own parse, before any pass: with ANY whitespace
+after the closer the flow comment construct no longer continues the quote at the opener's line.
+Ending the construct before that whitespace does not change it, so it is not the whitespace token;
+not found.
+
+**The census's own cost.** Shard by shard against round 13's run, about +15-25%: a failing
+candidate runs the repair search, every format one extra read (the readings cache makes the
+second pass free). Round 13's run already had shards at 80-87 minutes against the 90-minute
+limit (runners differ about 1.7x), and the first full run on checked writing lost three mutant
+shards to it, so the limit is 150 now. The shrinker also passes the family it asks about to
+`invariantViolations` (`focus`, skipping other families' line-ending, render and format checks)
+and keeps each candidate's answer: same minimal forms, a few percent faster.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

@@ -45,7 +45,9 @@ interface Blamed extends Job {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const goldens = path.join(here, "..", "goldens");
-const SOURCE = /\/src\/(?!rp8\/vendor\/)/u;
+// Not the checked writer's own search, which every failing run executes and no passing one does.
+const SOURCE =
+  /\/src\/(?!rp8\/vendor\/|lib\/mdast\/checked-writing\.ts|lib\/mdast\/shape\.ts)/u;
 
 function optionsOf(config: string | number): RemarkObsidianOptions {
   return typeof config === "number"
