@@ -5964,3 +5964,90 @@ describe("a `$$` block keeps a lazy line holding some of its quote markers (stri
     expect(mathOf(md)).toEqual(math);
   });
 });
+
+describe("the pool census's comment and label leftovers (strict)", () => {
+  // Each formats to a fixed point that keeps its tree; each failed on the commit before.
+  const shape = (md: string, config: string): unknown => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS[config]!);
+    const strip = (node: any): unknown =>
+      node.children
+        ? [node.type, ...node.children.map(strip)]
+        : node.type === "text"
+          ? node.value
+          : [node.type, node.label ?? node.value ?? null];
+    return (processor.runSync(processor.parse(md), md) as any).children.map(
+      strip,
+    );
+  };
+  it.each([
+    // A quote's optional space after `>` is no part of its width: the `>%%` line is the quote's,
+    // not a lazy opener that split it (rule 5).
+    ["> [!a]\n>%%\na%%a\n", "strict", ["callout"]],
+    ["> x\n>%%\na%%a\n", "strict", ["blockquote"]],
+    // A comment's tail in a definition split off a container is read as blocks.
+    [
+      ">\n[^a]:a\n%%\n%%a\n",
+      "strict",
+      ["blockquote", "footnoteDefinition", "comment", "paragraph"],
+    ],
+    // A no-break space after a closer is text, as `legacy` reads it.
+    [">%%\n>%% \n", "strict", ["blockquote"]],
+  ])("%j (%s) holds %j", async (md, config, top) => {
+    expect((shape(md, config) as unknown[][]).map((node) => node[0])).toEqual(
+      top,
+    );
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+
+  it("ends the quote's comment at its closer, before a no-break space", () => {
+    expect(shape(">%%\n>%% \n", "strict")).toEqual([
+      ["blockquote", ["comment"], ["paragraph", " "]],
+    ]);
+  });
+
+  it.each([
+    // A tail's link definition of `^1` leaves `[^1]` as text, as it leaves `[foo]`.
+    ["[^1]\n%%\n%%[ ^1]:a\n", "quartz-strict", [["paragraph", "[^1]"]]],
+    // A definition inside a comment defines nothing: the reference micromark linked to it is
+    // text, or under `bareFootnoteRefs` a footnote reference.
+    ["+ %%\n>[ ^note]:a\n\n[^note]\n", "strict", [["paragraph", "[^note]"]]],
+    [
+      "+ %%\n>[ ^note]:a\n\n[^note]\n",
+      "quartz-strict",
+      [["paragraph", ["footnoteReference", "note"]]],
+    ],
+    // A second split label after a rejoined one is rejoined too.
+    [
+      "[^%%%%]  \n[^_a_]\n",
+      "quartz-strict",
+      [
+        [
+          "paragraph",
+          ["footnoteReference", "%%%%"],
+          ["break", null],
+          ["footnoteReference", "_a_"],
+        ],
+      ],
+    ],
+  ])("%j (%s)", async (md, config, paragraphs) => {
+    const found = (shape(md, config) as unknown[][]).filter(
+      (node) => node[0] === "paragraph",
+    );
+    expect(found).toEqual(paragraphs);
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+
+  it("writes a strict shortcut reference whose text the writer escapes with its raw label", async () => {
+    const md = "[^a$]\n\n[\n^a$]:a\n";
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!)
+      .use(remarkStringify);
+    expect(String(await processor.process(md))).toMatch(/^\[\^a\$\]\n/u);
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});

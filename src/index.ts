@@ -828,6 +828,63 @@ function undefinedReferencesTransform(tree: Root, source: string): void {
   });
 }
 
+/**
+ * Every link reference to a label no definition outside a comment holds, as written. micromark
+ * resolves references against every definition it reads, and a comment pass can then take the
+ * definition into a comment, where it defines nothing: `+ %%` / `>[ ^note]:a` / blank /
+ * `[^note]` linked `[^note]` to a definition `itemCommentLazy` absorbed, and once formatted the
+ * reference was text. A label written with its own text only (`[^note]`, `[a][b]`) goes back to
+ * that text, or under `bareFootnoteRefs` a `[^x]` to the footnote reference that option reads;
+ * one holding other nodes is left, being rarer than this pass is worth.
+ */
+function uncommentedLinkReferencesTransform(
+  tree: Root,
+  source: string,
+  bareFootnoteRefs: boolean,
+): void {
+  const defined = new Set<string>();
+  visit(tree, (node) => {
+    if (node.type === ("comment" as never)) return SKIP;
+    if (node.type === "definition") defined.add(node.identifier);
+    return undefined;
+  });
+  visit(tree, (node, index, parent) => {
+    if (node.type === ("comment" as never)) return SKIP;
+    if (node.type !== "linkReference" && node.type !== "imageReference") {
+      return undefined;
+    }
+    if (parent === undefined || index === undefined) return undefined;
+    if (defined.has(node.identifier)) return undefined;
+    const children = (node as { children?: Node[] }).children ?? [];
+    if (children.some((child) => child.type !== "text")) return undefined;
+    const from = node.position?.start?.offset;
+    const to = node.position?.end?.offset;
+    if (from === undefined || to === undefined) return undefined;
+    const written = source.slice(from, to);
+    const label = /^\[\^([^\s\]]+)\]$/u.exec(written)?.[1];
+    if (
+      bareFootnoteRefs &&
+      node.type === "linkReference" &&
+      label !== undefined &&
+      !label.includes("\\")
+    ) {
+      parent.children.splice(index, 1, {
+        type: "footnoteReference",
+        identifier: label.toLowerCase(),
+        label,
+        position: node.position,
+      } as RootContent as never);
+      return index + 1;
+    }
+    parent.children.splice(index, 1, {
+      type: "text",
+      value: decodeString(written),
+      position: node.position,
+    } as never);
+    return index + 1;
+  });
+}
+
 export default function remarkObsidian(
   userOpts?: RemarkObsidianOptions,
 ): undefined | ((tree: Root, file: any) => void) {
@@ -1322,9 +1379,15 @@ export default function remarkObsidian(
     // definition's lazy continuation under a container splits off as root blocks, an unclosed
     // `%%` in a quote or list item takes the lines below it, and a paragraph directly under an
     // empty definition is that definition's.
-    definitionLazySplitTransform(tree, String(file), (markdown) =>
-      self.parse(markdown),
-    );
+    // The comment-tail pass ran above, before this split existed: a closer's tail in a split-off
+    // comment (`>` / `[^a]:a` / `%%` / `%%a`) is read as blocks here, as it was there.
+    definitionLazySplitTransform(tree, String(file), (markdown) => {
+      const fragment = self.parse(markdown);
+      if (opts.comments && opts.keepComments) {
+        commentTailTransform(fragment, markdown, reparse);
+      }
+      return fragment;
+    });
     if (opts.comments) quoteCommentLazyTransform(tree, String(file));
     if (opts.comments) itemCommentLazyTransform(tree, String(file));
     definitionLazyTransform(tree, String(file));
@@ -1451,6 +1514,13 @@ export default function remarkObsidian(
     // every format wrote it back as text (3 corpus documents, `probes#506` among them).
     if (!opts.bareFootnoteRefs)
       undefinedReferencesTransform(tree, String(file));
+    if (opts.comments) {
+      uncommentedLinkReferencesTransform(
+        tree,
+        String(file),
+        opts.bareFootnoteRefs,
+      );
+    }
     // After every pass that can rewrite a callout title's children.
     if (opts.callouts) syncCalloutTitlesTransform(tree);
     // Again, last: the callout pass re-reads a title's text and builds a comment again
