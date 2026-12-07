@@ -430,6 +430,45 @@ function attentionAround(want: Node, got: Node): Node[] {
   return out;
 }
 
+/** A character reference to ASCII punctuation opening a line. */
+const LEADING_REFERENCE = /^&#x(2[1-9A-F]|3[A-F]|40|5[B-F]|60|7[B-E]);/u;
+
+/**
+ * The quote's lines from `at` on written lazily, without `quote`, up to a line holding nothing
+ * past it: a callout title or paragraph read over lazy lines keeps them only when they are
+ * lazy. With `decode`, a reference opening such a line is written as its character, and only a
+ * text where one was is returned: the writer encodes a line's first `=` so it cannot underline,
+ * which a lazy line cannot do, and the reference blocks a highlight's closer there.
+ */
+function lazyFrom(
+  text: string,
+  at: number,
+  quote: string,
+  decode: boolean,
+): string | undefined {
+  if (at === 0) return undefined;
+  let decoded = false;
+  let out = text.slice(0, at);
+  let line = at;
+  while (line < text.length && text.startsWith(quote, line)) {
+    const end = text.indexOf("\n", line);
+    const stop = end === -1 ? text.length : end;
+    let rest = text.slice(line + quote.length, stop);
+    if (rest.trim() === "") break;
+    const reference = decode ? LEADING_REFERENCE.exec(rest) : null;
+    if (reference) {
+      rest =
+        String.fromCodePoint(parseInt(reference[1]!, 16)) +
+        rest.slice(reference[0].length);
+      decoded = true;
+    }
+    out += rest + (end === -1 ? "" : "\n");
+    line = end === -1 ? text.length : end + 1;
+  }
+  if (line === at || decode !== decoded) return undefined;
+  return out + text.slice(line);
+}
+
 /**
  * Edits at line level, for what no punctuation spells: a blank line at a line ending (ending a
  * container or a lazy continuation), or one spelled with the next line's quote markers (ending a
@@ -439,7 +478,7 @@ function attentionAround(want: Node, got: Node): Node[] {
  * formula's closing line kept past a block start inside the quote), a
  * line's indent dropped (an HTML block keeps its indent in its value, which written after a list
  * puts it in the last item) or one space wider (which moves a nested list's content column), and any other character written as a reference (a tag's letter, a
- * space at an emphasis edge). On the census forms the punctuation search left, these repaired
+ * space at an emphasis edge), and the quote's lines from here on written lazily (`lazyFrom`). On the census forms the punctuation search left, these repaired
  * 101 of 514.
  */
 function lineEdits(text: string, from: number, to: number): Respelling[] {
@@ -505,6 +544,10 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           character,
           text: `${text.slice(0, end)}    ${text.slice(end)}`,
         });
+        for (const decode of [false, true]) {
+          const lazy = lazyFrom(text, at, quote, decode);
+          if (lazy !== undefined) out.push({ at, character, text: lazy });
+        }
       }
     }
     if (

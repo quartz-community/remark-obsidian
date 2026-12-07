@@ -5805,3 +5805,17 @@ describe("a comment's tail opener read after the lazy lines settle (strict)", ()
     expect(deepest.children.map((c: any) => c.type)).toEqual(["paragraph"]);
   });
 });
+
+describe("checked writing writes a callout title's lazy lines lazily (strict)", () => {
+  // A title whose highlight closes on a lazy `===` line holds those lines; written with `> `
+  // on each, the title is its first line alone and the highlight breaks. Written lazily, with
+  // the line's `=` no longer encoded (a lazy line underlines nothing), it reads back.
+  it.each([
+    ">[!a] ==.\n^\n===\n",
+    ">[!a] ===\n!\n===\n",
+    ">[!>] ==]\nx\n===\n",
+    ">[!a]\t==a\nt\n===\n",
+  ])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});
