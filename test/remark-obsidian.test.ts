@@ -5707,3 +5707,29 @@ describe("checked writing indents four columns after quote markers", () => {
     },
   );
 });
+
+describe("checked writing respells a strikethrough or a code fence", () => {
+  // A bare footnote label holding `~~` or backticks pairs with the strikethrough or code after
+  // it once those are written as upstream spells them; `~x~` and a wider fence do not pair.
+  it.each(["[^~~]~]~\n", "[^\\``]`` ``\n", "- [^~~[link](u)~]~\n"])(
+    "%j",
+    async (md) => {
+      expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+        [],
+      );
+    },
+  );
+
+  it("keeps a table cell's code pipe escaped, as GFM's handler does", () => {
+    const md = "| f\\|oo  |\n| ------ |\n| b `\\|` az |\n";
+    const written = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(written).toContain("`\\|`");
+  });
+});

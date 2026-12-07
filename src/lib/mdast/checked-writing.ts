@@ -371,8 +371,9 @@ function search(
 }
 
 /**
- * The emphasis and strong nodes of the tree's top-level blocks around the first one whose
- * reading differs, in document order.
+ * The nodes of the tree's top-level blocks around the first one whose reading differs that the
+ * writer can spell another way, in document order: emphasis and strong (markers turned round),
+ * strikethrough (`~` for `~~`, `strict`) and code (a wider fence; `respelled-to-markdown.ts`).
  */
 function attentionAround(want: Node, got: Node): Node[] {
   const blocks = (want as Parent).children ?? [];
@@ -392,7 +393,14 @@ function attentionAround(want: Node, got: Node): Node[] {
     .reverse();
   while (pending.length > 0) {
     const node = pending.pop()!;
-    if (node.type === "emphasis" || node.type === "strong") out.push(node);
+    if (
+      node.type === "emphasis" ||
+      node.type === "strong" ||
+      node.type === "delete" ||
+      node.type === "inlineCode"
+    ) {
+      out.push(node);
+    }
     const kids = (node as Parent).children;
     if (kids)
       for (let at = kids.length - 1; at >= 0; at--) pending.push(kids[at]!);

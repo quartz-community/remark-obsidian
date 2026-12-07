@@ -250,7 +250,8 @@ function holdsStar(node: Node): boolean {
  * `_` first for `*`. Empty except while the checked writer tries a candidate
  * (`checked-writing.ts`): a run of adjacent attention needs each marker chosen against its
  * neighbours' (`**a**_]_**b**` needs `**` first so the emphasis can take `_`), which no rule per
- * node follows.
+ * node follows. Strikethrough and code in the set are spelled another way too
+ * (`respelled-to-markdown.ts`).
  */
 export const flippedAttention = new Set<Node>();
 

@@ -81,6 +81,7 @@ import { emptyDeleteToMarkdown } from "./lib/mdast/empty-delete-to-markdown.js";
 import { autolinkLiteralToMarkdown } from "./lib/mdast/autolink-literal-to-markdown.js";
 import { quoteBeforeLazyToMarkdown } from "./lib/mdast/quote-before-lazy-to-markdown.js";
 import { htmlTailToMarkdown } from "./lib/mdast/html-tail-to-markdown.js";
+import { respelledToMarkdown } from "./lib/mdast/respelled-to-markdown.js";
 import { linkReferenceToMarkdown } from "./lib/mdast/link-reference-to-markdown.js";
 import { frontmatterTailTransform } from "./lib/frontmatter-tail.js";
 import { frontmatterUnclosedTransform } from "./lib/frontmatter-unclosed.js";
@@ -837,6 +838,9 @@ export default function remarkObsidian(
   if (preset === "strict") {
     data.toMarkdownExtensions.push(quoteBeforeLazyToMarkdown());
   }
+  data.toMarkdownExtensions.push(
+    respelledToMarkdown({ strict: preset === "strict" }),
+  );
   data.toMarkdownExtensions.push(
     textToMarkdown(
       opts.tags,
