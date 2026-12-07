@@ -5644,3 +5644,20 @@ describe("a shortcut reference's label as spelled (strict)", () => {
     },
   );
 });
+
+describe("a highlight's closer guard leaves code alone", () => {
+  // Inside a code span neither reader closes the highlight, and `&#x3D;` there is literal text.
+  it.each(["legacy", "strict"] as const)("%s", async (config) => {
+    const md = "==` ==`==\n";
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+    const written = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS[config]!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(written).toBe(md);
+  });
+});
