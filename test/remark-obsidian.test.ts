@@ -6115,3 +6115,37 @@ describe("a multi-line comment opening a later line of a paragraph ends it (stri
     expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
   });
 });
+
+describe("a bare `$$` on a list item's last line is text, blank quote lines after it or not (strict)", () => {
+  // Obsidian 1.15.0 (live, Reading view): `>2) $$` / `>    $$` / `>    $$` / `>` renders one
+  // formula and the text `$$`; `legacy` agrees. A sibling item after a blank line keeps it a
+  // block, and so does a plain quote's own blank `>` line.
+  const mathOf = (md: string): string[] => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const found: string[] = [];
+    visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+      if (node.type === "math") found.push(`math:${node.value}`);
+      if (node.type === "text" && node.value.includes("$")) {
+        found.push(`text:${node.value}`);
+      }
+    });
+    return found;
+  };
+  it.each([
+    [">2) $$\n>    $$\n>    $$\n>\n", ["math:", "text:$$"]],
+    ["> - $$\n>   $$\n>   $$\n>\n", ["math:", "text:$$"]],
+    ["> - [x] $$\n>   $$\n>   $$\n>\n", ["math:", "text:$$"]],
+    ["2) [x] $$\n    $$\n    $$\n\n", ["math:", "text:$$"]],
+    // Controls: a sibling item follows, a plain quote, the root.
+    ["- $$\n  $$\n  $$\n\n- b\n", ["math:", "math:"]],
+    ["> $$\n> $$\n> $$\n>\n", ["math:", "math:"]],
+    ["$$\n$$\n$$\n\n", ["math:", "math:"]],
+    // A `$$` closing a span over a blank line stays its closer.
+    ["1. a\n    *  $$\n      Text\n\n       $$\n\n", ["math:Text"]],
+  ])("%j", (md, expected) => {
+    expect(mathOf(md)).toEqual(expected);
+  });
+});

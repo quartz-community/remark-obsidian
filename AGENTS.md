@@ -2505,6 +2505,37 @@ paragraph at a multi-line comment straight after a line ending (a text ending in
 1131, 1363, 1581, 2623 and 2824 under both strict profiles), none failing before or after, each
 closer to `legacy` by node sequence; strict-measure unchanged.
 
+**Expanding the failing forms, and the one family it showed** (2026-12-07). After #108, 171
+forms pairs failed in groups of six at most. Each was expanded into neighbours (context wraps:
+a quote, a list item, a definition, a callout, a paragraph either side; doubled lines; 80 one-
+or two-character edits), and every neighbour still failing its kind was shrunk and generalized
+(`.scratch/expand.mts`, 14 shards, about two minutes): 13,635 variants, 4,819 still failing, 1,976
+shrunk. Linking originals whose variants generalize alike, wrappers stripped, the 90 distinct
+forms made 74 components, the largest three: each cause is robust (a third of its neighbours
+fail) but local. One component was a rule, settled live:
+
+- **A bare `$$` on a list item's last line is text even with blank quote lines after it.**
+  `>2) $$` / `>    $$` / `>    $$` / `>` renders one formula and the text `$$` in 1.15.0, as do
+  `> - $$` and `> - [x] $$` spellings and `2) [x] $$` / `    $$` / `    $$` / blank; `legacy`
+  agrees on all. A sibling item after the blank line keeps it a block (`- $$` / `··$$` / `··$$` /
+  blank / `- b`), and so does a plain quote's own blank `>` line (`> $$` / `>`). `strict` read
+  two formulas: `lastLineMathOpener` skipped any node spanning more than its line, and the block
+  micromark opens runs on over the blank lines; and it took a list item's end from micromark,
+  past them. Over blank lines it now takes only an opener: a `$$` after an unpaired one above
+  closes that span (`fuzz-20261003.json#1568`, its first `$$` neutralized a round earlier, so
+  counted in its placeholders), and the first version without that guard lost the formula there.
+  Forms 171 -> **163** (8 fixed, 0 new); against `main`, 55 of 93,225 fingerprints moved (27
+  referee documents under both strict profiles, one `structure` seed), none failing before or
+  after: 12 closer to `legacy` by node sequence, none further, 15 the same, each an empty
+  formula `legacy` reads as text (`fuzz-20261003.json#162`, `#583`, `#734`, `#1017` read).
+  strict-measure unchanged.
+
+The rest stay single shapes: single-dollar formulas holding `$$` (no escape exists inside a
+formula), the inline-footnote bracket balancer meeting a wikilink whose target ends in `\`
+(`^[[[[[]]]][[\]]]]`, both presets), and remark-parse 8 quirks such as an HTML block's column
+in a list item. CommonMark laziness also stays: `>2) $$` / `····$$` / `>····$$` / `>` is one
+quote's paragraph under `strict`, where Obsidian ends the quote.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
