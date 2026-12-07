@@ -2489,6 +2489,10 @@ no family now. Forms 229 -> **171** (58 fixed, 0 new, nothing left by decision);
 `recorded-facts.json#188` and `#190`, under both profiles), every one failing the span check
 before and none after; recorded cases, definitions and references unchanged.
 
+Census (CI, run 47918013414 on `5a5c9d1`, after #107 and #108) against run 47871939352's
+baselines: grammar 16, mutant 29 and structure 29 unchanged, pool 74 -> **25**, **0 new**; the
+pool baseline is that run's.
+
 **A comment opening a later line of a paragraph ends it** (`comment-hoist.ts`, `strict`). Asked
 of 1.15.0's cache, eight probes: `x` / `%%` / `a%%a` is a paragraph, a comment and a paragraph
 (sections 0-1, 2-8, 8-9), and so are `x` / `%%` / `hid` / `b%%c`, `x` / `%%` / `a%% c` and
