@@ -807,7 +807,12 @@ function lastLineMathOpener(
   const position = node.position;
   if (!position || position.start.offset === undefined) return [];
   const line = position.start.line;
-  if (endLine(position.end) !== line) return [];
+  // The block micromark opens runs on over blank lines after it, a quote's `>` included, which
+  // are no line of its own.
+  const spansBlank = endLine(position.end) !== line;
+  for (let after = line + 1; after <= endLine(position.end); after += 1) {
+    if (!/^[ \t>]*$/u.test(lines.text[after - 1] ?? "")) return [];
+  }
   const start = position.start.offset - (lines.starts[line - 1] ?? 0);
   // Text after the `$$` too: `$` / `$$a` closes the formula on its first `$` and leaves `$a` as
   // text, as `legacy` reads it (1.15.0, live), where micromark opened a block holding `a`. Not
@@ -816,12 +821,22 @@ function lastLineMathOpener(
     return [];
   }
   // The note's last line, past which no line ending stands, or the container's.
+  let hostEnd =
+    host.position === undefined
+      ? 0
+      : Math.min(endLine(host.position.end), (nextItem ?? Infinity) - 1);
+  // A list item's blank lines after it are no part of it unless a sibling item follows: the
+  // block micromark opens there runs on over a quote's blank `>` line, but `>2) $$` / `>    $$` /
+  // `>    $$` / `>` holds one formula and then the text `$$` in Obsidian (live, 1.15.0; `legacy`
+  // agrees), where `- $$` / `··$$` / `··$$` / blank / `- b` holds two formulas. A plain quote's
+  // blank `>` line is its own content: `> $$` / `>` is math.
+  if (host.type === "listItem" && nextItem === undefined) {
+    while (hostEnd > line && /^[ \t>]*$/u.test(lines.text[hostEnd - 1] ?? "")) {
+      hostEnd -= 1;
+    }
+  }
   const last =
-    host.type === "root"
-      ? line === lines.text.length
-      : host.position !== undefined &&
-        Math.min(endLine(host.position.end), (nextItem ?? Infinity) - 1) ===
-          line;
+    host.type === "root" ? line === lines.text.length : hostEnd === line;
   if (!last) return [];
   // Still able to close a formula opened above: `$` / `··$$` holds `\n··$` in Obsidian, and
   // `+ $` / `··$$` holds `\n` (1.15.0, live). Not where the block above holds an unpaired `$$`
@@ -831,6 +846,11 @@ function lastLineMathOpener(
   const above = before
     ? lines.text.slice(before.start.line - 1, endLine(before.end)).join("\n")
     : "";
+  // Over blank lines, only an opener: a `$$` after an unpaired one above closes that span
+  // (`*··$$` / `······Text` / blank / `·······$$` is one formula in `legacy`, its first `$$`
+  // neutralized a round earlier, so counted in its placeholders too).
+  const fences = above.match(/[$\uE004\uE006]{2}/gu)?.length ?? 0;
+  if (spansBlank && fences % 2 === 1) return [];
   // Nor where the line above is lazy: Obsidian reads `>$$` / `⇥$^` / `>··$$` and `>[` /
   // `[^3]:$$` / `>··$$` as text (live).
   const lead = (text: string) => /^[ \t>]*/u.exec(text)![0].replace(/\s/gu, "");
