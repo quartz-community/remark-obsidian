@@ -2433,6 +2433,10 @@ profiles), none failing before or after; strict-measure unchanged. Of the 41 see
 closer to `legacy` by node counts and 8 went further, each of those read: the block they hold
 now matches `legacy`, the distance is CommonMark structure elsewhere in the seed.
 
+Census (CI, run 47871939352 on `6b03e31`, after #100-#105) against the baselines of run
+47773107659: grammar 51 -> **16**, mutant 69 -> **29**, structure 38 -> **29**, pool 93 -> **74**,
+**0 new**; the baselines are that run's.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
