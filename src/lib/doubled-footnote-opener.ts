@@ -1,7 +1,7 @@
 import type { Root, RootContent, Text } from "mdast";
 import type { Node } from "unist";
 import { SKIP, visit } from "./visit.js";
-import { insideAutolink } from "./footnote-bare.js";
+import { insideAutolink, tailAfter } from "./footnote-bare.js";
 import { decodeString } from "micromark-util-decode-string";
 import { paragraphSlice } from "./line-map.js";
 
@@ -157,8 +157,18 @@ export function doubledFootnoteOpenerTransform(
 
       const replacement: RootContent[] = [reference];
       // Anything the inline footnote covered past the reference's closer is content
-      // again, which is what keeps `](` in `][^[^1]](`.
-      if (noteEnd > closeAt + 1) {
+      // again, which is what keeps `](` in `][^[^1]](`. As parsed: rebuilt as one text slice,
+      // it lost every construct there (`[^[[a] | !\[\[*[[t]]*]]` kept `*[[t]]*` as text, which
+      // the writer could not spell back, `quartz-strict`).
+      const kept = contentAfter(
+        (kids[index] as { children?: RootContent[] }).children ?? [],
+        closeAt + 1,
+        noteEnd,
+        source,
+      );
+      if (kept) {
+        replacement.push(...kept);
+      } else if (noteEnd > closeAt + 1) {
         replacement.push({
           type: "text",
           value: decodeString(
@@ -174,4 +184,58 @@ export function doubledFootnoteOpenerTransform(
       if (before.value === "") kids.splice(index - 1, 1);
     }
   });
+}
+
+/**
+ * The inline footnote's children from source offset `from` on, then its closing `]` as text:
+ * what lies past a reference's closer, as parsed. A text crossing `from` keeps its part after
+ * it. Undefined where a node other than text crosses `from`, or a child is unplaced, and the
+ * caller slices the source instead.
+ */
+function contentAfter(
+  inner: readonly RootContent[],
+  from: number,
+  noteEnd: number,
+  source: string,
+): RootContent[] | undefined {
+  // The note's own `]` is the reference's closer: nothing lies past it.
+  if (noteEnd <= from) return [];
+  if (source[noteEnd - 1] !== "]") return undefined;
+  const out: RootContent[] = [];
+  for (const child of inner) {
+    const start = child.position?.start?.offset;
+    const end = child.position?.end?.offset;
+    if (start === undefined || end === undefined || end > noteEnd - 1) {
+      return undefined;
+    }
+    if (end <= from) continue;
+    if (start >= from) {
+      out.push(child);
+      continue;
+    }
+    if (child.type !== "text") return undefined;
+    out.push({
+      type: "text",
+      value: tailAfter(child, from, end, source),
+      position: {
+        start: { line: 0, column: 1, offset: from },
+        end: { ...child.position!.end },
+      },
+    } as Text);
+  }
+  const last = out.at(-1);
+  if (last?.type === "text" && last.position?.end?.offset === noteEnd - 1) {
+    last.value += "]";
+    last.position!.end = { line: 0, column: 1, offset: noteEnd };
+  } else {
+    out.push({
+      type: "text",
+      value: "]",
+      position: {
+        start: { line: 0, column: 1, offset: noteEnd - 1 },
+        end: { line: 0, column: 1, offset: noteEnd },
+      },
+    } as Text);
+  }
+  return out;
 }
