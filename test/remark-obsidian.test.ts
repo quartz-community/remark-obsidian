@@ -5872,3 +5872,24 @@ describe("legacy whitespace opening emphasis before a tag", () => {
     },
   );
 });
+
+describe("a reference opener before an inline footnote keeps what follows its label (quartz-strict)", () => {
+  // `[^` before `^[` is a reference, and what the inline footnote held past the label's `]` is
+  // content again. Rebuilt as one text slice it lost every construct there, which the writer
+  // could not spell back.
+  it.each([
+    "[^[[a] | ![[_[[t]]_]]\n",
+    "> > [^[[target]![[\\~~del~~]] ​[[a#h\na#h]]\n",
+  ])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+
+  // Controls: an empty note ends on the label's own `]`, which is the reference's closer.
+  it.each(["[^[]\\^[]\n", "[^[]^[[]\n", "[\\[^[]]()\n"])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+});

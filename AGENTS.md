@@ -2382,6 +2382,18 @@ against both presets' trees and spellings; only one is still a decision.
 `decided.ts` holds the spec 215 family alone. Forms 289 -> **278** (11 fixed, 0 new; 220 open,
 58 decided).
 
+**The bare-label group, first cause: the doubled opener's tail** (`quartz-strict`). `owners.ts`
+on `396932f` still put 38 open pairs on `bareFootnoteRefTransform`, but the tree was already flat
+when it ran: `doubledFootnoteOpenerTransform` (`[^` before an inline footnote's `^[` is a
+reference) rebuilt what the note held past the label's `]` as one decoded source slice, so
+`[^[[a] | ![[_[[t]]_]]` kept `*[[t]]*` as text and its escaped spelling read back flat. It now
+keeps the note's children past the closer as parsed (a text crossing it keeps its rest, the
+note's `]` becomes text), and falls back to the slice where a non-text node crosses it. The
+first version counted an empty note's `]`, which is the reference's own closer, twice: 37 new
+forms and 557 moved fingerprints, all gone with that case. Forms 278 -> **255** (23 fixed, 0
+new); 0 of 93,225 fingerprints moved. The owners tool names the pass whose stand-down hides a
+failure, not the pass that makes it: read the tree before the named pass first.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

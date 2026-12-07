@@ -574,7 +574,7 @@ function bracketLabelReferences(tree: Root, source: string): void {
  * has them removed; `alignToSource` says where in it `from` falls. A sibling that is not text,
  * or does not align, falls back to the slice decoded as micromark decodes text.
  */
-function tailAfter(
+export function tailAfter(
   sibling: Node | undefined,
   from: number,
   to: number,
