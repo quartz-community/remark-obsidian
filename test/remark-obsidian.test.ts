@@ -5577,3 +5577,29 @@ describe("a comment opener after a quote marker with no space (strict)", () => {
     ]);
   });
 });
+
+describe("adjacent texts are merged (strict)", () => {
+  // The reference pass left `$` and `~` as two texts where the escaped spelling reads one `$~`;
+  // the writer escapes each text against its own characters, so the two spellings wrote each
+  // other and formatting found no fixed point.
+  it("leaves no adjacent texts after a bare reference", () => {
+    const md = "[^$$[]$~\n";
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS["quartz-strict"]!);
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    expect(
+      tree.children[0].children.map((c: any) => [c.type, c.value]),
+    ).toEqual([
+      ["footnoteReference", undefined],
+      ["text", "$~"],
+    ]);
+  });
+
+  it("formats to a fixed point", async () => {
+    expect(
+      await invariantViolations("[^$$[]$~\n", CONFIGS["quartz-strict"]!),
+    ).toEqual([]);
+  });
+});
