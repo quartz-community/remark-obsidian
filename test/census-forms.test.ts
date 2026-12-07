@@ -90,21 +90,12 @@ describe("census forms corpus", () => {
 describe("families left by decision (fuzz/decided.ts)", () => {
   const strict = CONFIGS.strict!;
   const legacy = CONFIGS.legacy!;
-  const words = ["format: changes the words"];
   it.each([
-    [">[!a] ==a\na\n===\n", words, strict, "callout title over lazy setext"],
     [
       "[a]:a\na\n-\n",
       ["span: SIBLINGS OVERLAP"],
       strict,
       "setext under a link definition (spec 215)",
-    ],
-    ["*_**_ *\n", words, legacy, "legacy nested emphasis stacks"],
-    [
-      ">>%%\n>a\na\n=\n",
-      words,
-      { ...strict, parseComments: false },
-      "lazy comment in nested quotes, comments unparsed",
     ],
   ])("%j is %s's", (markdown, kinds, options, family) => {
     expect(decidedFamily(markdown, kinds, options)).toBe(family);
@@ -112,11 +103,7 @@ describe("families left by decision (fuzz/decided.ts)", () => {
 
   // Controls: each family's shape one step away, which stays open.
   it.each([
-    ["> [!a] a\n> a\n> ===\n", words, strict], // not lazy
     ["[a]:a\na\n-\n", ["span: SIBLINGS OVERLAP"], legacy], // legacy
-    ["*_**_ *\n", words, strict], // strict
-    ["*a*[b]_c_\n", words, legacy], // a construct besides attention
-    [">>%%\n>a\na\n=\n", words, strict], // comments parsed
   ])("%j stays open", (markdown, kinds, options) => {
     expect(decidedFamily(markdown, kinds, options)).toBeUndefined();
   });

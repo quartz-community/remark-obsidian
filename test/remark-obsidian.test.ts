@@ -5819,3 +5819,56 @@ describe("checked writing writes a callout title's lazy lines lazily (strict)", 
     expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
   });
 });
+
+describe("a lazy comment in nested quotes holds what it swallows whole (strict)", () => {
+  // `quoteCommentLazy` moves the blocks below a `>>%%` opener into the comment, and micromark's
+  // block can run past the pass's bound (a paragraph over a lazy `=`, an unclosed `$$`). The
+  // comment and its quotes end where the block does. Before, they ended at the bound: with
+  // comments unparsed a child ended after its parent, and parsed, the comment was rebuilt from
+  // the bound and formatting dropped the rest of the block's text.
+  it.each([">>%%\n$$\n", ">>%%\n>a\na\n=\n", ">>%%\n    >\n    >\n    \n"])(
+    "keeps spans inside the comment, comments unparsed: %j",
+    async (md) => {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS.strict!,
+          parseComments: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([
+    [">>%%\n>a\na\n=\n", "> > %%\n> > a\n> > a\n> > =%%\n"],
+    [
+      ">>%%\n       > > $$\n       > > a\n       > > $$\n\n       > $$\n       > zz\n       > $$\n",
+      "> > %%\n> > $$\n> > a\n> > $$\n> >\n> > $$\n> > zz\n> > $$%%\n",
+    ],
+  ])("formats %j without dropping text", (md, written) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!)
+      .use(remarkStringify);
+    expect(
+      String(
+        processor.stringify(
+          processor.runSync(processor.parse(md), md) as any,
+          md,
+        ),
+      ),
+    ).toBe(written);
+  });
+});
+
+describe("legacy whitespace opening emphasis before a tag", () => {
+  // Dropped where the emphasis opened a line, since `* #a*` there is a list item. A first child
+  // of other attention opens no line (a marker stands before it), and emphasis the checked
+  // writer turns round to `_` makes no item, so both keep it.
+  it.each(["*****_* #a*_\n", "**b\n\t*\t#b***\n", "a\n_ #a_\n", "*_**_ *\n"])(
+    "%j",
+    async (md) => {
+      expect(await invariantViolations(md, CONFIGS.legacy!)).toEqual([]);
+    },
+  );
+});
