@@ -5893,3 +5893,17 @@ describe("a reference opener before an inline footnote keeps what follows its la
     );
   });
 });
+
+describe("a footnote label's open `$` run pairs with a run as long (quartz-strict)", () => {
+  // micromark closes a `$$` only with `$$`: `[^$$[[t]]$$]` holds the label `$$[[t`, whose run
+  // pairs with the text's `$$`. Escaped, the label's run paired with the next line's and lost
+  // that formula.
+  it.each([
+    "[^$$[[t]]$$]\n$$y$$\n",
+    "> > [^$$[[target]]$$]\n> > $$y^2$$ [[a#h]]\n",
+  ])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+});
