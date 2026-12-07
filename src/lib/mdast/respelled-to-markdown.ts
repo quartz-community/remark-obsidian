@@ -1,0 +1,83 @@
+import type { Delete, InlineCode, Parents } from "mdast";
+import type { Handle, Info, Options, State } from "mdast-util-to-markdown";
+import { defaultHandlers } from "mdast-util-to-markdown";
+import { flippedAttention } from "./attention-to-markdown.js";
+
+/**
+ * Two more spellings the checked writer can try (`checked-writing.ts`), through the same set as
+ * attention markers turned round (`flippedAttention`). Written plainly, both handlers give what
+ * upstream's do.
+ *
+ * - A strikethrough with one `~` on each side (`strict` only: GFM reads `~x~`, remark-parse 8
+ *   does not). `[^~~]~]~`, a bare reference to `~~` then a strikethrough, was written
+ *   `[^~~]~~]~~`, whose `~~` pairs with the label's.
+ * - A code span fenced one backtick wider than upstream chooses. ``[^\``]`` ``, a bare
+ *   reference then the code ` `, was written with a fence of one, which pairs with the label's
+ *   backticks.
+ */
+export function respelledToMarkdown(options: {
+  readonly strict: boolean;
+}): Options {
+  // `mdast-util-gfm-strikethrough`'s handler (lib/index.js, `handleDelete`), which
+  // `mdast-util-to-markdown` writes through its `attention` hook, with the flip there.
+  const strikethrough = ((
+    node: Delete,
+    _parent: Parents | undefined,
+    state: State,
+    info: Info,
+  ) => {
+    const tracker = state.createTracker(info);
+    const sequence = state.stack.includes("strikethrough" as never)
+      ? "~"
+      : "~~";
+    const exit = state.enter("strikethrough" as never);
+    let value = tracker.move(sequence);
+    value += state.containerPhrasing(node, {
+      ...tracker.current(),
+      before: value,
+      after: "~",
+    });
+    value += tracker.move(sequence);
+    exit();
+    return value;
+  }) as Handle & {
+    peek: () => string;
+    attention: (node: Delete) => {
+      construct: string;
+      markers: string[];
+      sizes: number[];
+    };
+  };
+  strikethrough.peek = () => "~";
+  strikethrough.attention = (node) => ({
+    construct: "strikethrough",
+    markers: ["~"],
+    sizes: options.strict && flippedAttention.has(node) ? [1, 2] : [2, 1],
+  });
+
+  // `mdast-util-gfm-table`'s handler (lib/index.js, `inlineCodeWithTable`), which this one
+  // replaces, with the flip: a `|` in a cell's code is escaped.
+  const inlineCode: Handle = (
+    node: InlineCode,
+    parent: Parents | undefined,
+    state: State,
+  ) => {
+    let written = defaultHandlers.inlineCode(node, parent, state);
+    if (flippedAttention.has(node)) {
+      const fence = /^`+/u.exec(written)?.[0].length ?? 1;
+      const inner = written.slice(fence, written.length - fence);
+      let sequence = "`".repeat(fence + 1);
+      while (new RegExp(`(^|[^\`])${sequence}([^\`]|$)`, "u").test(inner)) {
+        sequence += "`";
+      }
+      written = `${sequence}${inner}${sequence}`;
+    }
+    if (state.stack.includes("tableCell")) {
+      written = written.replace(/\|/gu, "\\$&");
+    }
+    return written;
+  };
+  (inlineCode as Handle & { peek: () => string }).peek = () => "`";
+
+  return { handlers: { delete: strikethrough, inlineCode } };
+}

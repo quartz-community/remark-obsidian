@@ -63,15 +63,27 @@ function withSpelledLabel<T extends LinkReference | ImageReference>(
     (legacy ? (node.label ?? undefined) : undefined);
   if (
     spelled === undefined ||
-    node.referenceType !== "full" ||
-    decodeString(spelled) !== node.label
+    decodeString(spelled) !== node.label ||
+    // A shortcut or collapsed reference only where `strict` recorded its spelling.
+    (node.referenceType !== "full" && !spelledLabels.has(node))
   ) {
     return write(node);
   }
   const written = write({ ...node, label: LABEL });
-  return written.includes(LABEL)
-    ? written.replace(LABEL, () => spelled)
-    : write(node);
+  if (!written.endsWith(`][${LABEL}]`)) return write(node);
+  // Upstream writes a shortcut or collapsed reference in full when its text, written, differs
+  // from its label, and then with the decoded label. Where upstream keeps the form, so does
+  // this; where the text is written as the label is spelled, it keeps the form too.
+  if (node.referenceType !== "full") {
+    const plain = write(node);
+    const text = written.slice(0, -`][${LABEL}]`.length);
+    if (plain === `${text}]` || plain === `${text}][]`) return plain;
+    const opening = text.startsWith("![") ? "![" : "[";
+    if (text.slice(opening.length) === spelled) {
+      return node.referenceType === "collapsed" ? `${text}][]` : `${text}]`;
+    }
+  }
+  return written.replace(LABEL, () => spelled);
 }
 
 /**

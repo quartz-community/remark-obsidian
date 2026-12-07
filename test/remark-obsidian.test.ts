@@ -5578,6 +5578,188 @@ describe("a comment opener after a quote marker with no space (strict)", () => {
   });
 });
 
+describe("checked writing drops a line's indent", () => {
+  // An HTML block keeps its indent in its value, and written after a list that indent put it
+  // inside the last item. Without the indent it renders the same (the tree check sets an HTML
+  // block's edge whitespace aside) and stays outside.
+  it("keeps an indented HTML block out of the list above it", async () => {
+    const md = "-  a\n  <div\n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    const written = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(written).toBe("* a\n\n<div\n");
+  });
+});
+
+describe("a bare web address opens with a letter or digit (strict)", () => {
+  // GFM's literal takes no punctuation straight after `//` (micromark-extension-gfm-autolink-
+  // literal, `afterProtocol`), so `http://-.a` written bare is text; `http://a.-a` is a link.
+  it.each(["*<http://-.a>*\n", "*<https://-.test>*\n"])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+
+  it("still writes a literal opening attention bare", () => {
+    const md = "*https://e.test/p*\n";
+    const written = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(written).toBe(md);
+  });
+});
+
+describe("a shortcut reference's label as spelled (strict)", () => {
+  const format = (md: string) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+
+  // `[bar\\⇥]` matches `[bar\\]` (trailing whitespace goes), and its text written differs from
+  // its decoded label, so upstream wrote it in full with that label, `[bar\⇥]`, naming nothing.
+  it("keeps a shortcut whose decoded label names nothing", async () => {
+    const md = "[bar\\\\]:a\n[bar\\\\\t]\n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    expect(format(md)).toBe("[bar\\\\]: a\n\n[bar\\\\\t]\n");
+  });
+
+  it.each(["[\\%]: a\n\n[\\%][]\n", "[\\%]: a\n\n[\\%]\n"])(
+    "keeps the form where upstream keeps it: %j",
+    (md) => {
+      expect(format(md)).toBe(md);
+    },
+  );
+});
+
+describe("a highlight's closer guard leaves code alone", () => {
+  // Inside a code span neither reader closes the highlight, and `&#x3D;` there is literal text.
+  it.each(["legacy", "strict"] as const)("%s", async (config) => {
+    const md = "==` ==`==\n";
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+    const written = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS[config]!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(written).toBe(md);
+  });
+});
+
+describe("checked writing adds a space after quote markers", () => {
+  // A second space after `>` keeps a marker or a block start off the quote's content column:
+  // `>  [!\]` / `]:a` is a quote holding a definition, `> [!\]` a callout.
+  it.each([
+    [">  [!\\]\n]:a\n", "legacy"],
+    [">$\n$$$ |$\n>     $$\n", "strict"],
+    ["[^3]:>]$$\n2$\n    >     $$\n", "strict"],
+  ] as const)("%j (%s)", async (md, config) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});
+
+describe("checked writing indents a line one space more", () => {
+  // `- ]` / blank / `⇥- 1.` / `⇥<a>`: written two columns in, the nested list's content column
+  // took the HTML block into the item; three columns in keeps it where it was.
+  it("keeps an HTML block out of a nested list", async () => {
+    expect(
+      await invariantViolations("- ]\n\n\t- 1.\n\t<a>\n", CONFIGS.strict!),
+    ).toEqual([]);
+  });
+});
+
+describe("checked writing adds a blank line inside a quote", () => {
+  // The writer drops a quote's blank lines between blocks it joins tight. A bare blank line ends
+  // the quote; one spelled with the next line's `>` ends only what is inside it.
+  it.each([
+    [">>[!a]\n>>\n>>* [^1]:0.\n", "strict"],
+    [">2) 0. %%%\n>\n>    %%\n", "strict"],
+    [">- [^3]:#||\n>       -|-\n>\n>   a||\n>   -|-\n", "strict"],
+    [">>>1. [ ] [^1]:**\n>>>    %%\n--\n", "legacy"],
+  ] as const)("%j (%s)", async (md, config) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});
+
+describe("checked writing indents four columns after quote markers", () => {
+  // A formula's last line behind `>` that would open a `$$` block once written at the quote's
+  // content column stays inside the formula four columns further in.
+  it.each([">$ $$$\n\t$$\n", ">>>>>\\$$$$\n> > > > \t$$\n"])(
+    "%j",
+    async (md) => {
+      expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    },
+  );
+});
+
+describe("checked writing respells a strikethrough or a code fence", () => {
+  // A bare footnote label holding `~~` or backticks pairs with the strikethrough or code after
+  // it once those are written as upstream spells them; `~x~` and a wider fence do not pair.
+  it.each(["[^~~]~]~\n", "[^\\``]`` ``\n", "- [^~~[link](u)~]~\n"])(
+    "%j",
+    async (md) => {
+      expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+        [],
+      );
+    },
+  );
+
+  it("keeps a table cell's code pipe escaped, as GFM's handler does", () => {
+    const md = "| f\\|oo  |\n| ------ |\n| b `\\|` az |\n";
+    const written = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(written).toContain("`\\|`");
+  });
+});
+
+describe("checked writing passes over an unstable repair", () => {
+  // A blank `>` line before `[^a]:` reads right but loosens the list, whose reading writes back
+  // with more blank lines: unstable. The search goes on to `[^&#x61;]:`, which is stable
+  // (structure seed 4425, which a stability check made after the search stopped lost).
+  it("finds the stable repair after it", async () => {
+    const md = ">>>0. a\n>>>    >a\n>>>    >\n>>>    [^a]:\n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});
+
+describe("checked writing tries a formula's own fence", () => {
+  // The math writer asks the reader about its spelling with one character of context, which
+  // cannot see a last-line `$$` decided by the text after it: `$$$\$$` / `$$a$` holds `$\$$⏎`,
+  // and its `$$$` fence, which `strict` never reads, grew every format.
+  it.each(["$$$\\$$\n$$a$\n", "$$$\\$$\n$$ $\n"])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});
+
+describe("checked writing pads a formula ending in a backslash", () => {
+  // Unpadded, `$$\\$$` before another formula reads `\\$` under `legacy`; padded, two formulas.
+  it.each(["$$ \\\\ $$$$$$\n", "$$$$$$ \\\\ $$$,$\n"])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.legacy!)).toEqual([]);
+  });
+});
+
 describe("adjacent texts are merged (strict)", () => {
   // The reference pass left `$` and `~` as two texts where the escaped spelling reads one `$~`;
   // the writer escapes each text against its own characters, so the two spellings wrote each

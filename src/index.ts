@@ -82,6 +82,7 @@ import { emptyDeleteToMarkdown } from "./lib/mdast/empty-delete-to-markdown.js";
 import { autolinkLiteralToMarkdown } from "./lib/mdast/autolink-literal-to-markdown.js";
 import { quoteBeforeLazyToMarkdown } from "./lib/mdast/quote-before-lazy-to-markdown.js";
 import { htmlTailToMarkdown } from "./lib/mdast/html-tail-to-markdown.js";
+import { respelledToMarkdown } from "./lib/mdast/respelled-to-markdown.js";
 import { linkReferenceToMarkdown } from "./lib/mdast/link-reference-to-markdown.js";
 import { frontmatterTailTransform } from "./lib/frontmatter-tail.js";
 import { frontmatterUnclosedTransform } from "./lib/frontmatter-unclosed.js";
@@ -537,6 +538,23 @@ function displayAwareMathToMarkdown(
   // `fuzz/invariant-sweep.ts`), so it is written after an encoded space instead.
   const inlineMath = ((node, parent, state, info) => {
     let written = write(node, parent, state, info);
+    // The checked writer's candidate (`checked-writing.ts`): the value between the fence it was
+    // read with, whatever the rules below choose. They ask the reader with one character of
+    // context, which cannot see a last-line `$$` decided by the text after it (`$$$\$$` /
+    // `$$a$`, strict, wrote a `$$$` fence that grew every format).
+    if (flippedAttention.has(node)) {
+      const fence =
+        (node as { data?: { display?: boolean } }).data?.display === true
+          ? "$$"
+          : "$";
+      // Padded where the value ends in a backslash, which would escape the closer's first `$`
+      // when another formula follows (`legacy`: `$$\\$$$$$$` holds `\\$`, `$$ \\ $$$$$$` two
+      // formulas); both presets drop the padding.
+      written =
+        fence === "$$" && node.value.endsWith("\\")
+          ? `$$ ${node.value} $$`
+          : fence + node.value + fence;
+    }
     // A formula holding `$` on one line: each preset's reader pairs `$` runs in ways no single
     // spelling rule follows (`$$$\$$a$$` holds `$\$$a`, `$\$\$$2$` holds `\$\$$2`), and the
     // upstream writer's longer fence (`$$$`) is no fence to `strict`, which opens with two at
@@ -562,7 +580,9 @@ function displayAwareMathToMarkdown(
     // which is wrong whatever follows (`$$$\$$` / `$$a$` came back `$$$ $\$$` / ` $$$a\$`:
     // about 25 census examples).
     const deadFence = strict && written.startsWith("$$$");
-    if (
+    if (flippedAttention.has(node)) {
+      // Spelled above.
+    } else if (
       spaced ||
       deadFence ||
       (node.value.includes("$") && !(strict && /[\r\n]/u.test(node.value))) ||
@@ -838,6 +858,9 @@ export default function remarkObsidian(
   if (preset === "strict") {
     data.toMarkdownExtensions.push(quoteBeforeLazyToMarkdown());
   }
+  data.toMarkdownExtensions.push(
+    respelledToMarkdown({ strict: preset === "strict" }),
+  );
   data.toMarkdownExtensions.push(
     textToMarkdown(
       opts.tags,

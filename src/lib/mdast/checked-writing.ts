@@ -254,21 +254,35 @@ export function checkWritten(
     return first(text);
   };
   read = budgeted;
-  const repaired = search(tree, written, read, readings, flip);
-  if (repaired === written) return written;
-  try {
-    const reading = read(repaired);
-    const again = write(reading);
-    if (
-      ended(again) === ended(repaired) ||
-      ended(search(reading, again, read, undefined, flip)) === ended(repaired)
-    ) {
-      return repaired;
-    }
-  } catch {
-    // A reading or a write that throws is no stable repair.
-  }
-  return written;
+  // A repair is kept only if writing its own reading (plainly, then checked) gives it back. It
+  // is part of accepting a candidate, so an unstable one is passed over and the search goes on:
+  // checked once the search had stopped, a quoted blank line that reads right but loosens a list
+  // (which then writes back with more blank lines) hid the stable repair after it. The check's
+  // own search passes over unstable candidates too, one level down, or it stops at the same one.
+  // The check's own search must pass over unstable candidates too, or it stops at the same one;
+  // and checking a candidate there can come back to the one being checked, which is taken as
+  // stable (each is assumed while its own check runs).
+  const stableAt =
+    (depth: number, assumed: ReadonlySet<string>) =>
+    (repaired: string, reading: Node): boolean => {
+      try {
+        const again = write(reading);
+        if (ended(again) === ended(repaired)) return true;
+        const held = new Set(assumed).add(ended(repaired));
+        const inner = (text: string, innerReading: Node): boolean =>
+          held.has(ended(text)) ||
+          (depth > 0 && stableAt(depth - 1, held)(text, innerReading));
+        return (
+          ended(search(reading, again, read, undefined, flip, inner)) ===
+          ended(repaired)
+        );
+      } catch {
+        // A write or a reading that throws is no stable repair.
+        return false;
+      }
+    };
+  const stable = stableAt(1, new Set());
+  return search(tree, written, read, readings, flip, stable);
 }
 
 /** `written`, or the first respelling found that reads back as `tree`. */
@@ -278,6 +292,8 @@ function search(
   read: Reader,
   readings?: Map<string, string>,
   flip?: (tree: Node, nodes: readonly Node[]) => string,
+  /** Whether a candidate that reads right is also stable; one that is not is passed over. */
+  stable?: (text: string, reading: Node) => boolean,
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
@@ -305,7 +321,11 @@ function search(
     if (tried.has(text)) return false;
     tried.add(text);
     const reading = reads(text);
-    return reading !== undefined && keyOf(reading) === want;
+    return (
+      reading !== undefined &&
+      keyOf(reading) === want &&
+      (stable === undefined || stable(text, reading))
+    );
   };
   const [from, to] = regionOf(tree, got, written.length);
   const point = firstDifference(tree, got) ?? from;
@@ -371,8 +391,10 @@ function search(
 }
 
 /**
- * The emphasis and strong nodes of the tree's top-level blocks around the first one whose
- * reading differs, in document order.
+ * The nodes of the tree's top-level blocks around the first one whose reading differs that the
+ * writer can spell another way, in document order: emphasis and strong (markers turned round),
+ * strikethrough (`~` for `~~`, `strict`), code (a wider fence; `respelled-to-markdown.ts`) and
+ * inline math (the fence it was read with; `src/index.ts`).
  */
 function attentionAround(want: Node, got: Node): Node[] {
   const blocks = (want as Parent).children ?? [];
@@ -392,7 +414,15 @@ function attentionAround(want: Node, got: Node): Node[] {
     .reverse();
   while (pending.length > 0) {
     const node = pending.pop()!;
-    if (node.type === "emphasis" || node.type === "strong") out.push(node);
+    if (
+      node.type === "emphasis" ||
+      node.type === "strong" ||
+      node.type === "delete" ||
+      node.type === "inlineCode" ||
+      node.type === "inlineMath"
+    ) {
+      out.push(node);
+    }
     const kids = (node as Parent).children;
     if (kids)
       for (let at = kids.length - 1; at >= 0; at--) pending.push(kids[at]!);
@@ -402,10 +432,15 @@ function attentionAround(want: Node, got: Node): Node[] {
 
 /**
  * Edits at line level, for what no punctuation spells: a blank line at a line ending (ending a
- * container or a lazy continuation), a line indented four columns (past any block start), a
- * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), and
- * any other character written as a reference (a tag's letter, a space at an emphasis edge). On
- * the census forms the punctuation search left, these repaired 101 of 514.
+ * container or a lazy continuation), or one spelled with the next line's quote markers (ending a
+ * paragraph or a list inside the quote, which the writer joined), a line indented four columns (past any block start), a
+ * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), one
+ * more space after the quote markers (`>  [!a]` is a quote, `> [!a]` a callout) or four (a
+ * formula's closing line kept past a block start inside the quote), a
+ * line's indent dropped (an HTML block keeps its indent in its value, which written after a list
+ * puts it in the last item) or one space wider (which moves a nested list's content column), and any other character written as a reference (a tag's letter, a
+ * space at an emphasis edge). On the census forms the punctuation search left, these repaired
+ * 101 of 514.
  */
 function lineEdits(text: string, from: number, to: number): Respelling[] {
   const out: Respelling[] = [];
@@ -417,6 +452,14 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
         character,
         text: `${text.slice(0, at)}\n${text.slice(at)}`,
       });
+      const below = /^(?:[ \t]*>)+/u.exec(text.slice(at + 1))?.[0];
+      if (below) {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)}\n${below}${text.slice(at)}`,
+        });
+      }
       out.push({
         at: at + 1,
         character,
@@ -429,6 +472,21 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
         character,
         text: `${text.slice(0, at)}&#x20;${text.slice(at)}`,
       });
+      const indent = /^[ \t]+/u.exec(text.slice(at))?.[0];
+      if (indent && text[at + indent.length] !== "\n") {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)}${text.slice(at + indent.length)}`,
+        });
+      }
+      if (text[at] !== "\n" && text[at] !== undefined) {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)} ${text.slice(at)}`,
+        });
+      }
       const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
       if (quote) {
         const end = at + quote.length;
@@ -436,6 +494,16 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           at: end,
           character,
           text: `${text.slice(0, end)}&#x20;${text.slice(end)}`,
+        });
+        out.push({
+          at: end,
+          character,
+          text: `${text.slice(0, end)} ${text.slice(end)}`,
+        });
+        out.push({
+          at: end,
+          character,
+          text: `${text.slice(0, end)}    ${text.slice(end)}`,
         });
       }
     }
