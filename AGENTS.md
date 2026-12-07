@@ -2394,6 +2394,21 @@ forms and 557 moved fingerprints, all gone with that case. Forms 278 -> **255** 
 new); 0 of 93,225 fingerprints moved. The owners tool names the pass whose stand-down hides a
 failure, not the pass that makes it: read the tree before the named pass first.
 
+**Rule 7 and a line keeping some of its quote markers** (`strict`, live). `>>$$` / `>a` / `>b`
+is one display block holding `a\nb` in 1.15.0, and so are `> > $$` / `> x` / `> > $$`,
+`>>>$$` / `>a` / `>>b` / `>>>$$` and `>>$` / `>>$$` / `>$` (the formula holding `$`); `legacy`
+agrees on all. Rule 7 decided whether such a line interrupts by reading it whole, where `>a`
+parses as a quote, so the scan stopped; and its prefix edit put the whole container prefix in
+front, `>>>a`, a nested quote that ended the block. Under a `$$` block, a line whose prefix and the
+opener's are quote markers alone (each within three spaces of the last, so no list item's indent
+between) is now judged past its own markers and given only the markers it lacks. Not under a
+comment: unprobed, and there it emptied the comment in two `structure` seeds. Not across a list
+item's indent: inserting `>` dropped it (seed 2416). Forms 255 -> **254** (1 fixed, 0 new); 84
+fingerprints moved, all `strict` (41 `structure` seeds and `broad-20261004.json#218` under both
+profiles), none failing before or after; strict-measure unchanged. Of the 41 seeds, 29 came
+closer to `legacy` by node counts and 8 went further, each of those read: the block they hold
+now matches `legacy`, the distance is CommonMark structure elsewhere in the seed.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
