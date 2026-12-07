@@ -2280,6 +2280,44 @@ first version searched the repair's reading without it, found nothing, and rejec
 Forms 703 -> **641** (0 new); the decided family "`legacy` nested emphasis stacks" 31 -> **5**;
 0 of 93,225 fingerprints moved; a census slice with failing seeds took 109 s against 107.
 
+**Round 14: more of the checked writer's candidates** (2026-12-07). The full census on main
+after #92-#95 (run 47718506430) fixed 103 seeds and found 1 new, a #94 regression (#97). Then
+`owners.ts` on main: 334 open pairs, 172 no pass's, which `blame.ts` split into 57 groups of 12
+pairs or fewer. Read one by one, most were a spelling no candidate tried, so the cheapest lever
+was the candidate set, each kind measured alone on the forms:
+
+| candidate                                              | pairs fixed |
+| ------------------------------------------------------ | ----------: |
+| a blank line spelled with the next line's `>` markers  |          34 |
+| a line indented four columns after its quote markers   |          12 |
+| one more space after a line's quote markers            |          11 |
+| a strikethrough with one `~`, a code span fenced wider |           5 |
+| a line's indent dropped                                |           3 |
+| a line indented one space more                         |           3 |
+| refused: one space less                                |           0 |
+| refused: `&#x20;` after a list marker                  |           2 |
+| refused: the line-edit cap 48 -> 96                    |           2 |
+
+The quoted blank line is the one to remember: a bare blank line ends the quote, so the old
+candidate could never end a paragraph or list INSIDE one, and micromark's interrupt flag carries
+into nested containers (`> [!a]` / `> * [^1]: 0.` reads `0.` as text; with a blank `>` line
+between, an empty list). The `&#x20;` after a list marker needed a pattern the ReDoS lint would
+flag, for 2 pairs. Strikethrough and code go through the flip set (`respelled-to-markdown.ts`):
+its handlers must stay upstream's when not flipped, and the first version replaced GFM table's
+`inlineCodeWithTable` with the default handler, losing a cell's `\|`; GFM spec example
+table/200 moved, the control.
+
+Three writer fixes beside them: a bare web address opens with a letter or digit (GFM's
+`afterProtocol` takes no punctuation after `//`, so `*http://-.a*` is text); a `strict` shortcut
+reference keeps its label as spelled (`[bar\\⇥]` was written in full with its decoded label,
+naming nothing), only where `strict` recorded it, since `legacy`'s fallback moved spec examples
+194 and 550; a highlight's closer guard leaves code alone (``==` ==`==``).
+
+Forms 590 -> **512** (0 new), open 334 -> 256; 0 of 93,225 fingerprints moved. What is left by
+owner: `bareFootnoteRefTransform` 44 (the label family, mostly `$`), the reading pass 22
+(round 6's `$`-across-lazy-lines), `calloutTransform` 12, about 110 no pass's in groups of one to
+five.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

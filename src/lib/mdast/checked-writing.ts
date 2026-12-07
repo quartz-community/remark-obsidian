@@ -254,21 +254,35 @@ export function checkWritten(
     return first(text);
   };
   read = budgeted;
-  const repaired = search(tree, written, read, readings, flip);
-  if (repaired === written) return written;
-  try {
-    const reading = read(repaired);
-    const again = write(reading);
-    if (
-      ended(again) === ended(repaired) ||
-      ended(search(reading, again, read, undefined, flip)) === ended(repaired)
-    ) {
-      return repaired;
-    }
-  } catch {
-    // A reading or a write that throws is no stable repair.
-  }
-  return written;
+  // A repair is kept only if writing its own reading (plainly, then checked) gives it back. It
+  // is part of accepting a candidate, so an unstable one is passed over and the search goes on:
+  // checked once the search had stopped, a quoted blank line that reads right but loosens a list
+  // (which then writes back with more blank lines) hid the stable repair after it. The check's
+  // own search passes over unstable candidates too, one level down, or it stops at the same one.
+  // The check's own search must pass over unstable candidates too, or it stops at the same one;
+  // and checking a candidate there can come back to the one being checked, which is taken as
+  // stable (each is assumed while its own check runs).
+  const stableAt =
+    (depth: number, assumed: ReadonlySet<string>) =>
+    (repaired: string, reading: Node): boolean => {
+      try {
+        const again = write(reading);
+        if (ended(again) === ended(repaired)) return true;
+        const held = new Set(assumed).add(ended(repaired));
+        const inner = (text: string, innerReading: Node): boolean =>
+          held.has(ended(text)) ||
+          (depth > 0 && stableAt(depth - 1, held)(text, innerReading));
+        return (
+          ended(search(reading, again, read, undefined, flip, inner)) ===
+          ended(repaired)
+        );
+      } catch {
+        // A write or a reading that throws is no stable repair.
+        return false;
+      }
+    };
+  const stable = stableAt(1, new Set());
+  return search(tree, written, read, readings, flip, stable);
 }
 
 /** `written`, or the first respelling found that reads back as `tree`. */
@@ -278,6 +292,8 @@ function search(
   read: Reader,
   readings?: Map<string, string>,
   flip?: (tree: Node, nodes: readonly Node[]) => string,
+  /** Whether a candidate that reads right is also stable; one that is not is passed over. */
+  stable?: (text: string, reading: Node) => boolean,
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
@@ -305,7 +321,11 @@ function search(
     if (tried.has(text)) return false;
     tried.add(text);
     const reading = reads(text);
-    return reading !== undefined && keyOf(reading) === want;
+    return (
+      reading !== undefined &&
+      keyOf(reading) === want &&
+      (stable === undefined || stable(text, reading))
+    );
   };
   const [from, to] = regionOf(tree, got, written.length);
   const point = firstDifference(tree, got) ?? from;

@@ -5733,3 +5733,13 @@ describe("checked writing respells a strikethrough or a code fence", () => {
     expect(written).toContain("`\\|`");
   });
 });
+
+describe("checked writing passes over an unstable repair", () => {
+  // A blank `>` line before `[^a]:` reads right but loosens the list, whose reading writes back
+  // with more blank lines: unstable. The search goes on to `[^&#x61;]:`, which is stable
+  // (structure seed 4425, which a stability check made after the search stopped lost).
+  it("finds the stable repair after it", async () => {
+    const md = ">>>0. a\n>>>    >a\n>>>    >\n>>>    [^a]:\n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});
