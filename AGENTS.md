@@ -2394,6 +2394,16 @@ forms and 557 moved fingerprints, all gone with that case. Forms 278 -> **255** 
 new); 0 of 93,225 fingerprints moved. The owners tool names the pass whose stand-down hides a
 failure, not the pass that makes it: read the tree before the named pass first.
 
+**Second cause: a label's open `$` run pairs by length.** Round 6's rule kept the text's first `$`
+bare after a label holding an odd number of them. micromark pairs math runs by length: a run opens
+and only a later run as long closes it, so `[^$$[[t]]$$]` / `$$y$$` holds the label `$$[[t`, whose
+`$$` pairs with the text's. The writer escaped that `$$` (an even count), the label's run then
+paired with the next line's and `$$y$$` read back as text. `openDollarRun` pairs the label's runs
+by length; an open run of one keeps the old rule, a longer one leaves the text's first escaped run
+of that length bare (`unescapeRun`). Forms 255 -> **246** (9 fixed, 0 new); 2 fingerprints moved
+(`quartz-strict` structure seeds 371 and 1824, which now write the closing `$$` as spelled), none
+failing before or after.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

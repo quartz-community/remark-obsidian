@@ -189,15 +189,19 @@ export function textToMarkdown(
             { type: string; label?: string } | undefined;
           // Only with `bareFootnoteRefs`: otherwise the reference is micromark's own construct,
           // whose `$` pairs with nothing (`[^a$]:[^a$]` / `$$\$$` grew a `$$$` fence, strict).
-          if (
-            !legacy &&
-            bareRefs &&
-            before?.type === "footnoteReference" &&
-            ((before.label ?? "").match(/\$/gu)?.length ?? 0) % 2 === 1
-          ) {
+          const open =
+            !legacy && bareRefs && before?.type === "footnoteReference"
+              ? openDollarRun(before.label ?? "")
+              : 0;
+          if (open === 1) {
             // The text's first `$`, wherever it is: `[^$[]a$$a$` pairs `a$`'s (round 6, about 30
             // census seeds).
             written = unescapeFirst(written, "$");
+          } else if (open > 1) {
+            // A longer run pairs only with a run as long: `[^$$[[t]]$$]` / `$$y$$` holds the
+            // label `$$[[t`, and its `$$` pairs with the text's, which escaped left the label's
+            // run to pair with the next line's and lost that formula.
+            written = unescapeRun(written, open);
           }
         }
         // A backtick after a label holding one opens a code span to micromark, so an escaped
@@ -1064,6 +1068,37 @@ function toPlain(node: { value?: string; children?: unknown[] }): string {
       )
       .join("")
   );
+}
+
+/**
+ * The length of the `$` run a footnote label leaves open, as micromark pairs math runs: a run
+ * opens, and only a later run of the same length closes it. 0 when every run is closed.
+ */
+function openDollarRun(label: string): number {
+  let open = 0;
+  for (const run of label.match(/\$+/gu) ?? []) {
+    if (open === 0) open = run.length;
+    else if (run.length === open) open = 0;
+  }
+  return open;
+}
+
+/**
+ * `written` with its first run of escaped dollars bare, when that run is `length` long and no
+ * bare `$` comes first: the run that closes a label's open run.
+ */
+function unescapeRun(written: string, length: number): string {
+  const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  for (let index = 0; index < units.length; index += 1) {
+    if (units[index] === "$") return written;
+    if (units[index] !== "\\$") continue;
+    let end = index;
+    while (units[end] === "\\$") end += 1;
+    if (end - index !== length || units[end] === "$") return written;
+    for (let at = index; at < end; at += 1) units[at] = "$";
+    return units.join("");
+  }
+  return written;
 }
 
 /**
