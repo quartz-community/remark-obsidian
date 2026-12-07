@@ -5683,3 +5683,16 @@ describe("checked writing indents a line one space more", () => {
     ).toEqual([]);
   });
 });
+
+describe("checked writing adds a blank line inside a quote", () => {
+  // The writer drops a quote's blank lines between blocks it joins tight. A bare blank line ends
+  // the quote; one spelled with the next line's `>` ends only what is inside it.
+  it.each([
+    [">>[!a]\n>>\n>>* [^1]:0.\n", "strict"],
+    [">2) 0. %%%\n>\n>    %%\n", "strict"],
+    [">- [^3]:#||\n>       -|-\n>\n>   a||\n>   -|-\n", "strict"],
+    [">>>1. [ ] [^1]:**\n>>>    %%\n--\n", "legacy"],
+  ] as const)("%j (%s)", async (md, config) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});

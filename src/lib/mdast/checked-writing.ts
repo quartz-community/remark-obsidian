@@ -402,7 +402,8 @@ function attentionAround(want: Node, got: Node): Node[] {
 
 /**
  * Edits at line level, for what no punctuation spells: a blank line at a line ending (ending a
- * container or a lazy continuation), a line indented four columns (past any block start), a
+ * container or a lazy continuation), or one spelled with the next line's quote markers (ending a
+ * paragraph or a list inside the quote, which the writer joined), a line indented four columns (past any block start), a
  * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), one
  * more space after the quote markers (`>  [!a]` is a quote, `> [!a]` a callout), a
  * line's indent dropped (an HTML block keeps its indent in its value, which written after a list
@@ -420,6 +421,14 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
         character,
         text: `${text.slice(0, at)}\n${text.slice(at)}`,
       });
+      const below = /^(?:[ \t]*>)+/u.exec(text.slice(at + 1))?.[0];
+      if (below) {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)}\n${below}${text.slice(at)}`,
+        });
+      }
       out.push({
         at: at + 1,
         character,
