@@ -5696,3 +5696,14 @@ describe("checked writing adds a blank line inside a quote", () => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
 });
+
+describe("checked writing indents four columns after quote markers", () => {
+  // A formula's last line behind `>` that would open a `$$` block once written at the quote's
+  // content column stays inside the formula four columns further in.
+  it.each([">$ $$$\n\t$$\n", ">>>>>\\$$$$\n> > > > \t$$\n"])(
+    "%j",
+    async (md) => {
+      expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    },
+  );
+});

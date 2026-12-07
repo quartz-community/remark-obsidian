@@ -405,7 +405,8 @@ function attentionAround(want: Node, got: Node): Node[] {
  * container or a lazy continuation), or one spelled with the next line's quote markers (ending a
  * paragraph or a list inside the quote, which the writer joined), a line indented four columns (past any block start), a
  * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), one
- * more space after the quote markers (`>  [!a]` is a quote, `> [!a]` a callout), a
+ * more space after the quote markers (`>  [!a]` is a quote, `> [!a]` a callout) or four (a
+ * formula's closing line kept past a block start inside the quote), a
  * line's indent dropped (an HTML block keeps its indent in its value, which written after a list
  * puts it in the last item) or one space wider (which moves a nested list's content column), and any other character written as a reference (a tag's letter, a
  * space at an emphasis edge). On the census forms the punctuation search left, these repaired
@@ -468,6 +469,11 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           at: end,
           character,
           text: `${text.slice(0, end)} ${text.slice(end)}`,
+        });
+        out.push({
+          at: end,
+          character,
+          text: `${text.slice(0, end)}    ${text.slice(end)}`,
         });
       }
     }
