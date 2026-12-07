@@ -2394,6 +2394,16 @@ forms and 557 moved fingerprints, all gone with that case. Forms 278 -> **255** 
 new); 0 of 93,225 fingerprints moved. The owners tool names the pass whose stand-down hides a
 failure, not the pass that makes it: read the tree before the named pass first.
 
+**Second cause: a label's open `$` run pairs by length.** Round 6's rule kept the text's first `$`
+bare after a label holding an odd number of them. micromark pairs math runs by length: a run opens
+and only a later run as long closes it, so `[^$$[[t]]$$]` / `$$y$$` holds the label `$$[[t`, whose
+`$$` pairs with the text's. The writer escaped that `$$` (an even count), the label's run then
+paired with the next line's and `$$y$$` read back as text. `openDollarRun` pairs the label's runs
+by length; an open run of one keeps the old rule, a longer one leaves the text's first escaped run
+of that length bare (`unescapeRun`). Forms 255 -> **246** (9 fixed, 0 new); 2 fingerprints moved
+(`quartz-strict` structure seeds 371 and 1824, which now write the closing `$$` as spelled), none
+failing before or after.
+
 **Round 6's open `$`-across-lazy-lines family, probed live: mostly CommonMark laziness, one
 rule.** Seven reading-pass forms asked of 1.15.0 (Reading view, `obsidian-live`): `legacy` agrees
 on all seven, `strict` on one. Five differ by container laziness, which `strict` reads by the
@@ -2404,7 +2414,7 @@ that is SHALLOWER than the line above (the inner quote's lazy line) closes a sin
 on its first `$`: `>>$` / `>$$`, `>>>$` / `>$$`, `>>$` / `> $$` and `>>a $x` / `>$$` hold `\n` (or
 `x\n`) and `$`, also before an indented line, while `>>$` / `>$$` / `x` is a block. The
 reading pass took any other depth above for a lazy line (`lazyAbove`), which holds only for a
-line with FEWER markers (`>$$` / `⇥$^` / `>··$$`). Forms 255 -> **253** (2 fixed, 0 new); 0 of
+line with FEWER markers (`>$$` / `⇥$^` / `>··$$`). Forms 246 -> **244** (2 fixed, 0 new, after #103); 0 of
 93,225 fingerprints moved; strict-measure unchanged. Still open there: `>>$` / `>>$$` / `>$`,
 where Obsidian opens a display block holding `$` and `strict` reads one formula.
 
