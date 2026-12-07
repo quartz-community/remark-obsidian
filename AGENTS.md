@@ -2313,10 +2313,20 @@ reference keeps its label as spelled (`[bar\\⇥]` was written in full with its 
 naming nothing), only where `strict` recorded it, since `legacy`'s fallback moved spec examples
 194 and 550; a highlight's closer guard leaves code alone (``==` ==`==``).
 
-Forms 590 -> **512** (0 new), open 334 -> 256; 0 of 93,225 fingerprints moved. What is left by
-owner: `bareFootnoteRefTransform` 44 (the label family, mostly `$`), the reading pass 22
-(round 6's `$`-across-lazy-lines), `calloutTransform` 12, about 110 no pass's in groups of one to
-five.
+More candidates exposed a flaw in the stability check: it ran after the search had stopped, so
+a candidate that reads right but is unstable hid a stable one after it. `census:quick` caught it
+as structure seed 4425 (`>>>0. a` / `>>>    >a` / `>>>    >` / `>>>    [^a]:`): the quoted
+blank line loosens the list, whose reading writes back with more blank lines, and main's repair
+`[^&#x61;]:` came after it. Stability is now part of accepting a candidate. The check's own
+search must pass over unstable candidates too (one level down), and checking a candidate there
+can come back to the one being checked, which is taken as stable while its check runs: without
+that, `&#x61;`'s check searched the same text again and stopped at the same blank line. 8 more
+pairs.
+
+Forms 590 -> **504** (0 new), open 334 -> 248; 0 of 93,225 fingerprints moved. What is left by
+owner (`owners.ts`): `bareFootnoteRefTransform` 44 (the label family, mostly `$`), the reading
+pass 19 (round 6's `$`-across-lazy-lines) and 8 more with the math passes, `calloutTransform`
+12, and 112 no pass's in groups of one to five.
 
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
