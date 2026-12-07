@@ -848,7 +848,14 @@ function lastLineMathOpener(
     if (/^[ \t>]*$/u.test(text) && lead(text) === lead(own.slice(0, start))) {
       break;
     }
-    if (lead(text) !== lead(own.slice(0, start))) {
+    // A deeper line above is not lazy: the `$$` line is the inner quote's lazy line, and
+    // Obsidian closes on its first `$` (`>>$` / `>$$`, `>>>$` / `>$$`, `>>a $x` / `>$$`, live).
+    const ownLead = lead(own.slice(0, start));
+    const textLead = lead(text);
+    if (textLead.length > ownLead.length && textLead.startsWith(ownLead)) {
+      continue;
+    }
+    if (textLead !== ownLead) {
       lazyAbove = true;
       break;
     }

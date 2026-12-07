@@ -5894,6 +5894,50 @@ describe("a reference opener before an inline footnote keeps what follows its la
   });
 });
 
+describe("a footnote label's open `$` run pairs with a run as long (quartz-strict)", () => {
+  // micromark closes a `$$` only with `$$`: `[^$$[[t]]$$]` holds the label `$$[[t`, whose run
+  // pairs with the text's `$$`. Escaped, the label's run paired with the next line's and lost
+  // that formula.
+  it.each([
+    "[^$$[[t]]$$]\n$$y$$\n",
+    "> > [^$$[[target]]$$]\n> > $$y^2$$ [[a#h]]\n",
+  ])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+});
+
+describe("a last-line `$$` under a deeper quote closes a formula on its first `$` (strict)", () => {
+  // The `$$` line is the inner quote's lazy line. Obsidian 1.15.0 (live, Reading view) closes the
+  // single-dollar formula above on its first `$` and leaves the second as text; `legacy` agrees.
+  // A line above with fewer markers is still lazy text, where neither dollar closes.
+  const mathOf = (md: string): unknown[] => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const found: unknown[] = [];
+    visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+      if (node.type === "inlineMath" || node.type === "math") {
+        found.push([node.type, node.value]);
+      }
+    });
+    return found;
+  };
+  it.each([
+    [">>$\n>$$\n", [["inlineMath", "\n"]]],
+    [">>>$\n>$$\n", [["inlineMath", "\n"]]],
+    [">>$\n> $$\n", [["inlineMath", "\n"]]],
+    [">>a $x\n>$$\n", [["inlineMath", "x\n"]]],
+    [">>$\n>$$\n    $$\n", [["inlineMath", "\n"]]],
+    // Control: a line inside the quote after it makes the block.
+    [">>$\n>$$\nx\n", [["math", "x"]]],
+  ])("%j", (md, math) => {
+    expect(mathOf(md)).toEqual(math);
+  });
+});
+
 describe("a `$$` block keeps a lazy line holding some of its quote markers (strict)", () => {
   // Obsidian 1.15.0 (live, Reading view) reads `>a` under `>>$$` as the block's line; `legacy`
   // agrees. Rule 7 read such a line whole, as a quote, and stopped there.
