@@ -6051,3 +6051,36 @@ describe("the pool census's comment and label leftovers (strict)", () => {
     expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
   });
 });
+
+describe("a setext heading under a link definition starts on its own line (strict)", () => {
+  // Stock micromark starts it at the definition (spec example 215: 0-19 over 0-11, siblings
+  // overlapping); remark-parse 8, `legacy` and Obsidian start it at its text.
+  const spans = (md: string): string[] => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const found: string[] = [];
+    visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+      if (node.type === "heading" || node.type === "definition") {
+        found.push(
+          `${node.type}@${node.position.start.offset}-${node.position.end.offset}`,
+        );
+      }
+    });
+    return found;
+  };
+  it.each([
+    ["[foo]: /url\nbar\n===\n[foo]\n", ["definition@0-11", "heading@12-19"]],
+    [
+      "[a]: a\n[b]: b\nx\n===\n",
+      ["definition@0-6", "definition@7-13", "heading@14-19"],
+    ],
+    [">[a]:a\na\n>=\n", ["definition@1-6", "heading@7-11"]],
+    // Control: a heading with nothing before it keeps its start.
+    ["bar\n===\n", ["heading@0-7"]],
+  ])("%j", async (md, expected) => {
+    expect(spans(md)).toEqual(expected);
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});

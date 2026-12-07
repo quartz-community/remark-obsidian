@@ -3,7 +3,7 @@ import fs from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { decidedFamily } from "./parity/fuzz/decided.js";
+import { DECIDED, decidedFamily } from "./parity/fuzz/decided.js";
 import {
   CONFIGS,
   drawnOptions,
@@ -88,23 +88,14 @@ describe("census forms corpus", () => {
 });
 
 describe("families left by decision (fuzz/decided.ts)", () => {
-  const strict = CONFIGS.strict!;
-  const legacy = CONFIGS.legacy!;
-  it.each([
-    [
-      "[a]:a\na\n-\n",
-      ["span: SIBLINGS OVERLAP"],
-      strict,
-      "setext under a link definition (spec 215)",
-    ],
-  ])("%j is %s's", (markdown, kinds, options, family) => {
-    expect(decidedFamily(markdown, kinds, options)).toBe(family);
-  });
-
-  // Controls: each family's shape one step away, which stays open.
-  it.each([
-    ["[a]:a\na\n-\n", ["span: SIBLINGS OVERLAP"], legacy], // legacy
-  ])("%j stays open", (markdown, kinds, options) => {
-    expect(decidedFamily(markdown, kinds, options)).toBeUndefined();
+  it("holds none, and the setext heading under a definition is no longer one", () => {
+    expect(DECIDED).toEqual([]);
+    expect(
+      decidedFamily(
+        "[a]:a\na\n-\n",
+        ["span: SIBLINGS OVERLAP"],
+        CONFIGS.strict!,
+      ),
+    ).toBeUndefined();
   });
 });
