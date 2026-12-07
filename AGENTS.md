@@ -2339,6 +2339,16 @@ owner (`owners.ts`): `bareFootnoteRefTransform` 43 (the label family, mostly `$`
 pass 19 (round 6's `$`-across-lazy-lines) and 8 more with the math passes, `calloutTransform`
 12 (lazy `····>` lines under a title), and 85 no pass's in groups of one to five.
 
+**The "callout title over lazy setext" family was mostly the writer, not laziness.** 87 of its 88
+forms held a `==` in the title closed by the lazy `===` line (`>[!a] ==.` / `^` / `===`): `strict`
+reads a title whose highlight spans both lazy lines, and the writer puts `> ` on each, after which
+the title is its first line alone. The controls (`b==` for `===`, no highlight, a plain quote) all
+passed. A line edit now writes the quote's lines from a point on lazily (`lazyFrom`), with a variant
+that decodes a reference opening such a line: the writer's `&#x3D;` (so `===` cannot underline,
+which a lazy line cannot) blocks the highlight's closer. Forms 472 -> **289** (183 fixed, 0 new);
+the family 187 -> 5, the five a `$` formula over lazy lines and a two-callout form; 0 of 93,225
+fingerprints moved.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
