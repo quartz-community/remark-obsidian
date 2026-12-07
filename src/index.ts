@@ -537,6 +537,17 @@ function displayAwareMathToMarkdown(
   // `fuzz/invariant-sweep.ts`), so it is written after an encoded space instead.
   const inlineMath = ((node, parent, state, info) => {
     let written = write(node, parent, state, info);
+    // The checked writer's candidate (`checked-writing.ts`): the value between the fence it was
+    // read with, whatever the rules below choose. They ask the reader with one character of
+    // context, which cannot see a last-line `$$` decided by the text after it (`$$$\$$` /
+    // `$$a$`, strict, wrote a `$$$` fence that grew every format).
+    if (flippedAttention.has(node)) {
+      const fence =
+        (node as { data?: { display?: boolean } }).data?.display === true
+          ? "$$"
+          : "$";
+      written = fence + node.value + fence;
+    }
     // A formula holding `$` on one line: each preset's reader pairs `$` runs in ways no single
     // spelling rule follows (`$$$\$$a$$` holds `$\$$a`, `$\$\$$2$` holds `\$\$$2`), and the
     // upstream writer's longer fence (`$$$`) is no fence to `strict`, which opens with two at
@@ -562,7 +573,9 @@ function displayAwareMathToMarkdown(
     // which is wrong whatever follows (`$$$\$$` / `$$a$` came back `$$$ $\$$` / ` $$$a\$`:
     // about 25 census examples).
     const deadFence = strict && written.startsWith("$$$");
-    if (
+    if (flippedAttention.has(node)) {
+      // Spelled above.
+    } else if (
       spaced ||
       deadFence ||
       (node.value.includes("$") && !(strict && /[\r\n]/u.test(node.value))) ||

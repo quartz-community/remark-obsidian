@@ -5743,3 +5743,12 @@ describe("checked writing passes over an unstable repair", () => {
     expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
   });
 });
+
+describe("checked writing tries a formula's own fence", () => {
+  // The math writer asks the reader about its spelling with one character of context, which
+  // cannot see a last-line `$$` decided by the text after it: `$$$\$$` / `$$a$` holds `$\$$⏎`,
+  // and its `$$$` fence, which `strict` never reads, grew every format.
+  it.each(["$$$\\$$\n$$a$\n", "$$$\\$$\n$$ $\n"])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});
