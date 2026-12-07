@@ -2349,6 +2349,39 @@ which a lazy line cannot) blocks the highlight's closer. Forms 472 -> **289** (1
 the family 187 -> 5, the five a `$` formula over lazy lines and a two-callout form; 0 of 93,225
 fingerprints moved.
 
+**The other decided families, verified** (2026-12-07). Each family's failing forms were re-read
+against both presets' trees and spellings; only one is still a decision.
+
+- **Setext under a link definition (spec 215), 58 pairs: holds.** `strict`'s tree equals stock
+  `remark-parse` + `remark-gfm`'s, positions included (`[1]:a` / `a` / `-` puts the heading at 0-9
+  in both): stock micromark starts the heading at the definition's offset. Moving it would add
+  spec example 215 to `strict.test.ts`'s position-only list, for a span nothing renders.
+- **`>>%%` with comments unparsed, 6 pairs: fixed, and it was hiding data loss.**
+  `quoteCommentLazy` swallows blocks that start before its bound, but micromark's block can end
+  past it (a paragraph over a lazy `=`, an unclosed `$$`). With comments unparsed the child ended
+  after the comment; parsed, the comment was rebuilt only to the bound, so formatting DROPPED the
+  rest of the block, under the default `strict` options: `>>%%` / `>a` / `a` / `=` came back
+  `> > %%` / `> > a%%`, and structure seed 1909 lost two lines. No invariant could see it: the words
+  check compares two parses that had both lost the text. The comment and its quotes now end where
+  the swallowed block does. Round 9's refusal stopped the swallow at the bound instead; extending
+  the bound is the direction that holds. 8 fingerprints moved (structure seeds 21, 1480, 1909 and
+  2383 under both strict profiles), none failing before or after; 1909's output keeps its text,
+  the other three only end their comment and quotes later. Where `legacy` reads those lines as
+  visible blocks after a shorter comment (1909's math and code), `strict` still hides them in the
+  comment: open, a reading question.
+- **`legacy` nested emphasis stacks, 5 pairs: fixed, a writer rule.** Whitespace opening emphasis
+  before a tag was dropped where the emphasis "opened a line", and the test counted a first child
+  of other attention (`_* #a*_`) as a line start. And at a real line start (after a break) only
+  `*` makes a list item, so emphasis the checked writer flips to `_` keeps it: `**b` / `_⇥#b_**`.
+  Round 6's `a` / `_ #a_`, recorded as unwritable both ways, now formats to a fixed point. 0
+  fingerprints moved.
+- **Callout title over lazy setext, the 5 left: open.** Both forms are #100's mechanism with
+  another construct crossing the title's lazy lines (an inline formula whose value ends in a tab,
+  a highlight followed by more lazy lines), so they are writer gaps, not laziness.
+
+`decided.ts` holds the spec 215 family alone. Forms 289 -> **278** (11 fixed, 0 new; 220 open,
+58 decided).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

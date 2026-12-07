@@ -2,7 +2,7 @@ import { isTagCharacter } from "../tag-char.js";
 import type { Node } from "unist";
 import { defaultHandlers, type Options } from "mdast-util-to-markdown";
 import { colourMarkerLength } from "../colour-marker.js";
-import { parentOf } from "./attention-to-markdown.js";
+import { flippedAttention, parentOf } from "./attention-to-markdown.js";
 import { EDGE_LINE, EDGE_SPACE, EDGE_TAB } from "./tag-to-markdown.js";
 import { rp8AutoLink } from "./autolink-literal-to-markdown.js";
 
@@ -521,17 +521,31 @@ export function textToMarkdown(
         // list item.
         const holder = parent
           ? (parentOf.get(parent as never) as
-              { children: Array<{ type: string; value?: string }> } | undefined)
+              | {
+                  type: string;
+                  children: Array<{ type: string; value?: string }>;
+                }
+              | undefined)
           : undefined;
         const at = holder?.children.indexOf(parent as never) ?? -1;
         // Emphasis only: its single marker and a space make the item, where `**` makes none.
+        // A first child opens a line only in a block: first inside other attention, a marker
+        // stands before it (`_* #a*_`, which remark-parse 8 reads as written).
         const opensLine =
           parent?.type === "emphasis" &&
-          (at === 0 ||
+          ((at === 0 &&
+            holder?.type !== "emphasis" &&
+            holder?.type !== "strong" &&
+            holder?.type !== "delete" &&
+            holder?.type !== "highlight" &&
+            holder?.type !== "link" &&
+            holder?.type !== "linkReference") ||
             holder?.children[at - 1]?.type === "break" ||
             /\n$/u.test(holder?.children[at - 1]?.value ?? ""));
         if (
-          (!legacy || opensLine) &&
+          // Under `legacy`, emphasis the checked writer turned round to `_` makes no item there
+          // (`**b` / `_⇥#b_**`), so it keeps the whitespace too.
+          (!legacy || (opensLine && !flippedAttention.has(parent as never))) &&
           next?.type === "tag" &&
           /^[ \t]+$/u.test((node as { value: string }).value) &&
           (parent?.type === "emphasis" || parent?.type === "strong") &&
