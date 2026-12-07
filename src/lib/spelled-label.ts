@@ -12,8 +12,9 @@ export const spelledLabels = new WeakMap<Node, string>();
  * such field, and `strict.test.ts` compares trees with it. `mdast-util-from-markdown` reports
  * the label decoded and takes the identifier from the raw text, as CommonMark matches labels
  * with their escapes undecoded, so the writer wrote another identifier: `[\%]:a` came back
- * `[%]: a` (`pool` census seeds). Definitions and full references only, on one line: a label
- * crossing a container's line ending carries its prefixes.
+ * `[%]: a` (`pool` census seeds), and a shortcut `[bar\\⇥]` was written in full with its
+ * decoded label, which names nothing. On one line only: a label crossing a container's line
+ * ending carries its prefixes.
  */
 export function spelledLabelTransform(tree: Root, source: string): void {
   visit(tree, (node: Node) => {
@@ -22,15 +23,13 @@ export function spelledLabelTransform(tree: Root, source: string): void {
       label?: string | null;
       referenceType?: string;
     };
-    if (node.type === "linkReference" && reference.referenceType !== "full") {
-      return;
-    }
     const label = reference.label;
     const start = node.position?.start?.offset;
     const end = node.position?.end?.offset;
     if (!label || start === undefined || end === undefined) return;
+    // A shortcut or collapsed reference's label is its first bracket pair, a full one's its last.
     const raw =
-      node.type === "definition"
+      node.type === "definition" || reference.referenceType !== "full"
         ? labelAt(source, start)
         : lastLabelBefore(source, end);
     if (raw === undefined || raw === label || /[\r\n]/u.test(raw)) return;

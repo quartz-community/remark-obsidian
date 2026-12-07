@@ -5617,3 +5617,30 @@ describe("a bare web address opens with a letter or digit (strict)", () => {
     expect(written).toBe(md);
   });
 });
+
+describe("a shortcut reference's label as spelled (strict)", () => {
+  const format = (md: string) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+
+  // `[bar\\⇥]` matches `[bar\\]` (trailing whitespace goes), and its text written differs from
+  // its decoded label, so upstream wrote it in full with that label, `[bar\⇥]`, naming nothing.
+  it("keeps a shortcut whose decoded label names nothing", async () => {
+    const md = "[bar\\\\]:a\n[bar\\\\\t]\n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    expect(format(md)).toBe("[bar\\\\]: a\n\n[bar\\\\\t]\n");
+  });
+
+  it.each(["[\\%]: a\n\n[\\%][]\n", "[\\%]: a\n\n[\\%]\n"])(
+    "keeps the form where upstream keeps it: %j",
+    (md) => {
+      expect(format(md)).toBe(md);
+    },
+  );
+});
