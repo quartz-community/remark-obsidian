@@ -546,7 +546,13 @@ function displayAwareMathToMarkdown(
         (node as { data?: { display?: boolean } }).data?.display === true
           ? "$$"
           : "$";
-      written = fence + node.value + fence;
+      // Padded where the value ends in a backslash, which would escape the closer's first `$`
+      // when another formula follows (`legacy`: `$$\\$$$$$$` holds `\\$`, `$$ \\ $$$$$$` two
+      // formulas); both presets drop the padding.
+      written =
+        fence === "$$" && node.value.endsWith("\\")
+          ? `$$ ${node.value} $$`
+          : fence + node.value + fence;
     }
     // A formula holding `$` on one line: each preset's reader pairs `$` runs in ways no single
     // spelling rule follows (`$$$\$$a$$` holds `$\$$a`, `$\$\$$2$` holds `\$\$$2`), and the

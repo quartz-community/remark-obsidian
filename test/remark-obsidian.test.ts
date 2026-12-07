@@ -5752,3 +5752,10 @@ describe("checked writing tries a formula's own fence", () => {
     expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
   });
 });
+
+describe("checked writing pads a formula ending in a backslash", () => {
+  // Unpadded, `$$\\$$` before another formula reads `\\$` under `legacy`; padded, two formulas.
+  it.each(["$$ \\\\ $$$$$$\n", "$$$$$$ \\\\ $$$,$\n"])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.legacy!)).toEqual([]);
+  });
+});
