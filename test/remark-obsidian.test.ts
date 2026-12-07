@@ -5673,3 +5673,13 @@ describe("checked writing adds a space after quote markers", () => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
 });
+
+describe("checked writing indents a line one space more", () => {
+  // `- ]` / blank / `⇥- 1.` / `⇥<a>`: written two columns in, the nested list's content column
+  // took the HTML block into the item; three columns in keeps it where it was.
+  it("keeps an HTML block out of a nested list", async () => {
+    expect(
+      await invariantViolations("- ]\n\n\t- 1.\n\t<a>\n", CONFIGS.strict!),
+    ).toEqual([]);
+  });
+});

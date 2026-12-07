@@ -406,7 +406,7 @@ function attentionAround(want: Node, got: Node): Node[] {
  * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), one
  * more space after the quote markers (`>  [!a]` is a quote, `> [!a]` a callout), a
  * line's indent dropped (an HTML block keeps its indent in its value, which written after a list
- * puts it in the last item), and any other character written as a reference (a tag's letter, a
+ * puts it in the last item) or one space wider (which moves a nested list's content column), and any other character written as a reference (a tag's letter, a
  * space at an emphasis edge). On the census forms the punctuation search left, these repaired
  * 101 of 514.
  */
@@ -438,6 +438,13 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           at,
           character,
           text: `${text.slice(0, at)}${text.slice(at + indent.length)}`,
+        });
+      }
+      if (text[at] !== "\n" && text[at] !== undefined) {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)} ${text.slice(at)}`,
         });
       }
       const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
