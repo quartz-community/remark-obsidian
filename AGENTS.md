@@ -2394,6 +2394,20 @@ forms and 557 moved fingerprints, all gone with that case. Forms 278 -> **255** 
 new); 0 of 93,225 fingerprints moved. The owners tool names the pass whose stand-down hides a
 failure, not the pass that makes it: read the tree before the named pass first.
 
+**Round 6's open `$`-across-lazy-lines family, probed live: mostly CommonMark laziness, one
+rule.** Seven reading-pass forms asked of 1.15.0 (Reading view, `obsidian-live`): `legacy` agrees
+on all seven, `strict` on one. Five differ by container laziness, which `strict` reads by the
+spec: CommonMark continues a quote's paragraph over `⇥$$` or `····$$`, where Obsidian ends the
+quote and the line is code. At the root `strict` already pairs dollars as Obsidian does (`$a$$b$`,
+`x $a$$ b`, `$a` / `$$` / `b$`, seven probes). The one rule: a bare `$$` on a quote's last line
+that is SHALLOWER than the line above (the inner quote's lazy line) closes a single-dollar formula
+on its first `$`: `>>$` / `>$$`, `>>>$` / `>$$`, `>>$` / `> $$` and `>>a $x` / `>$$` hold `\n` (or
+`x\n`) and `$`, also before an indented line, while `>>$` / `>$$` / `x` is a block. The
+reading pass took any other depth above for a lazy line (`lazyAbove`), which holds only for a
+line with FEWER markers (`>$$` / `⇥$^` / `>··$$`). Forms 255 -> **253** (2 fixed, 0 new); 0 of
+93,225 fingerprints moved; strict-measure unchanged. Still open there: `>>$` / `>>$$` / `>$`,
+where Obsidian opens a display block holding `$` and `strict` reads one formula.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
