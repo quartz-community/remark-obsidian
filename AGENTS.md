@@ -2331,7 +2331,10 @@ The formula flip answers `blame.ts`'s largest group after the rest (`$$$\$$` / `
 each side, and `$$a` there is a last-line `$$` that the text after it decides, so its own
 candidates never read back.
 
-Forms 590 -> **476** (0 new), open 334 -> 220; 0 of 93,225 fingerprints moved. What is left by
+Forms 590 -> **476** (0 new), open 334 -> 220, and **472** with #98's merged texts; 0 of 93,225
+fingerprints moved. Census (CI, run 47773107659 on `36ef0c4`, after #96-#98) against round 13's
+baselines: grammar 55 -> **51**, mutant 82 -> **69**, structure 65 -> **38**, pool 184 -> **93**,
+**0 new**; the baselines are that run's. What is left by
 owner (`owners.ts`): `bareFootnoteRefTransform` 43 (the label family, mostly `$`), the reading
 pass 19 (round 6's `$`-across-lazy-lines) and 8 more with the math passes, `calloutTransform`
 12 (lazy `····>` lines under a title), and 85 no pass's in groups of one to five.
