@@ -2447,8 +2447,8 @@ example 215. The other 34 were 20 clusters, mostly one seed each; three groups w
   `> [!a]` that left an empty quote spanning 7-6 (the census's one start-after-end span). The
   space is dropped from any prefix ending in `>` now. `> x` / `>%%` / `a%%a` is one quote; its
   comment is inline there, as at the root (`x` / `%%` / `a%%a`), where `legacy` reads a block
-  and a paragraph: the flow construct declines a mid-line closer by design (`comment.ts`), and
-  that reading is open, unprobed.
+  and a paragraph: the flow construct declines a mid-line closer by design (`comment.ts`).
+  Probed and closed below ("A comment opening a later line").
 - **Comment tails.** `definitionLazySplit` re-parses the lines a container took lazily, and a
   comment there kept its closer's tail (`>` / `[^a]:a` / `%%` / `%%a`), since the tail pass ran
   before the split existed: the split's fragments now go through it. Guarding the split on a
@@ -2492,6 +2492,18 @@ before and none after; recorded cases, definitions and references unchanged.
 Census (CI, run 47918013414 on `5a5c9d1`, after #107 and #108) against run 47871939352's
 baselines: grammar 16, mutant 29 and structure 29 unchanged, pool 74 -> **25**, **0 new**; the
 pool baseline is that run's.
+
+**A comment opening a later line of a paragraph ends it** (`comment-hoist.ts`, `strict`). Asked
+of 1.15.0's cache, eight probes: `x` / `%%` / `a%%a` is a paragraph, a comment and a paragraph
+(sections 0-1, 2-8, 8-9), and so are `x` / `%%` / `hid` / `b%%c`, `x` / `%%` / `a%% c` and
+`x` / `%%` / `a%%a` / `d` (the tail takes lazy lines); `legacy` agrees on all eight. `strict` read
+one paragraph holding an inline comment: the flow construct declines a closer with text after
+it, and the hoist lifted such a comment only when it opened its paragraph. It now also splits a
+paragraph at a multi-line comment straight after a line ending (a text ending in one, or a
+`break`). The controls (`%%` / `a%%a`, `x` / `%%` / `a%%`) were already right. Forms 171 ->
+**165** (6 fixed, 0 new); against `main`, 10 of 93,225 fingerprints moved (`structure` seeds
+1131, 1363, 1581, 2623 and 2824 under both strict profiles), none failing before or after, each
+closer to `legacy` by node sequence; strict-measure unchanged.
 
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`

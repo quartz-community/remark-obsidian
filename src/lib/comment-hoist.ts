@@ -2,6 +2,7 @@ import type { Paragraph, Root, RootContent } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
 import type { Comment } from "./types.js";
+import { pointAt } from "./normalize-points.js";
 
 interface ParentNode extends Node {
   children: Node[];
@@ -31,6 +32,11 @@ export function commentHoistTransform(tree: Root, source: string): void {
     if (!parent || typeof index !== "number") return;
 
     const paragraph = node as Paragraph;
+    const split = splitAtLineComment(paragraph, source);
+    if (split) {
+      (parent as ParentNode).children.splice(index, 1, ...split);
+      return index + 1;
+    }
     const lead = paragraph.children[0] as Node | undefined;
     if (!lead || lead.type !== "comment" || !spansLines(lead)) return;
     if (lead.position?.start?.offset !== paragraph.position?.start?.offset) {
@@ -55,6 +61,82 @@ export function commentHoistTransform(tree: Root, source: string): void {
   });
 
   liftContainerComment(tree, source);
+}
+
+/**
+ * A multi-line comment opening a LATER line of the paragraph ends it, as one opening the
+ * paragraph does: `x` / `%%` / `a%%a` is a paragraph, a comment and a paragraph to Obsidian
+ * (its cache's sections, 1.15.0) and to `legacy`, and `x` / `%%` / `hid` / `b%%c` hides `hid`
+ * between two paragraphs. micromark's flow construct declines a closer with text after it, so
+ * the comment was read inline and the paragraph went on around it, one paragraph where
+ * Obsidian has two. Only a comment straight after a line ending (a text ending in one, or a
+ * `break`); the text construct spans lines only for an opener with no other `%` on its line.
+ * The paragraph before keeps the children up to the line ending, the one after those past the
+ * comment; the second goes only when the comment ends the paragraph.
+ */
+function splitAtLineComment(
+  paragraph: Paragraph,
+  source: string,
+): Node[] | undefined {
+  const children = paragraph.children as Node[];
+  for (let at = 1; at < children.length; at++) {
+    const comment = children[at]!;
+    if (comment.type !== "comment" || !spansLines(comment)) continue;
+    const previous = children[at - 1]!;
+    const before = children.slice(0, at);
+    if (previous.type === "break") {
+      before.pop();
+    } else if (previous.type === "text") {
+      const value = (previous as unknown as { value: string }).value;
+      const ending = /(?:\r\n|\r|\n)[ \t]*$/u.exec(value);
+      const end = previous.position?.end.offset;
+      if (!ending || end === undefined) continue;
+      // The ending is spelled as written (a line ending, then spaces), so it is the source's.
+      if (source.slice(end - ending[0].length, end) !== ending[0]) continue;
+      const trimmed = value.slice(0, ending.index);
+      if (trimmed === "") {
+        before.pop();
+      } else {
+        before[before.length - 1] = {
+          ...previous,
+          value: trimmed,
+          position: {
+            start: { ...previous.position!.start },
+            end: pointAt(source, end - ending[0].length),
+          },
+        } as Node;
+      }
+    } else {
+      continue;
+    }
+    const lastBefore = before[before.length - 1];
+    if (!lastBefore?.position || !comment.position || !paragraph.position) {
+      return undefined;
+    }
+    const head = {
+      ...paragraph,
+      children: before,
+      position: {
+        start: { ...paragraph.position.start },
+        end: { ...lastBefore.position.end },
+      },
+    } as Node;
+    const after = children.slice(at + 1);
+    if (after.length === 0) return [head, comment];
+    return [
+      head,
+      comment,
+      {
+        ...paragraph,
+        children: after,
+        position: {
+          start: { ...comment.position.end },
+          end: { ...paragraph.position.end },
+        },
+      } as Node,
+    ];
+  }
+  return undefined;
 }
 
 /** The end of the note, as a point: an unclosed comment runs here. */
