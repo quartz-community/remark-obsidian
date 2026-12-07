@@ -403,7 +403,8 @@ function attentionAround(want: Node, got: Node): Node[] {
 /**
  * Edits at line level, for what no punctuation spells: a blank line at a line ending (ending a
  * container or a lazy continuation), a line indented four columns (past any block start), a
- * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), a
+ * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), one
+ * more space after the quote markers (`>  [!a]` is a quote, `> [!a]` a callout), a
  * line's indent dropped (an HTML block keeps its indent in its value, which written after a list
  * puts it in the last item), and any other character written as a reference (a tag's letter, a
  * space at an emphasis edge). On the census forms the punctuation search left, these repaired
@@ -446,6 +447,11 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           at: end,
           character,
           text: `${text.slice(0, end)}&#x20;${text.slice(end)}`,
+        });
+        out.push({
+          at: end,
+          character,
+          text: `${text.slice(0, end)} ${text.slice(end)}`,
         });
       }
     }

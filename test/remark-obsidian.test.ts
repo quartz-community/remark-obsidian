@@ -5661,3 +5661,15 @@ describe("a highlight's closer guard leaves code alone", () => {
     expect(written).toBe(md);
   });
 });
+
+describe("checked writing adds a space after quote markers", () => {
+  // A second space after `>` keeps a marker or a block start off the quote's content column:
+  // `>  [!\]` / `]:a` is a quote holding a definition, `> [!\]` a callout.
+  it.each([
+    [">  [!\\]\n]:a\n", "legacy"],
+    [">$\n$$$ |$\n>     $$\n", "strict"],
+    ["[^3]:>]$$\n2$\n    >     $$\n", "strict"],
+  ] as const)("%j (%s)", async (md, config) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});
