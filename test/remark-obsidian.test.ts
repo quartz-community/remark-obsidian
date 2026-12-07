@@ -5937,3 +5937,30 @@ describe("a last-line `$$` under a deeper quote closes a formula on its first `$
     expect(mathOf(md)).toEqual(math);
   });
 });
+
+describe("a `$$` block keeps a lazy line holding some of its quote markers (strict)", () => {
+  // Obsidian 1.15.0 (live, Reading view) reads `>a` under `>>$$` as the block's line; `legacy`
+  // agrees. Rule 7 read such a line whole, as a quote, and stopped there.
+  const mathOf = (md: string): unknown[] => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const found: unknown[] = [];
+    visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+      if (node.type === "inlineMath" || node.type === "math") {
+        found.push([node.type, node.value]);
+      }
+    });
+    return found;
+  };
+  it.each([
+    [">>$\n>>$$\n>$\n", [["math", "$"]]],
+    ["> > $$\n> x\n> > $$\n", [["math", "x"]]],
+    [">>$$\n>a\n>b\n", [["math", "a\nb"]]],
+    [">>>$$\n>a\n>>b\n>>>$$\n", [["math", "a\nb"]]],
+    [">>$$\n>a\n\nc\n", [["math", "a"]]],
+  ])("%j", (md, math) => {
+    expect(mathOf(md)).toEqual(math);
+  });
+});

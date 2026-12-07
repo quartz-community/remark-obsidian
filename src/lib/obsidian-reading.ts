@@ -666,6 +666,9 @@ function interrupts(
   return pair?.type === "heading" && pair.position?.end.line === 2;
 }
 
+/** Quote markers alone, each within three spaces of the last: no list item's indent between. */
+const QUOTES_ONLY = /^(?: {0,3}>)+[ \t]?$/u;
+
 /** A container prefix made only of `>`, whitespace and list markers. */
 const CONTAINER_LEAD = /^(?:[> \t]|[*+-](?=[ \t])|\d{1,9}[.)](?=[ \t]))*$/u;
 
@@ -726,10 +729,27 @@ function keptLazyLines(
     const own = /^[> \t]*/u.exec(text)![0];
     const lazy = own.split(">").length - 1 < quotes || columns(own) < width;
     if (!lazy) continue;
-    if (interrupts(text, lines.text[line], parse)) break;
+    // Under a `$$` block, a line keeping some of a quote-only prefix takes only the markers it
+    // lacks, and what interrupts is decided past them: `>$` under `>>$$` is `>>$`, the block's
+    // line (1.15.0, live). Read whole, `>$` is a quote, which ended the scan; and the whole
+    // prefix in front made `>>>$`, a nested quote that ended the block. Not under a comment,
+    // unprobed, where it emptied the comment (two `structure` seeds read further from `legacy`).
+    const kept = own.split(">").length - 1;
+    const partial =
+      node.type === "math" &&
+      kept > 0 &&
+      kept < quotes &&
+      QUOTES_ONLY.test(lead) &&
+      QUOTES_ONLY.test(own);
+    const content = partial ? text.slice(own.length) : text;
+    if (interrupts(content, lines.text[line], parse)) break;
     const offset = lines.starts[line - 1];
-    if (offset !== undefined)
-      edits.push({ kind: "prefix", offset, text: prefix });
+    if (offset === undefined) continue;
+    edits.push({
+      kind: "prefix",
+      offset,
+      text: partial ? ">".repeat(quotes - kept) : prefix,
+    });
   }
   return edits;
 }
