@@ -20,22 +20,12 @@ export interface DecidedFamily {
   ) => boolean;
 }
 
-const strict = (options: RemarkObsidianOptions) => options.preset === "strict";
-
-/** A link definition, a line under it, then a setext underline, at one quote depth. */
-const DEFINITION_SETEXT =
-  /^(>?) {0,3}\[[^\]^\n][^\]\n]*\]:[^\n]*\n[^\n]+\n\1 {0,3}(?:=+|-+)[ \t]*(?:\n|$)/mu;
-
-export const DECIDED: readonly DecidedFamily[] = [
-  {
-    name: "setext under a link definition (spec 215)",
-    why: "stock micromark starts the heading at the definition's offset; moving it diverges from spec example 215 (round 9)",
-    test: (markdown, kinds, options) =>
-      strict(options) &&
-      kinds.some((kind) => kind.includes("SIBLINGS OVERLAP")) &&
-      DEFINITION_SETEXT.test(markdown),
-  },
-];
+/**
+ * Empty: the last family, a setext heading under a link definition (spec example 215), was a
+ * position stock micromark gets wrong and is fixed (`setext-start.ts`). A family goes here only
+ * on purpose, with its reason and a control in `census-forms.test.ts`.
+ */
+export const DECIDED: readonly DecidedFamily[] = [];
 
 /** The decided family a failing form belongs to, if any. */
 export function decidedFamily(

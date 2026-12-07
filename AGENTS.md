@@ -642,8 +642,8 @@ at a wrong offset is a failure.
 **`strict` has a closed oracle.** The referee corpus measures `legacy`. `strict.test.ts` gates
 `strict` differentially against stock `remark-parse` + `remark-gfm` over **676 examples**: the
 652 CommonMark spec examples (`commonmark.ts`) plus the 24 tagged GFM extension examples
-(`gfm.ts`). It stands at **8**, all by design: six hold Obsidian syntax and the two GFM task
-lists gain `data.taskChar`. Its `LEAK` list is empty and must stay so. The live-probe gates
+(`gfm.ts`). It stands at **9**: 8 by design, where six hold Obsidian syntax and the two GFM task
+lists gain `data.taskChar`, and one position (`link-reference-definitions/215`, below). Its `LEAK` list is empty and must stay so. The live-probe gates
 `strict-syntax.test.ts` (406 probes) and `strict-footnotes.test.ts` (107) cover what the specs
 do not.
 
@@ -2356,6 +2356,7 @@ against both presets' trees and spellings; only one is still a decision.
   `remark-parse` + `remark-gfm`'s, positions included (`[1]:a` / `a` / `-` puts the heading at 0-9
   in both): stock micromark starts the heading at the definition's offset. Moving it would add
   spec example 215 to `strict.test.ts`'s position-only list, for a span nothing renders.
+  (Reversed later: see "Spec example 215, decided again".)
 - **`>>%%` with comments unparsed, 6 pairs: fixed, and it was hiding data loss.**
   `quoteCommentLazy` swallows blocks that start before its bound, but micromark's block can end
   past it (a paragraph over a lazy `=`, an unclosed `$$`). With comments unparsed the child ended
@@ -2472,6 +2473,21 @@ ends it before the comment), the label pairings `[]a[][[^_]][^_]` and nested emp
 (`**{****{*`), and the single-seed tail. Forms 243 -> **229** (14 fixed, 0 new); against `main`,
 4 of 93,225 fingerprints moved, `links/564` under both strict profiles, failing before and not
 after; strict-measure unchanged.
+
+**Spec example 215, decided again: the heading starts on its own line** (`setext-start.ts`).
+The round 9 reason for leaving it ("moving it diverges from spec example 215") was a session's
+own call, never the user's, and it weighed the wrong thing. `strict` has no position contract
+(`strict.test.ts` says so, and keeps `POSITION_ONLY` for exactly this), while the stock tree is
+malformed: `[foo]: /url` / `bar` / `===` starts the heading at 0, over the definition at 0-11,
+two siblings overlapping. micromark builds a setext heading from the paragraph that held the
+definitions, and `mdast-util-from-markdown` starts it where that paragraph started. remark-parse
+8, so `legacy` and Obsidian, start it at `bar`. A heading under a sibling that ends past its
+start now starts at its first child. `strict.test.ts` lists 215 under `POSITION_ONLY`, and
+`strict-measure.json`'s spec list holds it (spec 8 -> 9, that example alone); `decided.ts` holds
+no family now. Forms 229 -> **171** (58 fixed, 0 new, nothing left by decision); against `main`,
+16 of 93,225 fingerprints moved, all `strict` (215, five `hunt/setext-paragraph-count-*` cases,
+`recorded-facts.json#188` and `#190`, under both profiles), every one failing the span check
+before and none after; recorded cases, definitions and references unchanged.
 
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`

@@ -59,6 +59,7 @@ import { obsidianReadingTransform } from "./lib/obsidian-reading.js";
 import { mathDisplayTransform } from "./lib/math-display.js";
 import { mathFenceTransform } from "./lib/math-fence.js";
 import { bareFootnoteRefTransform } from "./lib/footnote-bare.js";
+import { setextStartTransform } from "./lib/setext-start.js";
 import { listItemExtentTransform } from "./lib/list-item-extent.js";
 import { normalizePointsTransform } from "./lib/normalize-points.js";
 import { mergeAdjacentTextTransform } from "./lib/merge-adjacent-text.js";
@@ -1434,6 +1435,8 @@ export default function remarkObsidian(
     if (opts.inlineFootnotes && !opts.inertFootnoteRefs) {
       inlineFootnoteInertTransform(tree);
     }
+    // A setext heading under a link definition starts on its own line, not over the definition.
+    setextStartTransform(tree);
     // Presence of the table means it was recorded, so it is started even for a
     // document holding no container at all.
     if (opts.lineOffsets) ensureLineOffsets(tree);

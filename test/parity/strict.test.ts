@@ -55,7 +55,7 @@ const BY_DESIGN: readonly string[] = [
 ];
 
 /**
- * Node types agree; positions or values do not. EMPTY, and kept so it can refill.
+ * Node types agree; positions or values do not.
  *
  * Strict has no position contract of its own -- that constraint belongs to legacy, whose plugin
  * consumers index by offset -- so these never blocked Quartz the way a wrong node type does.
@@ -68,7 +68,12 @@ const BY_DESIGN: readonly string[] = [
  * The array stays because the regression test reads it. A new position-only divergence lands
  * here, and the first test in this file will name it.
  */
-const POSITION_ONLY: readonly string[] = [];
+const POSITION_ONLY: readonly string[] = [
+  // The setext heading starts at `bar`, its own line, where stock starts it at the definition
+  // above it (0-19 over 0-11, two siblings overlapping). remark-parse 8, so `legacy` and
+  // Obsidian, start it at `bar` too (`setext-start.ts`).
+  "commonmark/link-reference-definitions/215",
+];
 
 /**
  * Structural divergences with no Obsidian node type involved. EMPTY, and kept so it can refill.
