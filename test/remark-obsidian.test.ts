@@ -5577,3 +5577,43 @@ describe("a comment opener after a quote marker with no space (strict)", () => {
     ]);
   });
 });
+
+describe("checked writing drops a line's indent", () => {
+  // An HTML block keeps its indent in its value, and written after a list that indent put it
+  // inside the last item. Without the indent it renders the same (the tree check sets an HTML
+  // block's edge whitespace aside) and stays outside.
+  it("keeps an indented HTML block out of the list above it", async () => {
+    const md = "-  a\n  <div\n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    const written = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(written).toBe("* a\n\n<div\n");
+  });
+});
+
+describe("a bare web address opens with a letter or digit (strict)", () => {
+  // GFM's literal takes no punctuation straight after `//` (micromark-extension-gfm-autolink-
+  // literal, `afterProtocol`), so `http://-.a` written bare is text; `http://a.-a` is a link.
+  it.each(["*<http://-.a>*\n", "*<https://-.test>*\n"])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+
+  it("still writes a literal opening attention bare", () => {
+    const md = "*https://e.test/p*\n";
+    const written = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(written).toBe(md);
+  });
+});
