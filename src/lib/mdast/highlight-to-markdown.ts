@@ -42,7 +42,8 @@ export function highlightToMarkdown(): Options {
  * `]====k==` moved the opener.
  */
 function guardClosers(content: string, lineStart: boolean): string {
-  const units = content.match(/\\[\s\S]|&#?[\da-z]+;|`+|[\s\S]/giu) ?? [];
+  const units: string[] =
+    content.match(/\\[\s\S]|&#?[\da-z]+;|`+|[\s\S]/giu) ?? [];
   const equals = (unit: string | undefined) => unit === "=" || unit === "\\=";
   // A code span's content is its own: neither scan closes inside it, and a reference there
   // is literal (``==` ==`==`` holds the code ` ==`, which `&#x3D;` changed).
