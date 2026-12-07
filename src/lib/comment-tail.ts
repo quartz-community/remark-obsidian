@@ -78,7 +78,10 @@ function splitTails(
     if (closer <= 0) continue;
 
     const tail = raw.slice(closer + 2);
-    if (tail.trim() === "") continue;
+    // Spaces and tabs only, as the comment construct's own test: a no-break space is text to
+    // CommonMark, so `>%%` / `>%%` and U+00A0 holds a paragraph after the closer, as `legacy`
+    // reads it. `trim` dropped it and the comment kept it.
+    if (/^[ \t]*$/u.test(tail)) continue;
     // A tail spanning lines means the comment never closed where we think it did.
     if (/[\r\n]/u.test(tail)) continue;
 

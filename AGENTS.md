@@ -2437,6 +2437,42 @@ Census (CI, run 47871939352 on `6b03e31`, after #100-#105) against the baselines
 47773107659: grammar 51 -> **16**, mutant 69 -> **29**, structure 38 -> **29**, pool 93 -> **74**,
 **0 new**; the baselines are that run's.
 
+**What that census left in `pool`, one batch** (all `strict`). Of the 74 seeds, 40 are spec
+example 215. The other 34 were 20 clusters, mostly one seed each; three groups were worked:
+
+- **A quote's optional space after `>` in rule 5.** `lazyCommentOpener` measured the
+  paragraph's prefix with the space and `lazyCommentNode` passed the paragraph, not the quote,
+  to `containerPrefix`, so `>%%` under `> x` read as a lazy opener and split the quote; under
+  `> [!a]` that left an empty quote spanning 7-6 (the census's one start-after-end span). The
+  space is dropped from any prefix ending in `>` now. `> x` / `>%%` / `a%%a` is one quote; its
+  comment is inline there, as at the root (`x` / `%%` / `a%%a`), where `legacy` reads a block
+  and a paragraph: the flow construct declines a mid-line closer by design (`comment.ts`), and
+  that reading is open, unprobed.
+- **Comment tails.** `definitionLazySplit` re-parses the lines a container took lazily, and a
+  comment there kept its closer's tail (`>` / `[^a]:a` / `%%` / `%%a`), since the tail pass ran
+  before the split existed: the split's fragments now go through it. Guarding the split on a
+  container that ends in a paragraph instead was refused: an empty `>` takes the next line
+  lazily in Obsidian, and 6 referee definitions were lost (`reproducers.json#348`-`#350` among
+  them, `>` / `[^Note]: def` / `·····Some words`). And the tail pass's `trim` dropped a no-break
+  space, which CommonMark reads as text: `>%%` / `>%%` and U+00A0 keeps a paragraph after the
+  closer, as `legacy` does.
+- **References and the definitions they can see.** A definition a comment pass takes into a
+  comment defines nothing, so a link reference micromark had resolved to it is text again
+  (`uncommentedLinkReferencesTransform`; under `bareFootnoteRefs` a `[^x]` becomes the footnote
+  reference that option reads, as `legacy` has it). Under `bareFootnoteRefs`, a `[^x]` matching
+  a link definition of `^x` that micromark never saw (a comment's tail) stays text, as `[foo]`
+  does there. `rejoinSplitReferences` read past the text after a label it rejoined, so the next
+  split label (`[^%%%%]` / `[^_a_]`) became emphasis. And a `strict` shortcut reference whose text
+  the writer escapes (`[^a$]`) is written with its raw label: upstream wrote the full form, and
+  CommonMark matches labels raw, so the escaped text named another label (spec example
+  `links/564` stopped failing the tree check with it).
+
+Left: `-` / `<!a` / `%%` (CommonMark keeps an unclosed type-4 HTML block open, so no spelling
+ends it before the comment), the label pairings `[]a[][[^_]][^_]` and nested emphasis runs
+(`**{****{*`), and the single-seed tail. Forms 243 -> **229** (14 fixed, 0 new); against `main`,
+4 of 93,225 fingerprints moved, `links/564` under both strict profiles, failing before and not
+after; strict-measure unchanged.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

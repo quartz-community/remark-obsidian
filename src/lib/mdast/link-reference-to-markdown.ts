@@ -145,6 +145,30 @@ function ownForm(node: LinkReference, written: string): string {
   return `[${text}]${node.referenceType === "collapsed" ? "[]" : ""}`;
 }
 
+/**
+ * A `strict` shortcut or collapsed reference whose text the writer escaped keeps its own form,
+ * its label written raw. Upstream writes the full form once the escaped text no longer equals
+ * the label (`[^a$]` over `[` / `^a$]:a` came back `[^a\$][^a$]`, a full reference), and
+ * CommonMark matches labels on their raw spelling, so the escaped text names another label.
+ * Only a label of plain text that its raw spelling reads back as: no backslash, reference,
+ * bracket or line ending.
+ */
+function rawForm(node: LinkReference, written: string): string {
+  if (node.referenceType === "full") return written;
+  const label = node.label;
+  if (typeof label !== "string" || /[\\&[\]\r\n]/u.test(label)) return written;
+  const only = node.children[0];
+  if (
+    node.children.length !== 1 ||
+    only?.type !== "text" ||
+    only.value !== label
+  ) {
+    return written;
+  }
+  const form = `[${label}]${node.referenceType === "collapsed" ? "[]" : ""}`;
+  return written === form || !written.endsWith(`][${label}]`) ? written : form;
+}
+
 export function linkReferenceToMarkdown(
   options: { readonly strict?: boolean } = {},
 ): Options {
@@ -175,7 +199,7 @@ export function linkReferenceToMarkdown(
         return balanceLabel(
           node,
           state,
-          options.strict ? written : ownForm(node, written),
+          options.strict ? rawForm(node, written) : ownForm(node, written),
           options.strict,
         );
       },

@@ -1153,10 +1153,11 @@ function lazyCommentOpener(
   const position = paragraph.position;
   if (!position || position.start.offset === undefined) return undefined;
   const first = position.start.line;
-  const prefix = (lines.text[first - 1] ?? "").slice(
-    0,
-    position.start.offset - (lines.starts[first - 1] ?? 0),
-  );
+  // A quote's marker takes one optional space or tab after it, which a line need not spell, as
+  // in `containerPrefix`: `> x` / `>%%` / `a%%a` keeps the `>%%` line in the quote.
+  const prefix = (lines.text[first - 1] ?? "")
+    .slice(0, position.start.offset - (lines.starts[first - 1] ?? 0))
+    .replace(/>[ \t]$/u, ">");
   const quotes = prefix.split(">").length - 1;
   const width = columns(prefix);
   for (let line = first + 1; line <= position.end.line; line += 1) {
@@ -1194,9 +1195,7 @@ function containerPrefix(
     container.type === "listItem" &&
     typeof (container as { checked?: unknown }).checked === "boolean"
       ? prefix.replace(/\[[^\]]\][ \t]*$/u, "")
-      : container.type === "blockquote"
-        ? prefix.replace(/>[ \t]$/u, ">")
-        : prefix;
+      : prefix.replace(/>[ \t]$/u, ">");
   return { quotes: own.split(">").length - 1, width: columns(own) };
 }
 

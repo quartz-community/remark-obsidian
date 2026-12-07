@@ -4,6 +4,7 @@ import { SKIP, visit } from "./visit.js";
 import { characterEntitiesLegacy } from "character-entities-legacy";
 import { decodeNamedCharacterReference } from "decode-named-character-reference";
 import { decodeString } from "micromark-util-decode-string";
+import { normalizeIdentifier } from "micromark-util-normalize-identifier";
 import { paragraphSlice } from "./line-map.js";
 
 /**
@@ -377,7 +378,9 @@ function rejoinSplitReferences(tree: Root, source: string): void {
       }
 
       children.splice(index, closerIndex - index + 1, ...replacement);
-      index += replacement.length - 1;
+      // The text after the closer is read again, since it can open the next split label:
+      // `[^%%%%]` / `[^_a_]` left `\n[^` there, and `_a_` became emphasis.
+      index += replacement.length - (after !== "" ? 2 : 1);
     }
   });
 }
@@ -699,6 +702,23 @@ export function bareFootnoteRefTransform(
   }
 
   const inClosedComment = closedComments(source);
+  // A CommonMark link definition of `^x` with no footnote definition `x` makes `[^x]` its link
+  // reference, as micromark reads it when it sees the definition. Where a pass built that
+  // definition from a re-parsed fragment (a comment's tail: `[^1]` / `%%` / `%%[ ^1]:a`),
+  // micromark resolved `[^1]` before it existed, and the text stays text, as `[foo]` does
+  // there. Made a footnote reference instead, it came back a link once formatted.
+  const linkLabels = new Set<string>();
+  const footnoteLabels = new Set<string>();
+  if (only === undefined) {
+    visit(tree, (node: Node) => {
+      const identifier = (node as { identifier?: unknown }).identifier;
+      if (typeof identifier !== "string") return;
+      if (node.type === "definition") linkLabels.add(identifier);
+      if (node.type === "footnoteDefinition") {
+        footnoteLabels.add(identifier.toLowerCase());
+      }
+    });
+  }
 
   visit(tree, "text", (node: Node, index, parent) => {
     const text = node as Text;
@@ -819,6 +839,12 @@ export function bareFootnoteRefTransform(
         : name;
       const identifier = written.toLowerCase();
       if (only !== undefined && !only.has(identifier)) continue;
+      if (
+        linkLabels.has(normalizeIdentifier(`^${name}`).toLowerCase()) &&
+        !footnoteLabels.has(identifier)
+      ) {
+        continue;
+      }
       pushText(cursor, match.index);
       parts.push(
         positioned(
