@@ -5759,3 +5759,49 @@ describe("checked writing pads a formula ending in a backslash", () => {
     expect(await invariantViolations(md, CONFIGS.legacy!)).toEqual([]);
   });
 });
+
+describe("adjacent texts are merged (strict)", () => {
+  // The reference pass left `$` and `~` as two texts where the escaped spelling reads one `$~`;
+  // the writer escapes each text against its own characters, so the two spellings wrote each
+  // other and formatting found no fixed point.
+  it("leaves no adjacent texts after a bare reference", () => {
+    const md = "[^$$[]$~\n";
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS["quartz-strict"]!);
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    expect(
+      tree.children[0].children.map((c: any) => [c.type, c.value]),
+    ).toEqual([
+      ["footnoteReference", undefined],
+      ["text", "$~"],
+    ]);
+  });
+
+  it("formats to a fixed point", async () => {
+    expect(
+      await invariantViolations("[^$$[]$~\n", CONFIGS["quartz-strict"]!),
+    ).toEqual([]);
+  });
+});
+
+describe("a comment's tail opener read after the lazy lines settle (strict)", () => {
+  // Before rule 7 gives `a` its `>`, micromark reads line 3's `%%` as an opener, so line 4's
+  // `%%%%a` looked like a closer with an opening tail. Once the lines settle, line 3 closes the
+  // first comment and line 4 is a paragraph, as `legacy` reads it (structure seed 59732).
+  it("keeps `%%%%a` a paragraph under a closed comment", async () => {
+    const md = ">%%\na\n>>>>%%\n>>>>%%%%a\n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    let deepest = tree.children[0];
+    while (deepest.children.at(-1)?.type === "blockquote") {
+      deepest = deepest.children.at(-1);
+    }
+    expect(deepest.children.map((c: any) => c.type)).toEqual(["paragraph"]);
+  });
+});

@@ -61,6 +61,7 @@ import { mathFenceTransform } from "./lib/math-fence.js";
 import { bareFootnoteRefTransform } from "./lib/footnote-bare.js";
 import { listItemExtentTransform } from "./lib/list-item-extent.js";
 import { normalizePointsTransform } from "./lib/normalize-points.js";
+import { mergeAdjacentTextTransform } from "./lib/merge-adjacent-text.js";
 import { breakPositionsTransform } from "./lib/break-positions.js";
 import { commentParseTransform } from "./lib/comment-parse.js";
 import { footnoteCodeBlankLinesTransform } from "./lib/footnote-code-blank-lines.js";
@@ -1460,6 +1461,8 @@ export default function remarkObsidian(
       stripComments(tree);
       if (opts.callouts) syncCalloutTitlesTransform(tree);
     }
+    // Last before positions: any pass above can leave adjacent texts.
+    mergeAdjacentTextTransform(tree);
     normalizePointsTransform(tree, String(file));
     if (!opts.lineOffsets && tree.data) {
       delete tree.data.lineOffsets;
