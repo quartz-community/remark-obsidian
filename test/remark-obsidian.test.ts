@@ -6084,3 +6084,34 @@ describe("a setext heading under a link definition starts on its own line (stric
     expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
   });
 });
+
+describe("a multi-line comment opening a later line of a paragraph ends it (strict)", () => {
+  // Obsidian 1.15.0's cache: `x` / `%%` / `a%%a` is a paragraph, a comment and a paragraph, as
+  // `legacy` reads it. `strict` read one paragraph holding an inline comment.
+  const blocks = (md: string): string[] => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    return tree.children.map(
+      (node: any) =>
+        `${node.type}@${node.position.start.offset}-${node.position.end.offset}`,
+    );
+  };
+  it.each([
+    ["x\n%%\na%%a\n", ["paragraph@0-1", "comment@2-8", "paragraph@8-9"]],
+    [
+      "x\n%%\nhid\nb%%c\n",
+      ["paragraph@0-1", "comment@2-12", "paragraph@12-13"],
+    ],
+    ["x\n%%\na%% c\n", ["paragraph@0-1", "comment@2-8", "paragraph@8-10"]],
+    ["x\n%%\na%%a\nd\n", ["paragraph@0-1", "comment@2-8", "paragraph@8-11"]],
+    // Controls, unchanged: no paragraph above, and a closer ending its line.
+    ["%%\na%%a\n", ["comment@0-6", "paragraph@6-7"]],
+    ["x\n%%\na%%\n", ["paragraph@0-1", "comment@2-8"]],
+  ])("%j", async (md, expected) => {
+    expect(blocks(md)).toEqual(expected);
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});
