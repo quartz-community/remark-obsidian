@@ -403,9 +403,11 @@ function attentionAround(want: Node, got: Node): Node[] {
 /**
  * Edits at line level, for what no punctuation spells: a blank line at a line ending (ending a
  * container or a lazy continuation), a line indented four columns (past any block start), a
- * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), and
- * any other character written as a reference (a tag's letter, a space at an emphasis edge). On
- * the census forms the punctuation search left, these repaired 101 of 514.
+ * `&#x20;` opening a line or following its quote markers (so nothing there opens a block), a
+ * line's indent dropped (an HTML block keeps its indent in its value, which written after a list
+ * puts it in the last item), and any other character written as a reference (a tag's letter, a
+ * space at an emphasis edge). On the census forms the punctuation search left, these repaired
+ * 101 of 514.
  */
 function lineEdits(text: string, from: number, to: number): Respelling[] {
   const out: Respelling[] = [];
@@ -429,6 +431,14 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
         character,
         text: `${text.slice(0, at)}&#x20;${text.slice(at)}`,
       });
+      const indent = /^[ \t]+/u.exec(text.slice(at))?.[0];
+      if (indent && text[at + indent.length] !== "\n") {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)}${text.slice(at + indent.length)}`,
+        });
+      }
       const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
       if (quote) {
         const end = at + quote.length;
