@@ -110,6 +110,7 @@ export function obsidianReadingTransform(
     let found = unseen(detected.alone);
     if (found.length === 0) found = unseen(detected.edits);
     if (found.length === 0) found = unseen(detected.late);
+    if (found.length === 0) found = unseen(detected.tails);
     // ...and of those only the first: each one turns a `%%` into text, which re-pairs every `%%`
     // below it. `[^b]:a` / `%%` / `%%` / blank / `%%` / `[^a]:a` / `%%` reads its second `%%` as a
     // closer until the first is text, and the comment the last one opened then closed at a
@@ -265,11 +266,19 @@ function detect(
   readonly alone: Edit[];
   readonly edits: Edit[];
   readonly late: Edit[];
+  readonly tails: Edit[];
   readonly settled: Edit[];
 } {
   const edits: Edit[] = [];
   /** Rule 7's prefixes, read off the structure the edits above leave. */
   const late: Edit[] = [];
+  /**
+   * A comment opened in a closer's tail, read off the structure the prefixes leave: before rule
+   * 7 gives a lazy line its prefix, a `%%` that closes a comment above can read as an opener,
+   * and its line's `%%%%a` as a closer with an opening tail (`>%%` / `a` / `>>>>%%` /
+   * `>>>>%%%%a`, structure census seed 59732).
+   */
+  const tails: Edit[] = [];
   /** D5's `%%` under a definition, read off the structure the prefixes leave. */
   const settled: Edit[] = [];
   /**
@@ -335,7 +344,7 @@ function detect(
       (parent === undefined || FLOW_PARENTS.has(parent.type))
     ) {
       const edit = tailOpener(node, lines);
-      if (edit) alone.push(edit);
+      if (edit) tails.push(edit);
     }
     // A callout title stands alone inside a definition too: `[^1]: > [!note]` forms a callout
     // there (as Obsidian renders it), and without its own line the lines under the title were
@@ -598,7 +607,7 @@ function detect(
     }
   }
 
-  return { alone, edits, late, settled };
+  return { alone, edits, late, tails, settled };
 }
 
 /**

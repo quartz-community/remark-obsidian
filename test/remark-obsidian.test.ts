@@ -5577,3 +5577,23 @@ describe("a comment opener after a quote marker with no space (strict)", () => {
     ]);
   });
 });
+
+describe("a comment's tail opener read after the lazy lines settle (strict)", () => {
+  // Before rule 7 gives `a` its `>`, micromark reads line 3's `%%` as an opener, so line 4's
+  // `%%%%a` looked like a closer with an opening tail. Once the lines settle, line 3 closes the
+  // first comment and line 4 is a paragraph, as `legacy` reads it (structure seed 59732).
+  it("keeps `%%%%a` a paragraph under a closed comment", async () => {
+    const md = ">%%\na\n>>>>%%\n>>>>%%%%a\n";
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    let deepest = tree.children[0];
+    while (deepest.children.at(-1)?.type === "blockquote") {
+      deepest = deepest.children.at(-1);
+    }
+    expect(deepest.children.map((c: any) => c.type)).toEqual(["paragraph"]);
+  });
+});
