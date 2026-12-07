@@ -2289,14 +2289,17 @@ was the candidate set, each kind measured alone on the forms:
 | candidate                                              | pairs fixed |
 | ------------------------------------------------------ | ----------: |
 | a blank line spelled with the next line's `>` markers  |          34 |
+| a formula between the fence it was read with           |          17 |
 | a line indented four columns after its quote markers   |          12 |
 | one more space after a line's quote markers            |          11 |
 | a strikethrough with one `~`, a code span fenced wider |           5 |
 | a line's indent dropped                                |           3 |
 | a line indented one space more                         |           3 |
+| ...that formula padded where it ends in a backslash    |          11 |
 | refused: one space less                                |           0 |
 | refused: `&#x20;` after a list marker                  |           2 |
 | refused: the line-edit cap 48 -> 96                    |           2 |
+| refused: the flip caps 12 / 32 -> 24 / 64              |           0 |
 
 The quoted blank line is the one to remember: a bare blank line ends the quote, so the old
 candidate could never end a paragraph or list INSIDE one, and micromark's interrupt flag carries
@@ -2323,10 +2326,15 @@ can come back to the one being checked, which is taken as stable while its check
 that, `&#x61;`'s check searched the same text again and stopped at the same blank line. 8 more
 pairs.
 
-Forms 590 -> **504** (0 new), open 334 -> 248; 0 of 93,225 fingerprints moved. What is left by
-owner (`owners.ts`): `bareFootnoteRefTransform` 44 (the label family, mostly `$`), the reading
+The formula flip answers `blame.ts`'s largest group after the rest (`$$$\$$` / `$$a$`,
+`strict`): the math writer asks the reader about a spelling with one character of context on
+each side, and `$$a` there is a last-line `$$` that the text after it decides, so its own
+candidates never read back.
+
+Forms 590 -> **476** (0 new), open 334 -> 220; 0 of 93,225 fingerprints moved. What is left by
+owner (`owners.ts`): `bareFootnoteRefTransform` 43 (the label family, mostly `$`), the reading
 pass 19 (round 6's `$`-across-lazy-lines) and 8 more with the math passes, `calloutTransform`
-12, and 112 no pass's in groups of one to five.
+12 (lazy `····>` lines under a title), and 85 no pass's in groups of one to five.
 
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
