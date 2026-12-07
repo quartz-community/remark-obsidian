@@ -106,7 +106,7 @@ export function quoteCommentLazyTransform(tree: Root, source: string): void {
     const quoteEnd = container.position?.end?.offset ?? source.length;
     if (source.slice(from + MARKER.length, quoteEnd).includes(MARKER)) continue;
 
-    const reach = containerBound(source, from);
+    let reach = containerBound(source, from);
 
     // Every following sibling on the ancestor chain, innermost first, which is document order
     // for the blocks below the opener.
@@ -128,6 +128,14 @@ export function quoteCommentLazyTransform(tree: Root, source: string): void {
       parent.children.splice(seat + 1, last - seat);
     }
     if (swallowed.length === 0) continue;
+    // A swallowed block can end past the bound: micromark's paragraph took a lazy line over a
+    // setext underline, an unclosed `$$` runs to the end. The comment holds it whole, so it and
+    // its quotes end where the block does (`>>%%` / `$$`); stopping the swallow at the bound
+    // instead left a quote over a block it no longer held (round 9).
+    for (const node of swallowed) {
+      const end = node.position?.end?.offset;
+      if (end !== undefined && end > reach) reach = end;
+    }
 
     // The body as a reader sees it: container prefixes stripped, and only up to a closer on a
     // lazy line below, which belongs to the comment. Sliced raw, the value held `> >` and the
