@@ -6149,3 +6149,18 @@ describe("a bare `$$` on a list item's last line is text, blank quote lines afte
     expect(mathOf(md)).toEqual(expected);
   });
 });
+
+describe("night batch: parse spans that ended past their parent (strict)", () => {
+  // `definitionEndBeforeLabel` clamped a definition's end while an empty container it held
+  // started past the new end; it now declines, leaving CommonMark's reading.
+  it.each([
+    [">>[^a]:a\n[1]:a\n>>\t\t>\n", "strict"],
+    [">>[^3]:\n>>     >[^1]:%%\n>>     >\n>>>\n", "strict"],
+    [
+      ">>[^3]:\n>>     >[^3]:\n>>     >     %%\n>>     >\n>>>\n",
+      "quartz-strict",
+    ],
+  ])("%j (%s)", async (md, config) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});
