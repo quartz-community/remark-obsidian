@@ -6462,3 +6462,54 @@ describe("night batch: a list item's following lines move with its first content
     ).toEqual([]);
   });
 });
+
+describe("night batch: the source fallback never undoes a consumer's edit", () => {
+  // The key passes over `data` and list looseness; a block the writer cannot spell, edited in one
+  // of those, was written as the old source.
+  const format = (
+    md: string,
+    options: RemarkObsidianOptions,
+    edit: (tree: any) => void,
+  ) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, options)
+      .use(remarkStringify);
+    const tree: any = processor.runSync(processor.parse(md), md);
+    edit(tree);
+    return String(processor.stringify(tree));
+  };
+  it("keeps an edited task character", () => {
+    const md = ">[!a] %%\n>+ [?] |\n";
+    const out = format(
+      md,
+      {
+        preset: "strict",
+        math: false,
+        frontmatter: false,
+        keepComments: false,
+        callouts: true,
+      },
+      (tree) =>
+        visit(tree, "listItem", (node: any) => {
+          node.data = { ...node.data, taskChar: "!" };
+        }),
+    );
+    expect(out).toContain("[!]");
+    expect(out).not.toContain("[?]");
+  });
+  it("does not write an edited list's block as its old source", () => {
+    const md = "0.   + ]$$\n\t$$$$\n \t$$\n";
+    const out = format(md, CONFIGS.strict!, (tree) =>
+      visit(tree, "list", (node: any) => {
+        node.spread = true;
+      }),
+    );
+    expect(out).not.toBe(md);
+  });
+  it("still writes an unedited block as its source", () => {
+    const md = "0.   + ]$$\n\t$$$$\n \t$$\n";
+    expect(format(md, CONFIGS.strict!, () => {})).toBe(md);
+  });
+});

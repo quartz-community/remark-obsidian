@@ -470,17 +470,32 @@ function search(
     // rejecting the same candidates, and comes here again with that reading's own source, which
     // is this text. Otherwise the full stability check, as for any candidate. A shrinker's
     // reductions that only the fallback reads right cost the nested search each without this.
-    const acceptsSource = (text: string): boolean => {
-      if (!direct) return accepts(text);
+    // And only blocks the consumer left as read: the key passes over `data`, list looseness,
+    // table alignment and whitespace runs, so a linter's edit to one of those, in a block the
+    // writer cannot spell, would come back as the old source. The replaced blocks must read
+    // back the same in everything but their positions.
+    const acceptsSource = (text: string, blocks: [number, number]): boolean => {
       if (tried.has(text)) return false;
       tried.add(text);
       let reading: Node;
       try {
-        reading = direct.read(ended(text));
+        reading = (direct?.read ?? read)(ended(text));
       } catch {
         return false;
       }
       if (keyOf(reading) !== want) return false;
+      const mine = (tree as Parent).children ?? [];
+      const theirs = (reading as Parent).children ?? [];
+      for (let index = blocks[0]; index < blocks[1]; index++) {
+        if (
+          !mine[index] ||
+          !theirs[index] ||
+          unplaced(mine[index]!) !== unplaced(theirs[index]!)
+        ) {
+          return false;
+        }
+      }
+      if (!direct) return stable === undefined || stable(text, reading);
       try {
         if (ended(direct.write(reading)) === ended(written)) return true;
       } catch {
@@ -491,13 +506,14 @@ function search(
     const spliced = sourceBlocks(sourceTree, got, written, source);
     if (
       spliced !== undefined &&
-      spliced !== written &&
-      acceptsSource(spliced)
+      spliced.text !== written &&
+      acceptsSource(spliced.text, spliced.blocks)
     ) {
-      return spliced;
+      return spliced.text;
     }
     const whole = source.replace(/(?:\r\n|\r|\n)$/u, "");
-    if (whole !== written && acceptsSource(whole)) return whole;
+    const all = ((tree as Parent).children ?? []).length;
+    if (whole !== written && acceptsSource(whole, [0, all])) return whole;
   }
   return written;
 }
@@ -512,7 +528,7 @@ function sourceBlocks(
   got: Node,
   written: string,
   source: string,
-): string | undefined {
+): { text: string; blocks: [number, number] } | undefined {
   const want = (tree as Parent).children ?? [];
   const have = (got as Parent).children ?? [];
   let head = 0;
@@ -563,10 +579,23 @@ function sourceBlocks(
   const cutFrom = head === 0 ? 0 : lineStart(written, writtenFrom);
   const sourceTo =
     tail === 0 ? source.replace(/(?:\r\n|\r|\n)$/u, "").length : to;
-  return (
-    written.slice(0, cutFrom) +
-    source.slice(sourceFrom, sourceTo) +
-    written.slice(writtenTo)
+  return {
+    text:
+      written.slice(0, cutFrom) +
+      source.slice(sourceFrom, sourceTo) +
+      written.slice(writtenTo),
+    blocks: [head, want.length - tail],
+  };
+}
+
+/** A node as JSON with every position left out, `data` and all else kept, keys sorted. */
+function unplaced(node: Node): string | undefined {
+  return canonical(
+    JSON.parse(
+      JSON.stringify(node, (key, value: unknown) =>
+        key === "position" ? undefined : value,
+      ),
+    ),
   );
 }
 
