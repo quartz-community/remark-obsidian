@@ -6249,3 +6249,11 @@ describe("night batch: an empty comment separates what a removed comment left (k
     expect(await invariantViolations(md, options)).toEqual([]);
   });
 });
+
+describe("night batch: a formula after a text ending in `$` keeps its line endings (strict)", () => {
+  // A formula opening with a digit is spelled over lines (`$1$` is text under `strict`); the
+  // writer declined after any `$`, though text writes its `$` escaped.
+  it.each([["~$$\n1\n$\n"], ["l~~$$\n1 [[\n$x^2$\n"]])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});

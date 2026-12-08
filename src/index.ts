@@ -484,6 +484,13 @@ function displayAwareMathToMarkdown(
     // would be a blank line, a first line now opening its own (`* a`, `$$`, a fence) a block,
     // and a `$` against either fence a `$$` (each a mutant or grammar census seed).
     const lines = value.split(/\r\n?|\n/u);
+    // A `$` that text before wrote joins no fence, since text writes it escaped: `~$` then `$` /
+    // `1` / `$` is written `\~\$` + the formula (a census form). Only a `$` another node wrote
+    // raw, a formula's fence, would make `$$`. `info.before` holds the last character only, so
+    // the tree says which.
+    const siblings = (parent as { children?: Node[] } | undefined)?.children;
+    const previous = siblings?.[siblings.indexOf(node as never) - 1];
+    const dollarBefore = info.before.endsWith("$") && previous?.type !== "text";
     if (
       strict &&
       fence === "$" &&
@@ -494,7 +501,7 @@ function displayAwareMathToMarkdown(
       !/^[\r\n]|[\r\n]$/u.test(value) &&
       lines.at(-1)!.trim() !== "" &&
       !/^[ \t]*(?:[-*+#>`~$<=|%[_!:\\]|\d)/u.test(lines[0]!) &&
-      !info.before.endsWith("$") &&
+      !dollarBefore &&
       !info.after.startsWith("$")
     ) {
       return `$\n${value}\n$`;
@@ -510,7 +517,7 @@ function displayAwareMathToMarkdown(
       !value.includes("$") &&
       !/[\r\n]$/u.test(value) &&
       lines.at(-1)!.trim() !== "" &&
-      !info.before.endsWith("$") &&
+      !dollarBefore &&
       !info.after.startsWith("$")
     ) {
       return `$\n${value}\n$`;
