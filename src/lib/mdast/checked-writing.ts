@@ -705,6 +705,22 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           text: `${text.slice(0, at)} ${text.slice(at)}`,
         });
       }
+      // A list item's first content moved to the line under its marker: an HTML block or code
+      // keeps a column of the indent past the item's content in its value only that way
+      // (`*` / `···<!--` holds `·<!--`, written `*··<!--` it lost it), under both presets.
+      const marker = /^([ \t]*(?:[-*+]|\d{1,9}[.)]))([ \t]+)(?=\S)/u.exec(
+        text.slice(at),
+      );
+      if (marker) {
+        const width = marker[1]!.length;
+        for (const indent of new Set([width + marker[2]!.length, width + 1])) {
+          out.push({
+            at,
+            character,
+            text: `${text.slice(0, at)}${marker[1]}\n${" ".repeat(indent)}${text.slice(at + marker[0].length)}`,
+          });
+        }
+      }
       const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
       if (quote) {
         const end = at + quote.length;

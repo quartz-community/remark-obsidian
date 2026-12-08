@@ -6423,3 +6423,14 @@ describe("night batch: a backslash break respelled as a bare line ending (escape
     ).toEqual([]);
   });
 });
+
+describe("night batch: a list item's first content moved under its marker (strict)", () => {
+  it("formats `*` / `   <!--` / `   -` with the writer alone", async () => {
+    expect(
+      await invariantViolations("*\n   <!--\n   -\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
