@@ -262,6 +262,9 @@ export function checkWritten(
     return first(text);
   };
   read = budgeted;
+  // The source fallback reads past the budget (one or two reads), and proves itself stable the
+  // cheap way where it can (`search`).
+  const direct = { read: first, write };
   // A repair is kept only if writing its own reading (plainly, then checked) gives it back. It
   // is part of accepting a candidate, so an unstable one is passed over and the search goes on:
   // checked once the search had stopped, a quoted blank line that reads right but loosens a list
@@ -292,6 +295,7 @@ export function checkWritten(
               separator,
               source,
               tree,
+              direct,
             ),
           ) === ended(repaired)
         );
@@ -311,6 +315,7 @@ export function checkWritten(
     separator,
     source,
     tree,
+    direct,
   );
 }
 
@@ -327,6 +332,8 @@ function search(
   source?: string,
   /** The tree `source` was read into, whose positions point into it. */
   sourceTree?: Node,
+  /** An unbudgeted reader and the writer, for the source fallback. */
+  direct?: { read: Reader; write: (tree: Node) => string },
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
@@ -458,12 +465,39 @@ function search(
   // agrees on before and after keep their written form; failing that, the whole source. A tree
   // a consumer changed reads differently from its source, and the check refuses it.
   if (source !== undefined && sourceTree !== undefined) {
+    // Past the read budget, which the search above can spend before getting here; and stable
+    // where its reading writes back to `written`: a second format then runs this same search,
+    // rejecting the same candidates, and comes here again with that reading's own source, which
+    // is this text. Otherwise the full stability check, as for any candidate. A shrinker's
+    // reductions that only the fallback reads right cost the nested search each without this.
+    const acceptsSource = (text: string): boolean => {
+      if (!direct) return accepts(text);
+      if (tried.has(text)) return false;
+      tried.add(text);
+      let reading: Node;
+      try {
+        reading = direct.read(ended(text));
+      } catch {
+        return false;
+      }
+      if (keyOf(reading) !== want) return false;
+      try {
+        if (ended(direct.write(reading)) === ended(written)) return true;
+      } catch {
+        return false;
+      }
+      return stable === undefined || stable(text, reading);
+    };
     const spliced = sourceBlocks(sourceTree, got, written, source);
-    if (spliced !== undefined && spliced !== written && accepts(spliced)) {
+    if (
+      spliced !== undefined &&
+      spliced !== written &&
+      acceptsSource(spliced)
+    ) {
       return spliced;
     }
     const whole = source.replace(/(?:\r\n|\r|\n)$/u, "");
-    if (whole !== written && accepts(whole)) return whole;
+    if (whole !== written && acceptsSource(whole)) return whole;
   }
   return written;
 }
