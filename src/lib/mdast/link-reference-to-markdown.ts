@@ -11,6 +11,7 @@ import type {
 import { withEscapedAngle } from "./opening-angle.js";
 import { decodeString } from "micromark-util-decode-string";
 import { spelledLabels } from "../spelled-label.js";
+import { guardAmpersands } from "./text-to-markdown.js";
 
 /** A label that is whitespace and nothing else. */
 const BLANK = /^[ \t\n]+$/u;
@@ -239,11 +240,25 @@ export function linkReferenceToMarkdown(
           : write(node);
       },
       image(node: Image, parent: Parents | undefined, state: State, info) {
-        return withEscapedAngle(
+        const written = withEscapedAngle(
           node,
           (own) => defaultHandlers.image(own, parent, state, info),
           !options.strict,
         );
+        if (options.strict) return written;
+        // An alt text is text to remark-parse 8 too, so a bare `&` before punctuation after a
+        // reference the writer made there (`&#x20;` for a line's leading spaces) read as that
+        // reference: `![[i` / `··<u>%%[^&amp;]%%…](u)` lost its `&` to a space (`all-off`). As a
+        // reference, since remark-parse 8 decodes an alt raw and `\&` read as the space too.
+        // The alt ends at the first `]` no backslash escapes: the writer escapes every bracket
+        // inside it.
+        let end = 2;
+        while (end < written.length && written[end] !== "]") {
+          end += written[end] === "\\" ? 2 : 1;
+        }
+        return written.startsWith("![") && end < written.length
+          ? `![${guardAmpersands(written.slice(2, end)).replaceAll("\\&", "&#x26;")}${written.slice(end)}`
+          : written;
       },
       imageReference(
         node: ImageReference,

@@ -44,7 +44,11 @@ import { tagFromMarkdown } from "./lib/mdast/tag.js";
 import { inlineFootnoteFromMarkdown } from "./lib/mdast/inline-footnote.js";
 import { wikilinkToMarkdown } from "./lib/mdast/wikilink-to-markdown.js";
 import { breakToMarkdown } from "./lib/mdast/break-to-markdown.js";
-import { highlightToMarkdown } from "./lib/mdast/highlight-to-markdown.js";
+import {
+  FORMULA_CLOSE,
+  FORMULA_OPEN,
+  highlightToMarkdown,
+} from "./lib/mdast/highlight-to-markdown.js";
 import { calloutToMarkdown } from "./lib/mdast/callout-to-markdown.js";
 import { commentToMarkdown } from "./lib/mdast/comment-to-markdown.js";
 import { footnoteIdentifierTransform } from "./lib/footnote-identifier.js";
@@ -380,6 +384,14 @@ function displayAwareMathToMarkdown(
   const double = mathToMarkdown({ singleDollarTextMath: false });
   const inline = single.handlers!.inlineMath!;
   const display = double.handlers!.inlineMath!;
+  // A line of a formula's value that would open a block once written: a setext underline, a
+  // thematic break, a quote, a comment or a `$$` block, within three columns. Four make none and
+  // continue the paragraph, under both presets.
+  const blockSafeLines = (value: string) =>
+    value.replace(
+      /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
+      "$1    ",
+    );
   const write = ((node, parent, state, info) => {
     const isDisplay =
       (node as { data?: { display?: boolean } }).data?.display === true;
@@ -417,11 +429,7 @@ function displayAwareMathToMarkdown(
     // its formula lost the columns of a tab an item's indent split, which the value no longer
     // holds (`+ $` / `⇥··>$` holds `\n··>`; about 10 `structure` census seeds).
     const quoted = state.stack.includes("blockquote");
-    const value = node.value
-      .replace(
-        /(\r\n?|\n)[ \t]{0,3}(?=(?:(?:=+[ \t]*|-+[ \t]*|[*_-](?:[ \t]*[*_-]){2,}[ \t]*)(?:[\r\n]|$)|>|%%|\$\$))/gu,
-        "$1    ",
-      )
+    const value = blockSafeLines(node.value)
       // `strict` only: remark-parse 8 reads a delimiter row four columns in as one still, so
       // `$|` / `|-` / `$` written with the row indented came back a table (census seeds).
       .replace(
@@ -572,15 +580,23 @@ function displayAwareMathToMarkdown(
           : "$";
       // Padded where the value ends in a backslash, which would escape the closer's first `$`
       // when another formula follows (`legacy`: `$$\\$$$$$$` holds `\\$`, `$$ \\ $$$$$$` two
-      // formulas); both presets drop the padding.
+      // formulas); both presets drop the padding. And where a `$` opens or ends it, which glued
+      // to the fence makes a longer run (`$$%` / `\$$$$`: `strict`'s `$$ %` / `\$$ $$` holds `%⏎\$$`).
       // Under `strict` a formula opening with a digit or whitespace is spelled over lines, a `$`
       // before either opening nothing (`$` / `2` / `$$b$` holds two formulas, written `$2$$b$`).
+      // A formula of whitespace over lines is padded with tabs: written bare, its lines open
+      // with the value's own whitespace, which the container's indent then measures
+      // (`0.   + ]$$` / `⇥$$$$` / ` ⇥$$`, `strict`, read a math block). Both presets keep a
+      // whitespace-only formula's padding, so the tree's check treats it as a whitespace run.
       written =
-        fence === "$$" && node.value.endsWith("\\")
-          ? `$$ ${node.value} $$`
-          : strict && fence === "$" && /^[\d \t]/u.test(node.value)
-            ? `$\n${node.value}\n$`
-            : fence + node.value + fence;
+        fence === "$$" && node.value.trim() === "" && /[\r\n]/u.test(node.value)
+          ? `$$\t${node.value}\t$$`
+          : fence === "$$" &&
+              (node.value.endsWith("\\") || /^\$|\$$/u.test(node.value))
+            ? `$$ ${node.value} $$`
+            : strict && fence === "$" && /^[\d \t]/u.test(node.value)
+              ? `$\n${blockSafeLines(node.value)}\n$`
+              : fence + node.value + fence;
     }
     // A formula holding `$` on one line: each preset's reader pairs `$` runs in ways no single
     // spelling rule follows (`$$$\$$a$$` holds `$\$$a`, `$\$\$$2$` holds `\$\$$2`), and the
@@ -634,10 +650,15 @@ function displayAwareMathToMarkdown(
     // Only a formula over lines: one on a single line closes on it, so its `$$` opens no
     // block, and the space was an extra text node (about 50 corpus documents). An empty one
     // still needs it: `$$$$` at a line start opens a block (40 seeds of the million-seed census).
-    return info.before === "\n" &&
+    if (
+      info.before === "\n" &&
       written.startsWith("$$") &&
       (/[\r\n]/u.test(node.value) || node.value.trim() === "")
-      ? `&#x20;${written}`
+    ) {
+      written = `&#x20;${written}`;
+    }
+    return state.stack.includes("highlight" as never)
+      ? FORMULA_OPEN + written + FORMULA_CLOSE
       : written;
   }) as typeof inline;
   (inlineMath as { peek?: unknown }).peek = (inline as { peek?: unknown }).peek;
@@ -994,6 +1015,7 @@ export default function remarkObsidian(
                 },
                 opts.comments && !opts.keepComments ? "%%%%" : undefined,
                 opts.sourceFallback ? source : undefined,
+                opts.positionedBreaks,
               );
             } finally {
               checking = false;
@@ -1347,51 +1369,58 @@ export default function remarkObsidian(
       // After the pass above, which can rewrite the document this one inspects.
       frontmatterExactOpenerTransform(tree, String(file), read);
     }
-    if (opts.comments && !opts.keepComments) {
-      stripComments(tree);
-    } else if (opts.comments) {
-      // A comment ends at its closing `%%`, so what follows the closer on that line is
-      // visible: the block construct owns the whole closing line, and left alone it hides
-      // the tail inside the comment.
-      // A multi-line `%%` comment that opens its paragraph is a block of its own, as Obsidian
-      // reports it.
-      commentHoistTransform(tree, String(file));
-      commentTailTransform(tree, String(file), reparse);
-      // After the tail pass: a definition split off a `%%` closer was never seen by the
-      // footnote parser, so its indented continuation is still a sibling at this point.
-      definitionContinuationTransform(tree, String(file), (markdown) =>
-        self.parse(markdown),
-      );
-      // Where a `%%` inside a footnote definition ends, and that a `%%` there cannot open a block
-      // comment: Obsidian recognises the definition first. A pair -- the first clamps what the
-      // second turns back into prose.
-      commentDefinitionExtentTransform(tree, String(file), (markdown) =>
-        reparse(markdown),
-      );
-      commentInDefinitionTransform(tree, String(file), (markdown) =>
-        self.parse(markdown),
-      );
-      visit(tree, "comment", (node: any) => {
-        node.data = {
-          ...node.data,
-          hName: COMMENT_ELEMENT,
-          hChildren: [],
-        };
-      });
-    }
-    taskBoxLineEndingTransform(tree, String(file));
-    if (opts.customTaskChars) {
-      customTaskCharTransform(tree, String(file));
-    }
-    if (opts.math) {
-      // LaTeX's `$$` delimiters, which the math extension reads as a code fence: the text after
-      // an opening `$$` is formula rather than an info string, and a `$$` ending a content
-      // line closes the block. Before the display pass, which only annotates.
-      mathFenceTransform(tree, String(file));
-      mathDisplayTransform(tree, String(file));
-      // The same delimiters opening display math at the end of a paragraph line.
-      mathMidlineTransform(tree, String(file));
-    }
+    // The comment, task-box and math passes. Also run on what the callout pass re-reads below a
+    // title, which comes after them: a body re-read without them kept what they repair, so
+    // `>[!a] ***` / `····>%%` / `, %%%` held a paragraph of an inline comment where every other
+    // spelling of that quote holds a comment block (a `structure` census family).
+    const commentsTasksMath = (root: Root, source: string): void => {
+      if (opts.comments && !opts.keepComments) {
+        stripComments(root);
+      } else if (opts.comments) {
+        // A comment ends at its closing `%%`, so what follows the closer on that line is
+        // visible: the block construct owns the whole closing line, and left alone it hides
+        // the tail inside the comment.
+        // A multi-line `%%` comment that opens its paragraph is a block of its own, as Obsidian
+        // reports it.
+        commentHoistTransform(root, source);
+        commentTailTransform(root, source, reparse);
+        // After the tail pass: a definition split off a `%%` closer was never seen by the
+        // footnote parser, so its indented continuation is still a sibling at this point.
+        definitionContinuationTransform(root, source, (markdown) =>
+          self.parse(markdown),
+        );
+        // Where a `%%` inside a footnote definition ends, and that a `%%` there cannot open a block
+        // comment: Obsidian recognises the definition first. A pair -- the first clamps what the
+        // second turns back into prose.
+        commentDefinitionExtentTransform(root, source, (markdown) =>
+          reparse(markdown),
+        );
+        commentInDefinitionTransform(root, source, (markdown) =>
+          self.parse(markdown),
+        );
+        visit(root, "comment", (node: any) => {
+          node.data = {
+            ...node.data,
+            hName: COMMENT_ELEMENT,
+            hChildren: [],
+          };
+        });
+      }
+      taskBoxLineEndingTransform(root, source);
+      if (opts.customTaskChars) {
+        customTaskCharTransform(root, source);
+      }
+      if (opts.math) {
+        // LaTeX's `$$` delimiters, which the math extension reads as a code fence: the text after
+        // an opening `$$` is formula rather than an info string, and a `$$` ending a content
+        // line closes the block. Before the display pass, which only annotates.
+        mathFenceTransform(root, source);
+        mathDisplayTransform(root, source);
+        // The same delimiters opening display math at the end of a paragraph line.
+        mathMidlineTransform(root, source);
+      }
+    };
+    commentsTasksMath(tree, String(file));
     if (opts.callouts) {
       // The title line is split by offsets, and GFM's autolink literals splice a link and the
       // text around it with none: the split gave up and kept the whole paragraph as the title,
@@ -1404,7 +1433,11 @@ export default function remarkObsidian(
       // Through the reading pass, as the frontmatter repairs re-read: a lazy `[^]:a` under a
       // title re-read as a heading (`>[!a] #`) was a link definition, which footnote rule 4
       // keeps text (`pool` census seeds).
-      calloutTransform(tree, String(file), read);
+      calloutTransform(tree, String(file), (markdown) => {
+        const fragment = read(markdown);
+        commentsTasksMath(fragment, markdown);
+        return fragment;
+      });
     }
     // Obsidian's own syntax inside CommonMark's containers, which `strict` follows: a footnote
     // definition's lazy continuation under a container splits off as root blocks, an unclosed

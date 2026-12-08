@@ -31,9 +31,17 @@ function locate(
   cursor: number,
   limit: number,
   tolerant: boolean,
+  /** What must follow it: the next sibling's written form, when that is known. */
+  followedBy = "",
 ): [number, number] | undefined {
-  const at = source.indexOf(text, cursor);
-  if (at !== -1 && at + text.length <= limit) return [at, at + text.length];
+  for (
+    let at = source.indexOf(text, cursor);
+    at !== -1 && at + text.length <= limit;
+    at = source.indexOf(text, at + 1)
+  ) {
+    if (source.startsWith(followedBy, at + text.length))
+      return [at, at + text.length];
+  }
   // Not an autolink literal's text: it is decoded (`<foo\+@bar.example.com>`), and placing it
   // moved a spec example away from stock, which leaves it unplaced.
   if (!tolerant) return undefined;
@@ -62,6 +70,7 @@ function locate(
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     if (match.index + match[0].length > limit) break;
     if (
+      source.startsWith(followedBy, match.index + match[0].length) &&
       lines.every((line, index) => decodeString(match[index + 1]!) === line)
     ) {
       return [match.index, match.index + match[0].length];
@@ -69,6 +78,19 @@ function locate(
     pattern.lastIndex = match.index + 1;
   }
   return undefined;
+}
+
+/** `text` ending exactly at `end`, the next placed sibling's start. */
+function locateBefore(
+  source: string,
+  text: string,
+  cursor: number,
+  end: number,
+): [number, number] | undefined {
+  return end - text.length >= cursor &&
+    source.slice(end - text.length, end) === text
+    ? [end - text.length, end]
+    : undefined;
 }
 
 /**
@@ -127,7 +149,27 @@ export function restoreInlinePositionsTransform(
         .slice(index + 1)
         .find((sibling) => sibling.position?.start?.offset !== undefined);
       const limit = next?.position?.start?.offset ?? to;
-      const found = locate(source, text, cursor, limit, child.type === "text");
+      // A text straight before another node is followed by that node's written form: found
+      // from the cursor on, `\n>` matched the quote marker of `>>[!a] []()` / `>·····>http://.p`,
+      // not the lazy line's own `>` before the link, so the callout's body started after its end.
+      const after = parent.children[index + 1];
+      const followedBy =
+        after === undefined
+          ? ""
+          : after.position?.start?.offset !== undefined
+            ? undefined
+            : (written(after) ?? "");
+      const found =
+        (followedBy === undefined
+          ? locateBefore(source, text, cursor, limit)
+          : locate(
+              source,
+              text,
+              cursor,
+              limit,
+              child.type === "text",
+              followedBy,
+            )) ?? locate(source, text, cursor, limit, child.type === "text");
       if (found === undefined) return;
       spans.push(found);
       cursor = found[1];
