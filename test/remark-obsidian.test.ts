@@ -5474,15 +5474,23 @@ describe("checked writing turns attention markers round", () => {
     "_$*$#_\n",
     "1. **__under___**\n",
     "***@*\n**_*_\n",
-  ])("legacy %j: keeps it, and only with the check", async (md) => {
+  ])("legacy %j: keeps it", async (md) => {
     expect(await invariantViolations(md, { preset: "legacy" })).toEqual([]);
-    expect(
-      await invariantViolations(md, {
-        preset: "legacy",
-        checkedWriting: false,
-      }),
-    ).not.toEqual([]);
   });
+  // The control: these still need the check. `mdast-util-to-markdown` 2.2.3 reworked its
+  // attention writing and writes `**a**_]_**/**` and `1. **__under___**` right on its own, so
+  // those two control nothing there.
+  it.each(["- **strong**_\\[^1]_**#/b**\n", "_$*$#_\n", "***@*\n**_*_\n"])(
+    "legacy %j: only with the check",
+    async (md) => {
+      expect(
+        await invariantViolations(md, {
+          preset: "legacy",
+          checkedWriting: false,
+        }),
+      ).not.toEqual([]);
+    },
+  );
 });
 
 describe("checked writing's source skip", () => {
@@ -6676,7 +6684,9 @@ describe("writer gaps: a callout body's text keeps its escape and its place (str
     expect(toString(body)).toBe("x^2$==]]\t^blk");
   });
   it("places a lazy `>` before a literal autolink at its own character", () => {
-    const md = ">>[!a] []()\n>     >http://.p\n";
+    // `http://a.p`, not `http://.p`: `mdast-util-gfm-autolink-literal` 2.1.0 declines a host
+    // opening with punctuation, as micromark's tokenizer always did.
+    const md = ">>[!a] []()\n>     >http://a.p\n";
     const text = read(md).children[0].children[0].children[1].children[0];
     expect(md.slice(text.position.start.offset, text.position.end.offset)).toBe(
       ">",

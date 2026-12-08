@@ -859,8 +859,13 @@ function lineEdits(
       // HTML block after a nested list (`* * \`\`` / `·····<br>`) as the inner paragraph's
       // lazy line, and after a blank line at five columns as the inner item's; only at the
       // outer item's column is it the outer item's block (`-` / `····- \`\`` / `····` /
-      // `····<br>`).
-      if (indent) {
+      // `····<br>`). Where the blank line is already written, only the move:
+      // `mdast-util-to-markdown` 2.2.1 and later write one before that block themselves.
+      const afterBlank =
+        text[at + 1] === "\n"
+          ? /^ +(?=\S)/u.exec(text.slice(at + 2))?.[0]
+          : undefined;
+      if (indent || afterBlank) {
         const lineStart = text.lastIndexOf("\n", at - 1) + 1;
         const line = text.slice(lineStart, at);
         // Each list marker opening the line, one at a time (a repeated group would backtrack).
@@ -868,12 +873,20 @@ function lineEdits(
         const step = /[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/uy;
         while (step.exec(line)) columns.add(step.lastIndex);
         for (const column of columns) {
-          if (column >= indent.length) continue;
-          out.push({
-            at,
-            character,
-            text: `${text.slice(0, at)}\n\n${" ".repeat(column)}${text.slice(at + 1 + indent.length)}`,
-          });
+          if (indent && column < indent.length) {
+            out.push({
+              at,
+              character,
+              text: `${text.slice(0, at)}\n\n${" ".repeat(column)}${text.slice(at + 1 + indent.length)}`,
+            });
+          }
+          if (afterBlank && column < afterBlank.length) {
+            out.push({
+              at,
+              character,
+              text: `${text.slice(0, at)}\n\n${" ".repeat(column)}${text.slice(at + 2 + afterBlank.length)}`,
+            });
+          }
         }
       }
       const below = /^(?:[ \t]*>)+/u.exec(text.slice(at + 1))?.[0];
