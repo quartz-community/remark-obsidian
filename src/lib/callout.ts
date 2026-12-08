@@ -764,7 +764,7 @@ export function calloutTransform(
         return plain;
       }
       const read = reparse(`a${map.text}`).children[0];
-      if (read?.type !== "paragraph") return undefined;
+      if (read?.type !== "paragraph") return lazyTail(map);
       const lead = read.children[0];
       if (lead?.type !== "text" || !lead.value.startsWith("a"))
         return undefined;
@@ -779,6 +779,43 @@ export function calloutTransform(
       if (start?.offset !== undefined) {
         start.offset += 1;
         start.column += 1;
+      }
+      if (lead.value === "") read.children.shift();
+      return read;
+    }
+
+    /**
+     * The tail read as the lazy lines it is, behind a quote line: a lazy line underlines nothing,
+     * where read on their own `^` / `===` is a setext heading, with a character ahead too, so the
+     * split gave up and the title kept a highlight across both lazy lines (`>[!a] ==.` / `^` /
+     * `===`, all 96 forms pairs that fail with the source fallback off). Obsidian ends the title
+     * at its line.
+     */
+    function lazyTail(map: LineMap): Paragraph | undefined {
+      const quote = reparse(`>a\n${map.text}`).children[0];
+      if (quote?.type !== "blockquote" || quote.children.length !== 1) {
+        return undefined;
+      }
+      const read = quote.children[0];
+      if (read?.type !== "paragraph") return undefined;
+      const lead = read.children[0];
+      const opener =
+        lead?.type === "text" ? /^a(?:\r\n|\r|\n)/u.exec(lead.value) : null;
+      if (!lead || lead.type !== "text" || !opener) return undefined;
+      // The quote's own line first, one before the tail's first.
+      const shifted: LineMap = {
+        ...map,
+        starts: [(map.starts[0] ?? 0) - 3, ...map.starts],
+        lines: [(map.lines[0] ?? 1) - 1, ...map.lines],
+      };
+      for (const node of read.children) shiftByMap(node, shifted, 0);
+      lead.value = lead.value.slice(opener[0].length);
+      if (lead.position?.start) {
+        lead.position.start = {
+          line: map.lines[0] ?? lead.position.start.line,
+          column: 1,
+          offset: map.starts[0],
+        };
       }
       if (lead.value === "") read.children.shift();
       return read;

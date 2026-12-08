@@ -6965,3 +6965,49 @@ describe("placing a literal autolink's text after a character beyond the BMP (st
     ]);
   }, 40_000);
 });
+
+describe("a callout title over two lazy lines ending in `===` (strict)", () => {
+  // A lazy line never continues a callout title (#114, settled live). The title split reads a
+  // crossing node's rest inline, but `^` / `===` read alone is a setext heading, with a character
+  // ahead too, so it gave up and the title kept a highlight across both lazy lines. Read behind a
+  // quote line they are the lazy lines they are, which underline nothing. All 96 forms pairs that
+  // failed with the source fallback off were this shape.
+  const read = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    const callout = tree.children[0];
+    return [
+      callout.type,
+      toString(callout.children[0]),
+      callout.children[1]?.type,
+      toString(callout.children[1] ?? { type: "text", value: "" }),
+    ];
+  };
+  it.each([
+    [">[!a] ==.\n^\n===\n", "==."],
+    ["> [!a] ==.\n^\n===\n", "==."],
+    [">[!>] ==]\nx\n===\n", "==]"],
+  ])("%j keeps its title to its line", (md, title) => {
+    const lines = md.split("\n");
+    expect(read(md)).toEqual([
+      "callout",
+      title,
+      "paragraph",
+      `${lines[1]}\n${lines[2]}`,
+    ]);
+  });
+  it.each([">[!a] ==.\n^\n===\n", ">[!a] ===\n!\n===\n"])(
+    "%j formats to the same tree without the source fallback",
+    async (md) => {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS.strict!,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+});
