@@ -131,6 +131,9 @@ export function obsidianReadingTransform(
     // fence closes early and `> >[!a]` below reads as a nested callout whose split then lands
     // inside a code block. A blank line inside a literal block is never a split, so it goes.
     const stray = splitsInsideLiterals(fresh, edited, lines, found);
+    for (const edit of neutralsInsideFormulas(fresh, source, edits, found)) {
+      stray.add(edit);
+    }
     if (stray.size > 0) {
       edits.splice(
         0,
@@ -272,6 +275,77 @@ const LINK_DEFINITION_HINT = /^ {0,3}\[(?!\^)[^\]]+\]:/u;
 
 /** Node types whose value is literal text, which an inserted blank line would change. */
 const LITERAL_BLOCKS = new Set(["code", "math", "html", "comment"]);
+
+/**
+ * Of this round's neutralized `$$` lines, those whose dollars land inside a formula's value
+ * rather than closing it. The stand-in for a last-line `$$`'s first `$` closes a single-dollar
+ * formula only where a `$` may close; after whitespace it may not, and Obsidian reads such a
+ * `$$` as a block (`>$` / `>··$$` / `⇥>`, round 6, live). CommonMark's narrower container leaves
+ * a column of indent before it (`10.··$` / `⇥··$$` / `⇥$$`, an empty display block in
+ * Obsidian), and a neutralized `$$` the re-parse no longer leaves on a last line (`>$$` /
+ * `····$$` / `>$$` / `····$$`, joined lazily) ended up inside the formula too: a value holding
+ * `$$`, which no spelling writes. Both stay blocks.
+ */
+function neutralsInsideFormulas(
+  fresh: Root,
+  source: string,
+  edits: readonly Edit[],
+  round: readonly Edit[],
+): Set<Edit> {
+  const stray = new Set<Edit>();
+  const dollars = round.filter(
+    (edit) => edit.kind === "neutralize" && source[edit.offset] === "$",
+  );
+  if (dollars.length === 0) return stray;
+  const spans: Array<[number, number]> = [];
+  const stack: Node[] = [fresh];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.type === "inlineMath") {
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (start !== undefined && end !== undefined) spans.push([start, end]);
+      continue;
+    }
+    const children = (node as Parent).children as Node[] | undefined;
+    if (children) stack.push(...children);
+  }
+  if (spans.length === 0) return stray;
+  // Where a source offset sits in the edited text: every edit before it moves it, and a split
+  // or prefix at the same line start goes in ahead of it.
+  const editedOffset = (offset: number): number => {
+    let shift = 0;
+    for (const edit of edits) {
+      if (edit.offset > offset) continue;
+      if (edit.kind === "split") shift += edit.text.length + 1;
+      else if (edit.kind === "prefix") shift += edit.text.length;
+      else if (edit.kind === "break" && edit.offset < offset) {
+        shift += edit.text.length + 1;
+      } else if (edit.kind === "unbox" && edit.offset < offset) {
+        shift -= edit.length;
+      }
+    }
+    return offset + shift;
+  };
+  // Inside the value: past the opener, before the closing `$`.
+  const inside = (offset: number): boolean => {
+    const at = editedOffset(offset);
+    return spans.some(([start, end]) => start < at && at < end - 1);
+  };
+  // Only where neither dollar closes: at the root `$` / `··$$` holds `\n··$` (round 5, live),
+  // its first `$` content after the spaces and its second the closer.
+  for (const edit of dollars) {
+    if (source[edit.offset + 1] !== "$") continue;
+    const pair = dollars.filter(
+      (other) =>
+        other.offset === edit.offset || other.offset === edit.offset + 1,
+    );
+    if (pair.length === 2 && pair.every((other) => inside(other.offset))) {
+      for (const other of pair) stray.add(other);
+    }
+  }
+  return stray;
+}
 
 /** Of this round's splits, those whose inserted line sits inside a literal block. */
 function splitsInsideLiterals(
@@ -503,6 +577,7 @@ function detect(
           lines,
           nextItemLine.get(itemDefinition ? item : parent),
           index,
+          parse,
           itemDefinition ? (item as Parent) : parent,
         ),
       );
@@ -854,6 +929,7 @@ function lastLineMathOpener(
   lines: Lines,
   nextItem: number | undefined,
   index: number,
+  parse: (markdown: string) => Root,
   /** The container whose last line counts: the item holding a definition, else `parent`. */
   host: Parent = parent,
 ): Edit[] {
@@ -904,49 +980,89 @@ function lastLineMathOpener(
   // neutralized a round earlier, so counted in its placeholders too).
   const fences = above.match(/[$\uE004\uE006]{2}/gu)?.length ?? 0;
   if (spansBlank && fences % 2 === 1) return [];
-  // Nor where the line above is lazy: Obsidian reads `>$$` / `⇥$^` / `>··$$` and `>[` /
-  // `[^3]:$$` / `>··$$` as text (live).
-  const lead = (text: string) => /^[ \t>]*/u.exec(text)![0].replace(/\s/gu, "");
+  // Nor where a lazy line above ends the container in Obsidian: one indented four columns or
+  // by a tab, or any other line that interrupts (rule 7's list), leaves the formula's `$` in a
+  // quote of its own, so nothing closes (`>$` / `····>` / `>$$` and `>$$` / `⇥$^` / `>··$$` are
+  // text, live). A lazy line that continues the paragraph does not stop it: `>$` / `a` / `>$$`,
+  // `>$` / `·$` / `>$$` and `- $` / `·a` / `··$$` close on the first `$` (live, `legacy`
+  // agreeing; this was a rule against any lazy line until those probes).
+  // Quote markers as CommonMark counts them, each within three columns of the last: `····>` is
+  // a lazy line's text, no marker.
+  const lead = (text: string) => {
+    let rest = text;
+    let markers = "";
+    for (;;) {
+      const marker = /^ {0,3}> ?/u.exec(rest);
+      if (!marker) return markers;
+      markers += ">";
+      rest = rest.slice(marker[0].length);
+    }
+  };
   const own = lines.text[line - 1] ?? "";
-  // Any line above, up to the nearest blank one, read off the source rather than this round's
-  // tree, where a label below a paragraph is still its own block: `>>[` / `[^3]:$$` / `>>[` /
-  // `>>··$$` is text too (live), its formula opening on the lazy line.
+  const ownLead = lead(own.slice(0, start));
   let lazyAbove = line < 2;
-  for (let above = line - 1; above >= 1; above -= 1) {
-    const text = lines.text[above - 1] ?? "";
+  /** The lines above up to the nearest blank one: a `$$` left open there pairs with this one. */
+  const region: string[] = [];
+  for (let up = line - 1; up >= 1; up -= 1) {
+    const text = lines.text[up - 1] ?? "";
     // A blank line, or a quote line holding nothing at the `$$` line's own depth. One at
     // another depth is lazy (`>>>>$` / `····>` / `>>>>]` / `>>>>$$` / `$$`, a block in
     // Obsidian: a census seed of round 6).
     if (text.trim() === "") break;
-    if (/^[ \t>]*$/u.test(text) && lead(text) === lead(own.slice(0, start))) {
-      break;
-    }
+    if (/^[ \t>]*$/u.test(text) && lead(text) === ownLead) break;
+    region.push(text);
     // A deeper line above is not lazy: the `$$` line is the inner quote's lazy line, and
     // Obsidian closes on its first `$` (`>>$` / `>$$`, `>>>$` / `>$$`, `>>a $x` / `>$$`, live).
-    const ownLead = lead(own.slice(0, start));
     const textLead = lead(text);
     if (textLead.length > ownLead.length && textLead.startsWith(ownLead)) {
       continue;
     }
-    if (textLead !== ownLead) {
+    if (textLead === ownLead) continue;
+    let bare = text;
+    for (let count = 0; count < textLead.length; count += 1) {
+      const marker = /^ {0,3}> ?/u.exec(bare);
+      if (!marker) break;
+      bare = bare.slice(marker[0].length);
+    }
+    if (/^(?: {4}|\t)/u.test(bare) || interrupts(bare, lines.text[up], parse)) {
       lazyAbove = true;
       break;
     }
   }
+  const openAbove = (region.join("\n").match(/\$\$/gu)?.length ?? 0) % 2 === 1;
   const following = (lines.text[line] ?? "").trim() !== "";
   const as =
-    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || lazyAbove
+    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || openAbove || lazyAbove
       ? undefined
       : CLOSING_DOLLAR;
   // With a line following, only the first `$` closes: `>$` / `>$$` / `····a$` holds `\n` and
   // leaves `$`, but `>$` / `>··$$` / `⇥>` (no closing straight after the spaces) is a block
   // there, never `\n··$` (round 6, live).
-  // Only before a line indented four columns, as in the probe: any other line following is
-  // lazy text the block takes (`>$` / `>$$[` / `>m` holds `[\nm`, live), or a `$$` closing it,
-  // where neither dollar closes anything (round-6 census seeds).
+  // Only before a line that would end a lazy run, rule 7's interrupters: a heading, a setext
+  // pair, code (`····a$`, `⇥$$`), a thematic break, HTML, a bullet or `1.` item, `%%` or `$$`.
+  // Any other line is lazy text the block takes (`>$` / `>$$` / `a` holds `a`, and `2. a`,
+  // `[^1]: x`, `| a |` and `=` likewise), live with `legacy` agreeing on 38 probes; `>$` / `>$$`
+  // / `-` holds `\n`. The next line's own quote markers, up to this line's depth, come off
+  // first: `> - $` / `>   $$` / `> -` ends the item inside the same quote.
   const next = lines.text[line] ?? "";
-  const indentedAfter = /^(?: {4}|\t)/u.test(next);
-  const first = following && !indentedAfter ? undefined : as;
+  const depth = (/^[ \t>]*/u.exec(own.slice(0, start))![0].match(/>/gu) ?? [])
+    .length;
+  let bare = next;
+  for (let count = 0; count < depth; count += 1) {
+    const marker = /^ {0,3}> ?/u.exec(bare);
+    if (!marker) break;
+    bare = bare.slice(marker[0].length);
+  }
+  // In a list item a `$$` there closes the block instead: `- $` / `··$$` / `$$` is one empty
+  // display block (live), where after a quote it is a block of its own.
+  const closesInItem =
+    host.type === "listItem" && /^[ \t]*\$\$[ \t]*$/u.test(bare);
+  const endsLazyRun =
+    /^(?: {4}|\t)/u.test(next) ||
+    (bare.trim() !== "" &&
+      !closesInItem &&
+      interrupts(bare, lines.text[line + 1], parse));
+  const first = following && !endsLazyRun ? undefined : as;
   return [
     { kind: "neutralize", offset: position.start.offset, as: first },
     {
