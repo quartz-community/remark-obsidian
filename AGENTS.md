@@ -2647,10 +2647,15 @@ Left, each with its reason:
   any `$`, as Obsidian does, and a `$$` formula at any `$$`: over 13 x 13 paddings, both fences,
   escaped or not, no inline spelling reads back. The tree only arises from a last-line `$$` that
   the layout neutralized (lazy lines, a container's end), which the tree does not record.
-- **A callout title split that depends on positions (2 forms).** Where the title's nodes are
-  unplaced (an escaped email literal; a tab before a line ending that `restoreInlinePositions`
-  cannot match), the split gives up and the title keeps its lazy lines; every spelling the writer
-  makes is placed, so it splits. A reading question first: whether a lazy line continues a title.
+- **A callout title split that depended on positions (2 forms): closed after.** Asked of 1.15.0
+  first (Reading view, 12 probes): a lazy line never continues a title. `> [!note] a ==mark` /
+  `mark== b` holds no highlight, while the same lines in a plain quote do (the control), and a
+  title's `$` pairs with no `$` below. `strict` already split there, except where `splitAtLineEnd`
+  met an unplaced node (GFM's literal autolinks re-run over rebuilt text: an escaped email after a
+  construct crossing the line end) and gave up, keeping the lazy lines and the crossing highlight
+  or formula in the title. An unplaced node after the body has begun is now the body's.
+  Writer-alone 31 -> 27 pairs; forms 0; 0 of 93,225 fingerprints moved (no recorded document
+  has the shape, so the gate is the unit pins, 3 of which fail before); strict-measure unchanged.
 - **Two line edits together (3 forms):** a code span closing on a quoted line (a line ending after
   the opener and one more column); a comment closed on a body line of `%` (the closer joined and a
   blank line removed); a `legacy` HTML block after a whitespace line (the item's content moved

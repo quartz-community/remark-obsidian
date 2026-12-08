@@ -639,6 +639,14 @@ export function calloutTransform(
       for (const child of paragraph.children as Node[]) {
         const span = (child as Positioned).position;
         if (span?.start.offset === undefined || span.end.offset === undefined) {
+          // An unplaced node after the body has begun is the body's: GFM's literal autolinks,
+          // run again over rebuilt text, leave their runs unplaced, and giving up there kept a
+          // lazy line and a highlight across it in the title (`>[!a] $` / `⇥-` / `]$a\@a.e`).
+          // Obsidian ends the title at its line (a `==` there pairs with no `==` below).
+          if (body.length > 0) {
+            body.push(child);
+            continue;
+          }
           return undefined;
         }
         if (span.end.offset <= lineEnd) title.push(child);

@@ -6688,3 +6688,40 @@ describe("writer gaps: a run of escapes, and an alt text's `&` (sourceFallback o
     ).toEqual([]);
   });
 });
+
+describe("a callout title ends at its line with unplaced nodes below (strict)", () => {
+  // Asked of 1.15.0: `> [!note] a ==mark` / `mark== b` holds no highlight (a plain quote
+  // over the same lines does), and a `$` on the title line pairs with no `$` on a lazy line.
+  // The split gave up where GFM's literal autolinks left unplaced nodes after the line end,
+  // so the title kept the lazy lines and the construct across them.
+  const read = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    return processor.runSync(processor.parse(md), md) as any;
+  };
+  it("keeps a formula across a lazy line out of the title", () => {
+    const callout = read(">[!a] $\n\t-\n]$a\\@a.e\n").children[0];
+    expect(toString(callout.children[0])).toBe("$");
+    expect(toString(callout.children[1])).toBe("-\n]$a@a.e");
+  });
+  it("keeps a highlight across a lazy line out of the title", () => {
+    const callout = read(
+      "> [!note] [a, <br> \\ $$y^2$$\t==mark\nmark==\n> [!note] https://e.test/p\n[^1]\t\n===\n",
+    ).children[0];
+    expect(toString(callout.children[0])).toBe("[a, <br> \\ y^2\t==mark");
+    expect(callout.children[1].children[0].type).toBe("text");
+  });
+  it.each([
+    ">[!a] $\n\t-\n]$a\\@a.e\n",
+    "> [!note] [link, <br> \\ $$y^2$$\t==mark\nmark==\n> [!note] https://e.test/p\n[^1]\t\n===\n",
+  ])("formats %j to the same reading (sourceFallback off)", async (md) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
