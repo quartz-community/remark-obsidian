@@ -6965,3 +6965,28 @@ describe("placing a literal autolink's text after a character beyond the BMP (st
     ]);
   }, 40_000);
 });
+
+describe("checked writing reads a candidate's region before the whole text", () => {
+  // A note no candidate repairs tried every candidate in full, ~300 whole reads to the read
+  // budget (400,000 characters, 2.3 s here). The region of top-level blocks around the first
+  // difference, read first, turns most candidates away, so far fewer characters are read.
+  it("reads well under the budget for `structure` seed 44660 (strict, fallback off)", async () => {
+    const { GENERATORS } = await import("./parity/fuzz/mutate.js");
+    const md = GENERATORS.structure!(44660);
+    let chars = 0;
+    const counter = () => (tree: any) => {
+      chars += tree.position?.end?.offset ?? 0;
+    };
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict", sourceFallback: false })
+      .use(counter)
+      .use(remarkStringify);
+    const tree = processor.runSync(processor.parse(md), md);
+    chars = 0;
+    processor.stringify(tree as never);
+    expect(chars).toBeGreaterThan(0);
+    expect(chars).toBeLessThan(300_000);
+  }, 60_000);
+});
