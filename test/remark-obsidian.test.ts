@@ -6756,3 +6756,27 @@ describe("a callout title's split never lands inside a code block (strict)", () 
     ).toEqual([]);
   });
 });
+
+describe("a code span over lines can be written on one line (sourceFallback off)", () => {
+  // The writer kept the line ending and dropped the continuation's indent, so its closing
+  // ``` opened a fence. CommonMark renders a code span's line ending as a space.
+  it.each(["strict", "legacy", "all-off", "quartz-strict"])(
+    "(%s)",
+    async (config) => {
+      expect(
+        await invariantViolations(">>>:```\n~`a``\n>>>     ```\n", {
+          ...CONFIGS[config]!,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+  it("writes it on one line only when the lines do not read back", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!)
+      .use(remarkStringify);
+    expect(String(processor.processSync("a `b\nc` d\n"))).toBe("a `b\nc` d\n");
+  });
+});
