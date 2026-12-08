@@ -6302,3 +6302,23 @@ describe("night batch: the source's own spelling as the checked writer's last ca
     );
   });
 });
+
+describe("night batch: a code info string holding a backtick goes behind tildes", () => {
+  // Behind backticks it was encoded, `&#x60;`, and remark-parse 8 then read a later `&` as that
+  // reference.
+  it.each([
+    ["~~~~ a`b &c\nx\n~~~~\n", "legacy"],
+    [
+      "[^1]:   ~~~~$x^2$~~~~. code`. [[~~&amp;~~]][[![[i.png|100x200]]]]\n",
+      "legacy",
+    ],
+    ["~~~~ a`b &c\nx\n~~~~\n", "strict"],
+  ])("%j (%s)", async (md, config) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS[config]!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});

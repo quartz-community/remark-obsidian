@@ -78,6 +78,7 @@ import { countByteOrderMark } from "./lib/byte-order-mark.js";
 import { calloutMarkerTransform } from "./lib/callout-marker.js";
 import { restoreInlinePositionsTransform } from "./lib/restore-inline-positions.js";
 import { checkWritten, ended } from "./lib/mdast/checked-writing.js";
+import { codeFenceToMarkdown } from "./lib/mdast/code-fence-to-markdown.js";
 import {
   attentionToMarkdown,
   flippedAttention,
@@ -1002,6 +1003,7 @@ export default function remarkObsidian(
     }),
   );
   data.toMarkdownExtensions.push(emptyDeleteToMarkdown());
+  data.toMarkdownExtensions.push(codeFenceToMarkdown());
   // Obsidian (remark-parse 8) reads `<<https://x>` as one autolink whose address starts with
   // `<`; CommonMark reads a `<` and then the autolink. Escaping a `<` written right before
   // another keeps both readings, so formatting reaches a fixed point under either.
