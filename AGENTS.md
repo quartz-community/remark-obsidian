@@ -2536,6 +2536,74 @@ formula), the inline-footnote bracket balancer meeting a wikilink whose target e
 in a list item. CommonMark laziness also stays: `>2) $$` / `····$$` / `>····$$` / `>` is one
 quote's paragraph under `strict`, where Obsidian ends the quote.
 
+**The night batch: every one of the 157 forms pairs, one by one** (2026-12-08). After #109-#111,
+157 pairs of the forms corpus failed. Each was traced; the fixes, in order:
+
+- **Parse spans (20 structural pairs, all fixed).** `definitionEndBeforeLabel` clamped a
+  definition's end while an empty container it held started past it: an empty container counts
+  as an orphan now (10). With `parseComments: false` the lazy-absorb passes left the blocks they
+  took as a comment's children: an unparsed comment has none (2). `mathFenceTransform` took a
+  fence's column as its indent, and on a footnote label line that column is the label's: it
+  strips four columns per enclosing definition there (5; a first version with a fixed four made
+  10 `structure` seeds never settle, nested labels on one line). `\r\n` read differently in
+  three places: `commentInDefinition` took the one character before a comment as its line ending,
+  GFM's task box removes one character after `[ ]` (the `\n` of `\r\n` stayed; upstream's own
+  defect), and the bare-reference alignment had no mode for a span starting at indentation (3).
+- **What a removed comment leaves (8).** With `keepComments: false`, the checked writer's last
+  candidate is an empty comment, `%%%%`, which reading removes again: it keeps a tag off text
+  (`a%%%%#a`), two code spans, a task box and inline HTML apart.
+- **Formula spellings (7).** A digit formula after text ending in `$` declined its line-ending
+  spelling, `info.before` holding one character (`\~\$` is escaped, so the previous sibling
+  decides); the formula flip spells a `strict` digit formula over lines; flips combine with a
+  lazy line (24 at most), which a formula over quoted lines needs; the lazy candidate is offered
+  at each quote-marker boundary (`> ⇥>` holds the text `⇥>`).
+- **Writer defects.** A code info string holding a backtick goes behind tildes (encoded, a later
+  `&` read as it under `legacy`). A wikilink's brackets inside an inline footnote are balanced as
+  the reader counts them, through placeholders: counted, never rewritten, and a closer right after
+  the target's backslash counts for nothing (the reader steps over `\]`). A nested note's escaped
+  brackets are its own. A task box GFM reads across a line ending records a space (the next `[x]`
+  was taken). A backslash break may be written as a bare line ending (`escapedLineBreaks`; trailing
+  spaces were refused: a whitespace text the key passes over pre-empted the right candidate). A
+  list item's first content may move under its marker, its later lines with it (an HTML block
+  keeps a column only that way, both presets). `definitionLazySplit` reads its fragments through
+  the reading pass (`[^]:x` was a link definition there, against footnote rule 3).
+- **Checked writing reads its candidates with the final line ending** the written document has:
+  under `legacy` a last-line `$$` ends an inline formula without one and a math block with one, so
+  the check passed text whose document read otherwise.
+- **The source's own spelling as the last candidate** (`sourceFallback`, on by default). Where no
+  respelling reads back and the tree is the note as read (its recorded source reads to the same
+  key), the top-level blocks that differ are written as the source spelled them, the agreeing
+  blocks around kept as written; failing that, the whole source. Stability is checked as for any
+  candidate; a tree a consumer changed reads differently and is refused. Every pair left was the
+  writer lacking a spelling the source has, so this closes the rest: forms 122 -> **0**, and 31
+  fingerprint pairs that failed before pass (spec `images/573`, `576`, `585`, `589`,
+  `link-reference-definitions/194` among them), 0 new.
+
+**It changes what the census measures.** On an unchanged note the writer's gaps no longer reach
+the output, so the census and forms tools see none. `sourceFallback: false` measures the writer
+alone: 79 of the 157 still fail that way, 43 forms, recorded in the night-batch PR with a reason
+each. In families:
+
+- formulas over quoted or indented lines whose reading rests on layout the tree does not keep
+  (which lines were lazy, a tab's column, the block straight after), needing several lines
+  respelled together (9 forms);
+- callout titles continued over lazy lines, or holding a definition, a task or a nested callout on
+  the title line, which the writer prefixes as body lines (14);
+- bare footnote labels and link text whose bracket pairing depends on neighbours, needing three or
+  more respellings in different nodes (10);
+- emphasis three deep in five-marker runs (2): the flips turn at most two nodes;
+- singles (8): an unclosed `<!--` that ends before a comment only as an empty item's lazy line; a
+  display formula holding `\$$` (upstream's `$$$` fence, which `strict` never reads); a code span
+  closing on a quoted line, where the closer would open a fence; a comment whose body line is a run
+  of `%%`, closed early at the writer's columns; under `legacy`, a paragraph at an item's own
+  column after a definition (the writer's widened item puts it in the definition) and an HTML
+  block after a whitespace-only line the tree does not record (the lists are tight); and two
+  not traced to the end, `--- ` / `---<!--` / `>-->` and a table cell holding a callout marker.
+
+Forms with the defaults 157 -> **0**; with `sourceFallback: false` 157 -> 79. Fingerprints: 56
+moved, 31 configuration pairs failing before and not after, 0 new; strict-measure unchanged;
+`census:quick` 0 new.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

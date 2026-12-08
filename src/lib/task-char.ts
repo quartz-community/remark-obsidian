@@ -12,9 +12,13 @@ export function customTaskCharTransform(tree: Root, source?: string) {
           node.position.start.offset,
           node.position.start.offset + 20,
         );
-        const m = slice.match(/\[([^\]])\]/);
+        // A line ending inside the box is GFM's space too (`- [` / `]`, its check reads a line
+        // ending as whitespace), and the box is the first one, not a `[x]` further on: the search
+        // skipped the two-character box and took `[[]` on the next line, so the box was written
+        // `[[]` (census forms, strict).
+        const m = slice.match(/\[(\r\n|[^\]])\]/);
         if (m) {
-          char = m[1];
+          char = /^[\r\n]/u.test(m[1]!) ? " " : m[1]!;
         }
       }
 
@@ -68,6 +72,40 @@ export function customTaskCharTransform(tree: Root, source?: string) {
       if (firstChild.position) {
         firstChild.position.start = { ...firstText.position.start };
       }
+    }
+  });
+}
+
+/**
+ * The line ending after a task box, whole. `mdast-util-gfm-task-list-item` removes the one
+ * character after `[ ]`, which is all of `\n` but only the `\r` of `\r\n`: `- [ ]` / `·a` held
+ * `\na` under `\r\n` and `a` under `\n`, and with `positionedBreaks` a `break` opened the item
+ * (upstream's own defect; stock `remark-gfm` reads the same). The `\n` left over goes, and the
+ * text starts after it.
+ */
+export function taskBoxLineEndingTransform(tree: Root, source: string): void {
+  visit(tree, "listItem", (node: any) => {
+    if (typeof node.checked !== "boolean") return;
+    const paragraph = node.children?.[0];
+    const text =
+      paragraph?.type === "paragraph" ? paragraph.children?.[0] : undefined;
+    if (text?.type !== "text" || !text.value.startsWith("\n")) return;
+    const start = text.position?.start;
+    if (typeof start?.offset !== "number") return;
+    if (source[start.offset] !== "\n" || source[start.offset - 1] !== "\r")
+      return;
+    text.value = text.value.slice(1);
+    const after = { line: start.line + 1, column: 1, offset: start.offset + 1 };
+    if (text.value === "") {
+      paragraph.children.shift();
+    } else {
+      text.position.start = after;
+    }
+    if (
+      paragraph.position &&
+      paragraph.position.start.offset === start.offset
+    ) {
+      paragraph.position.start = { ...after };
     }
   });
 }

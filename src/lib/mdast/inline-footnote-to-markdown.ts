@@ -45,7 +45,18 @@ export function inlineFootnoteToMarkdown(
         );
         value += tracker.move("]");
         exit();
-        return value;
+        // A nested note's escaped brackets are its own text, balanced already: placeholders keep
+        // the outer note's balancing from writing them bare (`^[[[[[t]]]] … ^[inline\]` / `|b]]`
+        // lost the inner `\]`, legacy). The outermost note puts every placeholder back.
+        return state.stack.includes("inlineFootnote" as never)
+          ? value
+              .replaceAll("\\[", ESCAPED_OPEN)
+              .replaceAll("\\]", ESCAPED_CLOSE)
+          : value
+              .replaceAll(WIKILINK_OPEN, "[")
+              .replaceAll(WIKILINK_CLOSE, "]")
+              .replaceAll(ESCAPED_OPEN, "\\[")
+              .replaceAll(ESCAPED_CLOSE, "\\]");
       },
     },
   };
@@ -61,8 +72,22 @@ export function inlineFootnoteToMarkdown(
  * last escaped `]` are written bare. Not inside a code span, whose brackets
  * the reader does not count, so content holding an unescaped backtick is left as it is.
  */
+/**
+ * A wikilink's own brackets inside an inline footnote, written as placeholders until the note is
+ * balanced: they count as raw brackets, as the reader counts them, but are never rewritten, and a
+ * backslash before one is the target's, not an escape. `^[[[[[]]]][[\]]]]` holds a wikilink to
+ * `\`, whose `\]` the balancer took for an escaped bracket and wrote bare, dropping the
+ * backslash, while the text brackets it should have balanced stayed escaped (both presets).
+ */
+export const WIKILINK_OPEN = "\uE01A";
+export const WIKILINK_CLOSE = "\uE01B";
+/** A nested note's escaped `[` and `]`, kept from the outer note's balancing. */
+const ESCAPED_OPEN = "\uE01C";
+const ESCAPED_CLOSE = "\uE01D";
+
 export function balanceBrackets(content: string, countCode = false): string {
-  const units: string[] = content.match(/\\[\s\S]|[\s\S]/gu) ?? [];
+  // A backslash before a placeholder is a unit of its own: the target's, never an escape.
+  const units: string[] = content.match(/\\[^\uE01A\uE01B]|[\s\S]/gu) ?? [];
   // `strict`'s inline footnote counts the raw brackets inside a code span too (`^[`[[]`]]` holds
   // the code and `]`), so they count here, and only what lies outside code is rewritten (about
   // 10 mutant census seeds, `^[`[[]`\]]`).
@@ -76,14 +101,19 @@ export function balanceBrackets(content: string, countCode = false): string {
   for (let index = 0; index < units.length; index++) {
     const fixed = inCode.has(index);
     if (fixed && !countCode) continue;
-    if (units[index] === "[") open++;
-    else if (units[index] === "\\[" && !fixed) escapedOpeners.push(index);
-    else if (units[index] === "]") {
+    const unit = units[index];
+    // The reader steps over `\]` however it was meant, so a wikilink closer straight after its
+    // target's backslash counts for nothing (`[[\]]` opens two and closes one).
+    if (unit === WIKILINK_CLOSE && units[index - 1] === "\\") continue;
+    if (unit === "[" || unit === WIKILINK_OPEN) open++;
+    else if (unit === "\\[" && !fixed) escapedOpeners.push(index);
+    else if (unit === "]" || unit === WIKILINK_CLOSE) {
       if (open > 0) open--;
       // An escaped `[` before it is its partner, as the source wrote it: `[![[]]]` holds text
       // `[` and an embed of `]`, written `\\[![[]]]`.
       else if (escapedOpeners.length > 0) units[escapedOpeners.shift()!] = "[";
-      else if (!fixed) units[index] = "\\]";
+      // A wikilink's own bracket is never escaped.
+      else if (!fixed && unit === "]") units[index] = "\\]";
     }
   }
   for (let index = units.length - 1; index >= 0 && open > 0; index--) {

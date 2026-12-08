@@ -54,7 +54,10 @@ import {
   footnoteDefinitionToMarkdown,
   footnoteReferenceToMarkdown,
 } from "./lib/mdast/footnote-reference-to-markdown.js";
-import { customTaskCharTransform } from "./lib/task-char.js";
+import {
+  customTaskCharTransform,
+  taskBoxLineEndingTransform,
+} from "./lib/task-char.js";
 import { obsidianReadingTransform } from "./lib/obsidian-reading.js";
 import { mathDisplayTransform } from "./lib/math-display.js";
 import { mathFenceTransform } from "./lib/math-fence.js";
@@ -75,6 +78,7 @@ import { countByteOrderMark } from "./lib/byte-order-mark.js";
 import { calloutMarkerTransform } from "./lib/callout-marker.js";
 import { restoreInlinePositionsTransform } from "./lib/restore-inline-positions.js";
 import { checkWritten, ended } from "./lib/mdast/checked-writing.js";
+import { codeFenceToMarkdown } from "./lib/mdast/code-fence-to-markdown.js";
 import {
   attentionToMarkdown,
   flippedAttention,
@@ -292,6 +296,16 @@ export interface RemarkObsidianOptions {
    * plain writer's output.
    */
   checkedWriting?: boolean;
+  /**
+   * With `checkedWriting`, where no respelling reads back as the tree and the tree was read from a
+   * known text and left as read, write the blocks that differ as that text spelled them: what the
+   * reader made of them once, it makes again.
+   *
+   * On by default, so formatting an unchanged note never changes what it says. Off, the plain
+   * output stands there, which is what measures the writer itself (the census and forms tools
+   * can turn it off to see the spellings the writer still lacks).
+   */
+  sourceFallback?: boolean;
 }
 
 /**
@@ -347,6 +361,7 @@ const defaultOptions: RemarkObsidianFlags = {
   escapedLineBreaks: false,
   bomOffsets: false,
   checkedWriting: true,
+  sourceFallback: true,
 };
 
 /**
@@ -481,6 +496,13 @@ function displayAwareMathToMarkdown(
     // would be a blank line, a first line now opening its own (`* a`, `$$`, a fence) a block,
     // and a `$` against either fence a `$$` (each a mutant or grammar census seed).
     const lines = value.split(/\r\n?|\n/u);
+    // A `$` that text before wrote joins no fence, since text writes it escaped: `~$` then `$` /
+    // `1` / `$` is written `\~\$` + the formula (a census form). Only a `$` another node wrote
+    // raw, a formula's fence, would make `$$`. `info.before` holds the last character only, so
+    // the tree says which.
+    const siblings = (parent as { children?: Node[] } | undefined)?.children;
+    const previous = siblings?.[siblings.indexOf(node as never) - 1];
+    const dollarBefore = info.before.endsWith("$") && previous?.type !== "text";
     if (
       strict &&
       fence === "$" &&
@@ -491,7 +513,7 @@ function displayAwareMathToMarkdown(
       !/^[\r\n]|[\r\n]$/u.test(value) &&
       lines.at(-1)!.trim() !== "" &&
       !/^[ \t]*(?:[-*+#>`~$<=|%[_!:\\]|\d)/u.test(lines[0]!) &&
-      !info.before.endsWith("$") &&
+      !dollarBefore &&
       !info.after.startsWith("$")
     ) {
       return `$\n${value}\n$`;
@@ -507,7 +529,7 @@ function displayAwareMathToMarkdown(
       !value.includes("$") &&
       !/[\r\n]$/u.test(value) &&
       lines.at(-1)!.trim() !== "" &&
-      !info.before.endsWith("$") &&
+      !dollarBefore &&
       !info.after.startsWith("$")
     ) {
       return `$\n${value}\n$`;
@@ -551,10 +573,14 @@ function displayAwareMathToMarkdown(
       // Padded where the value ends in a backslash, which would escape the closer's first `$`
       // when another formula follows (`legacy`: `$$\\$$$$$$` holds `\\$`, `$$ \\ $$$$$$` two
       // formulas); both presets drop the padding.
+      // Under `strict` a formula opening with a digit or whitespace is spelled over lines, a `$`
+      // before either opening nothing (`$` / `2` / `$$b$` holds two formulas, written `$2$$b$`).
       written =
         fence === "$$" && node.value.endsWith("\\")
           ? `$$ ${node.value} $$`
-          : fence + node.value + fence;
+          : strict && fence === "$" && /^[\d \t]/u.test(node.value)
+            ? `$\n${node.value}\n$`
+            : fence + node.value + fence;
     }
     // A formula holding `$` on one line: each preset's reader pairs `$` runs in ways no single
     // spelling rule follows (`$$$\$$a$$` holds `$\$$a`, `$\$\$$2$` holds `\$\$$2`), and the
@@ -966,6 +992,8 @@ export default function remarkObsidian(
                     flippedAttention.clear();
                   }
                 },
+                opts.comments && !opts.keepComments ? "%%%%" : undefined,
+                opts.sourceFallback ? source : undefined,
               );
             } finally {
               checking = false;
@@ -975,6 +1003,7 @@ export default function remarkObsidian(
     }),
   );
   data.toMarkdownExtensions.push(emptyDeleteToMarkdown());
+  data.toMarkdownExtensions.push(codeFenceToMarkdown());
   // Obsidian (remark-parse 8) reads `<<https://x>` as one autolink whose address starts with
   // `<`; CommonMark reads a `<` and then the autolink. Escaping a `<` written right before
   // another keeps both readings, so formatting reaches a fixed point under either.
@@ -1350,6 +1379,7 @@ export default function remarkObsidian(
         };
       });
     }
+    taskBoxLineEndingTransform(tree, String(file));
     if (opts.customTaskChars) {
       customTaskCharTransform(tree, String(file));
     }
@@ -1383,7 +1413,9 @@ export default function remarkObsidian(
     // The comment-tail pass ran above, before this split existed: a closer's tail in a split-off
     // comment (`>` / `[^a]:a` / `%%` / `%%a`) is read as blocks here, as it was there.
     definitionLazySplitTransform(tree, String(file), (markdown) => {
-      const fragment = self.parse(markdown);
+      // Through the reading pass, as the rest of the note was read: `>` / `[^1]:]` / `[^]:x` split
+      // `[^]:x` off and read it raw, a link definition of `^`, which footnote rule 3 keeps text.
+      const fragment = read(markdown);
       if (opts.comments && opts.keepComments) {
         commentTailTransform(fragment, markdown, reparse);
       }
@@ -1470,6 +1502,18 @@ export default function remarkObsidian(
       if (opts.inlineFootnotes && !opts.inertFootnoteRefs) {
         inlineFootnoteInertTransform(tree);
       }
+    } else if (opts.keepComments) {
+      // Unparsed, a comment is its value alone. The passes that take lazy blocks into an unclosed
+      // comment leave them as its children for the body parse to replace: kept, `[^1]:1. %%` /
+      // `····1.` held a list item and `>>>2)` / `>>>····%%` / `····|` / `>|` a quote ending past
+      // the comment (drawn census options with `parseComments: false`).
+      visit(tree, (node) => {
+        if (node.type === ("comment" as never)) {
+          delete (node as { children?: unknown }).children;
+          return SKIP;
+        }
+        return undefined;
+      });
     }
     // Or kept as dead nodes, once the comments in an inline footnote have their bodies.
     if (opts.inlineFootnotes && opts.inertFootnoteRefs) {

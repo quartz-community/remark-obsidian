@@ -292,11 +292,14 @@ export function definitionEndBeforeLabelTransform(
       if ((end.offset ?? 0) <= (reach.offset ?? 0)) break;
       // A text node starting past the reach is the label line read as the definition's own text
       // (`[^a]:- a` / `[==a==]:a`, a lazy line of the item's paragraph): no clamp can place it.
+      // Nor an empty container: `>>[^a]:a` / `[1]:a` / `>>⇥⇥>` holds a quote with no children
+      // at 19, which stayed past the clamped end at 8 (`structure` census seeds, strict).
       let orphans = false;
       visit(node, (inner: Node) => {
         if (
           (inner.position?.start?.offset ?? 0) > (reach.offset ?? 0) &&
-          !("children" in inner)
+          (!("children" in inner) ||
+            (inner as { children: unknown[] }).children.length === 0)
         ) {
           orphans = true;
         }

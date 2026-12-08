@@ -40,6 +40,10 @@ const LINE_EDITS = 48;
 /** Attention nodes whose markers a search turns round, alone, and pairs of them. */
 const FLIPS = 12;
 const FLIP_PAIRS = 32;
+/** Flip-and-lazy-line combinations tried. */
+const FLIP_LAZY = 24;
+/** Positions a separator is tried at, nearest the first difference first. */
+const SEPARATORS = 24;
 /** Characters a search may re-read, and the fewest whole re-reads it is allowed. */
 const READ_BUDGET = 400_000;
 const MIN_READS = 4;
@@ -237,6 +241,10 @@ export function checkWritten(
   readings?: Map<string, string>,
   /** A tree written with these emphasis and strong nodes' marker preferences turned round. */
   flip?: (tree: Node, nodes: readonly Node[]) => string,
+  /** Text the reader removes again, inserted between two nodes it would otherwise join. */
+  separator?: string,
+  /** The text `tree` was read from, where it is known: its blocks are spellings of their own. */
+  source?: string,
 ): string {
   // Characters re-read, all candidates and the stability check together. A long note pays for
   // every candidate in full: 264 KB of referee documents under `legacy` took 19 s, against 0.3 s
@@ -254,6 +262,9 @@ export function checkWritten(
     return first(text);
   };
   read = budgeted;
+  // The source fallback reads past the budget (one or two reads), and proves itself stable the
+  // cheap way where it can (`search`).
+  const direct = { read: first, write };
   // A repair is kept only if writing its own reading (plainly, then checked) gives it back. It
   // is part of accepting a candidate, so an unstable one is passed over and the search goes on:
   // checked once the search had stopped, a quoted blank line that reads right but loosens a list
@@ -273,8 +284,20 @@ export function checkWritten(
           held.has(ended(text)) ||
           (depth > 0 && stableAt(depth - 1, held)(text, innerReading));
         return (
-          ended(search(reading, again, read, undefined, flip, inner)) ===
-          ended(repaired)
+          ended(
+            search(
+              reading,
+              again,
+              read,
+              undefined,
+              flip,
+              inner,
+              separator,
+              source,
+              tree,
+              direct,
+            ),
+          ) === ended(repaired)
         );
       } catch {
         // A write or a reading that throws is no stable repair.
@@ -282,7 +305,18 @@ export function checkWritten(
       }
     };
   const stable = stableAt(1, new Set());
-  return search(tree, written, read, readings, flip, stable);
+  return search(
+    tree,
+    written,
+    read,
+    readings,
+    flip,
+    stable,
+    separator,
+    source,
+    tree,
+    direct,
+  );
 }
 
 /** `written`, or the first respelling found that reads back as `tree`. */
@@ -294,14 +328,24 @@ function search(
   flip?: (tree: Node, nodes: readonly Node[]) => string,
   /** Whether a candidate that reads right is also stable; one that is not is passed over. */
   stable?: (text: string, reading: Node) => boolean,
+  separator?: string,
+  source?: string,
+  /** The tree `source` was read into, whose positions point into it. */
+  sourceTree?: Node,
+  /** An unbudgeted reader and the writer, for the source fallback. */
+  direct?: { read: Reader; write: (tree: Node) => string },
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
   // reading the last check already took (a second format pass, a linter on save).
   if (readings?.get(written) === want) return written;
+  // Read as the document will be written, with its final line ending, which the root writer's
+  // text lacks: under `legacy` a closing `$$` on the last line ends an inline formula without
+  // one and a math block with one (`^2$$·` / `····$$`), so the check passed text whose written
+  // document read differently.
   const reads = (text: string): Node | undefined => {
     try {
-      return read(text);
+      return read(ended(text));
     } catch {
       return undefined;
     }
@@ -373,21 +417,186 @@ function search(
         return undefined;
       }
     };
+    const flipped: string[] = [];
     for (const node of nodes.slice(0, FLIPS)) {
       const text = rewrite([node]);
       if (text !== undefined && text !== written && accepts(text)) return text;
+      if (text !== undefined && text !== written) flipped.push(text);
+    }
+    // A flip and a lazy line together: a formula spelled over lines inside a quote reads as the
+    // source did only where some of its lines go without their markers (`>$` / `>$$` / `$`, the
+    // `$$` kept on the quote's last own line so it opens no block), which neither edit makes alone.
+    let lazyLeft = FLIP_LAZY;
+    for (const text of flipped) {
+      for (const edit of byDistance(
+        lazyEdits(text, from, to + text.length - written.length),
+        point,
+      )) {
+        if (lazyLeft-- <= 0) break;
+        if (accepts(edit.text)) return edit.text;
+      }
+      if (lazyLeft <= 0) break;
     }
     let left = FLIP_PAIRS;
     for (let a = 0; a < Math.min(nodes.length, FLIPS); a++) {
       for (let b = a + 1; b < Math.min(nodes.length, FLIPS); b++) {
-        if (left-- <= 0) return written;
+        if (left-- <= 0) break;
         const text = rewrite([nodes[a]!, nodes[b]!]);
         if (text !== undefined && text !== written && accepts(text))
           return text;
       }
     }
   }
+  // Last, a separator the reader removes again, between two nodes it would otherwise join: with
+  // `keepComments: false` an empty comment, `%%%%`. Removing a comment can leave a tag against
+  // text (`a%%%%#a`), two code spans side by side, or a task box against inline HTML, which no
+  // spelling of either side keeps apart; the empty comment does, and reads back as nothing.
+  if (separator) {
+    const at: number[] = [];
+    for (let index = from; index <= to; index++) at.push(index);
+    at.sort((a, b) => Math.abs(a - point) - Math.abs(b - point) || a - b);
+    for (const index of at.slice(0, SEPARATORS)) {
+      const text = written.slice(0, index) + separator + written.slice(index);
+      if (accepts(text)) return text;
+    }
+  }
+  // Last of all, the source's own spelling of the blocks that differ, where the tree was read
+  // from a known text: what the reader made of it once, it makes again. The blocks the reading
+  // agrees on before and after keep their written form; failing that, the whole source. A tree
+  // a consumer changed reads differently from its source, and the check refuses it.
+  if (source !== undefined && sourceTree !== undefined) {
+    // Past the read budget, which the search above can spend before getting here; and stable
+    // where its reading writes back to `written`: a second format then runs this same search,
+    // rejecting the same candidates, and comes here again with that reading's own source, which
+    // is this text. Otherwise the full stability check, as for any candidate. A shrinker's
+    // reductions that only the fallback reads right cost the nested search each without this.
+    // And only blocks the consumer left as read: the key passes over `data`, list looseness,
+    // table alignment and whitespace runs, so a linter's edit to one of those, in a block the
+    // writer cannot spell, would come back as the old source. The replaced blocks must read
+    // back the same in everything but their positions.
+    const acceptsSource = (text: string, blocks: [number, number]): boolean => {
+      if (tried.has(text)) return false;
+      tried.add(text);
+      let reading: Node;
+      try {
+        reading = (direct?.read ?? read)(ended(text));
+      } catch {
+        return false;
+      }
+      if (keyOf(reading) !== want) return false;
+      const mine = (tree as Parent).children ?? [];
+      const theirs = (reading as Parent).children ?? [];
+      for (let index = blocks[0]; index < blocks[1]; index++) {
+        if (
+          !mine[index] ||
+          !theirs[index] ||
+          unplaced(mine[index]!) !== unplaced(theirs[index]!)
+        ) {
+          return false;
+        }
+      }
+      if (!direct) return stable === undefined || stable(text, reading);
+      try {
+        if (ended(direct.write(reading)) === ended(written)) return true;
+      } catch {
+        return false;
+      }
+      return stable === undefined || stable(text, reading);
+    };
+    const spliced = sourceBlocks(sourceTree, got, written, source);
+    if (
+      spliced !== undefined &&
+      spliced.text !== written &&
+      acceptsSource(spliced.text, spliced.blocks)
+    ) {
+      return spliced.text;
+    }
+    const whole = source.replace(/(?:\r\n|\r|\n)$/u, "");
+    const all = ((tree as Parent).children ?? []).length;
+    if (whole !== written && acceptsSource(whole, [0, all])) return whole;
+  }
   return written;
+}
+
+/**
+ * `written` with the top-level blocks its reading gets wrong replaced by the source's spelling of
+ * the tree's blocks there: the leading and trailing blocks whose shapes agree stay as written.
+ * `undefined` where positions are missing.
+ */
+function sourceBlocks(
+  tree: Node,
+  got: Node,
+  written: string,
+  source: string,
+): { text: string; blocks: [number, number] } | undefined {
+  const want = (tree as Parent).children ?? [];
+  const have = (got as Parent).children ?? [];
+  let head = 0;
+  while (
+    head < want.length &&
+    head < have.length &&
+    shapeKey(want[head]!) === shapeKey(have[head]!)
+  ) {
+    head += 1;
+  }
+  let tail = 0;
+  while (
+    tail < want.length - head &&
+    tail < have.length - head &&
+    shapeKey(want[want.length - 1 - tail]!) ===
+      shapeKey(have[have.length - 1 - tail]!)
+  ) {
+    tail += 1;
+  }
+  const firstWant = want[head];
+  const lastWant = want[want.length - 1 - tail];
+  if (!firstWant || !lastWant || head > want.length - 1 - tail)
+    return undefined;
+  const from = firstWant.position?.start.offset;
+  const to = lastWant.position?.end.offset;
+  // Where the written blocks being replaced start and end: after the last agreeing block, before
+  // the first agreeing one after them, or the text's ends.
+  const writtenFrom = head === 0 ? 0 : have[head]?.position?.start.offset;
+  const writtenTo =
+    tail === 0
+      ? written.length
+      : have[have.length - 1 - tail]?.position?.end.offset;
+  if (
+    from === undefined ||
+    to === undefined ||
+    writtenFrom === undefined ||
+    writtenTo === undefined ||
+    writtenFrom > writtenTo
+  ) {
+    return undefined;
+  }
+  // From the start of the source line, so a container's markers come along; and in `written`
+  // likewise.
+  const lineStart = (text: string, at: number) =>
+    Math.max(text.lastIndexOf("\n", at - 1), text.lastIndexOf("\r", at - 1)) +
+    1;
+  const sourceFrom = head === 0 ? 0 : lineStart(source, from);
+  const cutFrom = head === 0 ? 0 : lineStart(written, writtenFrom);
+  const sourceTo =
+    tail === 0 ? source.replace(/(?:\r\n|\r|\n)$/u, "").length : to;
+  return {
+    text:
+      written.slice(0, cutFrom) +
+      source.slice(sourceFrom, sourceTo) +
+      written.slice(writtenTo),
+    blocks: [head, want.length - tail],
+  };
+}
+
+/** A node as JSON with every position left out, `data` and all else kept, keys sorted. */
+function unplaced(node: Node): string | undefined {
+  return canonical(
+    JSON.parse(
+      JSON.stringify(node, (key, value: unknown) =>
+        key === "position" ? undefined : value,
+      ),
+    ),
+  );
 }
 
 /**
@@ -481,6 +690,38 @@ function lazyFrom(
  * space at an emphasis edge), and the quote's lines from here on written lazily (`lazyFrom`). On the census forms the punctuation search left, these repaired
  * 101 of 514.
  */
+/**
+ * A run of quote markers cut after each `>` (and the one space or tab it may take), longest
+ * first: `> ⇥>` gives `> ⇥>` and `> `. A scan rather than a global pattern, which would rescan
+ * the spaces from every position (the ReDoS lint).
+ */
+function markerPrefixes(quote: string): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < quote.length; at++) {
+    if (quote[at] !== ">") continue;
+    const next = quote[at + 1];
+    out.push(quote.slice(0, at + (next === " " || next === "\t" ? 2 : 1)));
+  }
+  return out.reverse();
+}
+
+/** The lazy candidates alone (`lazyFrom`), at each quoted line start in the region. */
+function lazyEdits(text: string, from: number, to: number): Respelling[] {
+  const out: Respelling[] = [];
+  for (let at = Math.max(1, from); at < to && at < text.length; at++) {
+    if (text[at - 1] !== "\n") continue;
+    const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
+    if (!quote) continue;
+    for (const prefix of markerPrefixes(quote)) {
+      for (const decode of [false, true]) {
+        const lazy = lazyFrom(text, at, prefix, decode);
+        if (lazy !== undefined) out.push({ at, character: "\n", text: lazy });
+      }
+    }
+  }
+  return out;
+}
+
 function lineEdits(text: string, from: number, to: number): Respelling[] {
   const out: Respelling[] = [];
   for (let at = from; at < to && at < text.length; at++) {
@@ -491,6 +732,18 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
         character,
         text: `${text.slice(0, at)}\n${text.slice(at)}`,
       });
+      // A hard break written as a backslash, spelled instead as a bare line ending (which
+      // `positionedBreaks` reads as the same break): the backslash can land inside a code span the
+      // text around it forms (`[^`[]\` / `[^`]`, with `escapedLineBreaks`). Not as trailing
+      // spaces, which read back as a whitespace text the key passes over, and which then never
+      // settles, pre-empting this one in the stability check.
+      if (text[at - 1] === "\\" && text[at - 2] !== "\\") {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at - 1)}${text.slice(at)}`,
+        });
+      }
       const below = /^(?:[ \t]*>)+/u.exec(text.slice(at + 1))?.[0];
       if (below) {
         out.push({
@@ -526,6 +779,35 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           text: `${text.slice(0, at)} ${text.slice(at)}`,
         });
       }
+      // A list item's first content moved to the line under its marker: an HTML block or code
+      // keeps a column of the indent past the item's content in its value only that way
+      // (`*` / `···<!--` holds `·<!--`, written `*··<!--` it lost it), under both presets.
+      const marker = /^([ \t]*(?:[-*+]|\d{1,9}[.)]))([ \t]+)(?=\S)/u.exec(
+        text.slice(at),
+      );
+      if (marker) {
+        const width = marker[1]!.length;
+        const written = width + marker[2]!.length;
+        const restStart = at + marker[0].length;
+        for (const indent of new Set([written, width + 1])) {
+          // The item's following lines, written at its content column, move with it.
+          const after = text.slice(restStart);
+          const lineEnd = after.indexOf("\n");
+          const first = lineEnd === -1 ? after : after.slice(0, lineEnd);
+          let rest = lineEnd === -1 ? "" : after.slice(lineEnd);
+          const column = " ".repeat(written);
+          rest = rest.replace(/\n([^\n]*)/gu, (whole, line: string) =>
+            line.startsWith(column)
+              ? `\n${" ".repeat(indent)}${line.slice(written)}`
+              : whole,
+          );
+          out.push({
+            at,
+            character,
+            text: `${text.slice(0, at)}${marker[1]}\n${" ".repeat(indent)}${first}${rest}`,
+          });
+        }
+      }
       const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
       if (quote) {
         const end = at + quote.length;
@@ -544,9 +826,14 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           character,
           text: `${text.slice(0, end)}    ${text.slice(end)}`,
         });
-        for (const decode of [false, true]) {
-          const lazy = lazyFrom(text, at, quote, decode);
-          if (lazy !== undefined) out.push({ at, character, text: lazy });
+        // At each marker boundary, not only the longest run: a line's own text can open with `>`
+        // after a tab (`> ⇥>` holds the formula text `⇥>`), which the greedy prefix took as a
+        // second marker, so the lazy candidate stripped the text with it.
+        for (const prefix of markerPrefixes(quote)) {
+          for (const decode of [false, true]) {
+            const lazy = lazyFrom(text, at, prefix, decode);
+            if (lazy !== undefined) out.push({ at, character, text: lazy });
+          }
         }
       }
     }

@@ -6149,3 +6149,367 @@ describe("a bare `$$` on a list item's last line is text, blank quote lines afte
     expect(mathOf(md)).toEqual(expected);
   });
 });
+
+describe("night batch: parse spans that ended past their parent (strict)", () => {
+  // `definitionEndBeforeLabel` clamped a definition's end while an empty container it held
+  // started past the new end; it now declines, leaving CommonMark's reading.
+  it.each([
+    [">>[^a]:a\n[1]:a\n>>\t\t>\n", "strict"],
+    [">>[^3]:\n>>     >[^1]:%%\n>>     >\n>>>\n", "strict"],
+    [
+      ">>[^3]:\n>>     >[^3]:\n>>     >     %%\n>>     >\n>>>\n",
+      "quartz-strict",
+    ],
+  ])("%j (%s)", async (md, config) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+});
+
+describe("night batch: an unparsed comment holds no children (strict, parseComments off)", () => {
+  // The lazy-absorb passes left the blocks they took as the comment's children, which only the
+  // body parse replaces: a list item inside a comment, a quote ending past it.
+  it.each([["[^1]:1. %%\n    1.\n"], [">>>2)\n>>>    %%\n    |\n>|\n>\n"]])(
+    "%j",
+    async (md) => {
+      expect(
+        await invariantViolations(md, {
+          preset: "strict",
+          parseComments: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+});
+
+describe("night batch: a `$$` fence on a footnote label line strips the definitions' columns only (strict)", () => {
+  // `legacy` (so Obsidian) strips four columns per definition; `strict` counted the label as
+  // the fence's indent, and formatting, moving the fence, lost two spaces every pass.
+  const mathOf = (md: string): string[] => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const found: string[] = [];
+    visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+      if (node.type === "math") found.push(node.value);
+    });
+    return found;
+  };
+  it.each([
+    ["[^3]:$$\n      a\n    $$\n", ["  a"]],
+    ["[^abc]: $$\n      a\n    $$\n", ["  a"]],
+    ["[^1]:[^2]:$$a\n", ["a"]],
+    ["> [^1]: $$\n>       a\n>     $$\n", ["  a"]],
+    // Control: a fence on a line of its own.
+    ["[^3]:\n    $$\n      a\n    $$\n", ["  a"]],
+  ])("%j", async (md, expected) => {
+    expect(mathOf(md)).toEqual(expected);
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});
+
+describe("night batch: \\r\\n reads as \\n (quartz-strict)", () => {
+  // `commentInDefinition` took one character for the line ending before a folded comment, and
+  // GFM's task box removes one character after `[ ]`: under `\r\n` both left a `\r` or `\n`
+  // behind, and the bare-reference pass lost escapes and labels.
+  it.each([
+    ["- [ ]\n [^1\\]\n"],
+    [" [^a]:\\[^*]\n%%\n"],
+    [" [^a]:a\n%%[^1\\]\n"],
+  ])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+  it("reads a lazy label after a task box raw", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS["quartz-strict"]!);
+    const labels: string[] = [];
+    for (const md of ["- [ ]\n [^1\\]\n", "- [ ]\r\n [^1\\]\r\n"]) {
+      visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+        if (node.type === "footnoteReference") labels.push(node.label);
+      });
+    }
+    expect(labels).toEqual(["1\\", "1\\"]);
+  });
+});
+
+describe("night batch: an empty comment separates what a removed comment left (keepComments off)", () => {
+  // The reader removes `%%%%` again, so it keeps two nodes apart that no spelling of either can.
+  it.each([
+    ["a%%%%#a\n", { preset: "strict" as const, keepComments: false }],
+    [
+      "`a`%%%%` `\n",
+      { preset: "strict" as const, keepComments: false, parseComments: false },
+    ],
+    ["- [ ] %%%%<a>\n", { preset: "legacy" as const, keepComments: false }],
+  ])("%j", async (md, options) => {
+    expect(await invariantViolations(md, options)).toEqual([]);
+  });
+});
+
+describe("night batch: a formula after a text ending in `$` keeps its line endings (strict)", () => {
+  // A formula opening with a digit is spelled over lines (`$1$` is text under `strict`); the
+  // writer declined after any `$`, though text writes its `$` escaped.
+  it.each([["~$$\n1\n$\n"], ["l~~$$\n1 [[\n$x^2$\n"]])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});
+
+describe("night batch: a digit formula before another formula (strict)", () => {
+  it("formats `$` / `2` / `$$b$` to a fixed point", async () => {
+    expect(await invariantViolations("$\n2\n$$b$\n", CONFIGS.strict!)).toEqual(
+      [],
+    );
+  });
+});
+
+describe("night batch: the source's own spelling as the checked writer's last candidate (sourceFallback)", () => {
+  // Where no respelling reads back as the tree and the tree is the note as read, the blocks that
+  // differ are written as the note spelled them. Off, the plain writer's output stands.
+  const cases: Array<[string, string]> = [
+    [">$\n>$$\n$\n-\n", "strict"],
+    ["[^3]:$\n |\n --\n$\n", "strict"],
+    ["- `\n=\n[^1]:#\n   \n  l\n", "legacy"],
+  ];
+  it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+  it.each(cases)(
+    "%j (%s) fails with sourceFallback off",
+    async (md, config) => {
+      expect(
+        (
+          await invariantViolations(md, {
+            ...CONFIGS[config]!,
+            sourceFallback: false,
+          })
+        ).length,
+      ).toBeGreaterThan(0);
+    },
+  );
+  it("keeps the blocks that read right as written", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!)
+      .use(remarkStringify);
+    const block = "[^3]:$\n |\n --\n$";
+    const md = `-   a\n\n${block}\n\n+   b\n`;
+    expect(String(processor.processSync(md))).toBe(`* a\n\n${block}\n\n* b\n`);
+  });
+});
+
+describe("night batch: a code info string holding a backtick goes behind tildes", () => {
+  // Behind backticks it was encoded, `&#x60;`, and remark-parse 8 then read a later `&` as that
+  // reference.
+  it.each([
+    ["~~~~ a`b &c\nx\n~~~~\n", "legacy"],
+    [
+      "[^1]:   ~~~~$x^2$~~~~. code`. [[~~&amp;~~]][[![[i.png|100x200]]]]\n",
+      "legacy",
+    ],
+    ["~~~~ a`b &c\nx\n~~~~\n", "strict"],
+  ])("%j (%s)", async (md, config) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS[config]!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("night batch: a wikilink's brackets inside an inline footnote are balanced as the reader counts them", () => {
+  // A wikilink's own `[[`/`]]` count as raw brackets but are never rewritten, and the `]` right
+  // after a target's backslash counts for nothing, as the reader steps over `\]`.
+  it.each([
+    ["^[[[[[]]]][[\\]]]]\n"],
+    ["^[[[a]][[\\]]]]\n"],
+    ["^[[[[[target]]]]]\n"],
+    ["  [^1] ^[![[[^[^1]]]]\n[[a#^blk\\]]]\n*](*em*\n"],
+  ])("%j", async (md) => {
+    for (const config of [
+      "legacy",
+      "strict",
+      "quartz-strict",
+      "quartz-legacy",
+    ]) {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS[config]!,
+          sourceFallback: false,
+        }),
+        config,
+      ).toEqual([]);
+    }
+  });
+});
+
+describe("night batch: a task box holding a line ending (strict)", () => {
+  // GFM reads `[` / `]` as an unchecked box; the box character search skipped it and took a
+  // `[x]` further on.
+  it.each([["- [\r\n]\n[[]\n"], ["- [\n]\n[[]\n"]])("%j", async (md) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("night batch: the lazy candidate at each quote marker boundary (strict)", () => {
+  // `> ⇥>` holds the formula text `⇥>`; the greedy marker run took it as a second marker.
+  it("formats `>$` / `⇥>` / `p` / `$` with the writer alone", async () => {
+    expect(
+      await invariantViolations(">$\n\t>\np\n$\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("night batch: a formula flip together with a lazy line (strict)", () => {
+  it.each([[">[!a] $\n\\\n=\n\t$$\n"], [">$^$$$^$\n>$$\n    $$\n"]])(
+    "%j",
+    async (md) => {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS.strict!,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+});
+
+describe("night batch: a definition's lazy tail is read through the reading pass (strict)", () => {
+  // `[^]:x` split off a definition after an empty quote was read raw: a link definition of `^`,
+  // which footnote rule 3 keeps text.
+  it("keeps `[^]:x` text", async () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = ">\n[^1]:]\n[^]:x\n";
+    const types: string[] = [];
+    visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+      types.push(node.type);
+    });
+    expect(types).not.toContain("definition");
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("night batch: a backslash break respelled as a bare line ending (escapedLineBreaks)", () => {
+  it("formats `[^`[]` / `[^`]` with the writer alone", async () => {
+    expect(
+      await invariantViolations("[^`[]\n[^`]\n", {
+        preset: "strict",
+        bareFootnoteRefs: true,
+        positionedBreaks: true,
+        escapedLineBreaks: true,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("night batch: a list item's first content moved under its marker (strict)", () => {
+  it("formats `*` / `   <!--` / `   -` with the writer alone", async () => {
+    expect(
+      await invariantViolations("*\n   <!--\n   -\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("night batch: a nested inline footnote's escaped brackets are its own", () => {
+  it.each([
+    ["^[[[[[target]]]](~~del~~\t[^^blk], ^[inline\\]\n|b]]\t$\n"],
+    ["^[a ^[b\\]] c]\n"],
+  ])("%j", async (md) => {
+    for (const config of ["legacy", "strict"]) {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS[config]!,
+          sourceFallback: false,
+        }),
+        config,
+      ).toEqual([]);
+    }
+  });
+});
+
+describe("night batch: a list item's following lines move with its first content (legacy)", () => {
+  it("formats `2)` / `   <a>` / `   >` with the writer alone", async () => {
+    expect(
+      await invariantViolations("2)\n   <a>\n   >\n", {
+        ...CONFIGS.legacy!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("night batch: the source fallback never undoes a consumer's edit", () => {
+  // The key passes over `data` and list looseness; a block the writer cannot spell, edited in one
+  // of those, was written as the old source.
+  const format = (
+    md: string,
+    options: RemarkObsidianOptions,
+    edit: (tree: any) => void,
+  ) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, options)
+      .use(remarkStringify);
+    const tree: any = processor.runSync(processor.parse(md), md);
+    edit(tree);
+    return String(processor.stringify(tree));
+  };
+  it("keeps an edited task character", () => {
+    const md = ">[!a] %%\n>+ [?] |\n";
+    const out = format(
+      md,
+      {
+        preset: "strict",
+        math: false,
+        frontmatter: false,
+        keepComments: false,
+        callouts: true,
+      },
+      (tree) =>
+        visit(tree, "listItem", (node: any) => {
+          node.data = { ...node.data, taskChar: "!" };
+        }),
+    );
+    expect(out).toContain("[!]");
+    expect(out).not.toContain("[?]");
+  });
+  it("does not write an edited list's block as its old source", () => {
+    const md = "0.   + ]$$\n\t$$$$\n \t$$\n";
+    const out = format(md, CONFIGS.strict!, (tree) =>
+      visit(tree, "list", (node: any) => {
+        node.spread = true;
+      }),
+    );
+    expect(out).not.toBe(md);
+  });
+  it("still writes an unedited block as its source", () => {
+    const md = "0.   + ]$$\n\t$$$$\n \t$$\n";
+    expect(format(md, CONFIGS.strict!, () => {})).toBe(md);
+  });
+});

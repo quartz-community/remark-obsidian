@@ -185,13 +185,18 @@ function alignToSource(source: string, value: string): SourceAlignment | null {
   //
   // `quote` cannot reach it -- it skips a marker run only AFTER a line ending it has already
   // emitted into `rebuilt`, and this value holds no line ending for that skip to follow.
-  return alignRun(source, value, "lead");
+  const lead = alignRun(source, value, "lead");
+  if (lead) return lead;
+  // Fifth, for a span starting at indentation its value does not hold: the text after a task
+  // box on a lazy line (`- [ ]` / `·[^1\]`) starts where GFM moved it, at the space, so the
+  // label lost its backslash and its place (`1` for `1\`).
+  return alignRun(source, value, "space");
 }
 
 function alignRun(
   source: string,
   value: string,
-  mode: "strict" | "indent" | "quote" | "lead",
+  mode: "strict" | "indent" | "quote" | "lead" | "space",
 ): SourceAlignment | null {
   const skipIndent = mode !== "strict";
   const escaped: boolean[] = [];
@@ -203,6 +208,10 @@ function alignRun(
     const leading = LEADING_BREAK.exec(source);
     if (!leading) return null;
     begin = leading[0].length;
+  }
+  if (mode === "space") {
+    begin = /^[ \t]*/u.exec(source)![0].length;
+    if (begin === 0) return null;
   }
 
   for (let index = begin; index < source.length; index++) {
