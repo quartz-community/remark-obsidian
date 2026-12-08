@@ -6665,3 +6665,26 @@ describe("writer gaps: a callout body's text keeps its escape and its place (str
     );
   });
 });
+
+describe("writer gaps: a run of escapes, and an alt text's `&` (sourceFallback off)", () => {
+  // A bare label's `]` run also closes the link's own brackets, so only its first escape stays;
+  // and under `legacy` an alt text's bare `&` after the writer's own `&#x20;` read as a space.
+  it.each([
+    ["[[^[[[[\\]]]]]][[2]]]()\n", "quartz-strict"],
+    [
+      "> [!note] [^[link](u)\t[^[[[[a#h\\]]]]]](![[$$y^2]] \\ link](u)\n",
+      "quartz-strict",
+    ],
+    [
+      "![[i\n  <https://e.test>%%[^&amp;]%%[[a#h]] \\ 日本語\n[[target]]. [i.png|100x200]]](u)\n",
+      "all-off",
+    ],
+  ])("%j (%s)", async (md, config) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS[config]!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});

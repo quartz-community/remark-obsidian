@@ -38,6 +38,7 @@ const FIRST_OF_PAIR = 12;
 const PAIRS = 64;
 const LINE_EDITS = 48;
 const ESCAPE_PAIRS = 32;
+const ESCAPE_RUNS = 24;
 const HARD_BREAKS = 16;
 /** Attention nodes whose markers a search turns round, alone, and pairs of them. */
 const FLIPS = 12;
@@ -424,6 +425,26 @@ function search(
       if (first.text[second.at] !== "\\") continue;
       escapeLeft -= 1;
       if (accepts(second.text)) return second.text;
+    }
+  }
+  // A run of one character's escapes, its first few kept and the rest dropped: a bare footnote
+  // label in link text closes on a `]` run that also closes the link's own brackets, and every
+  // escape the writer adds there ends the link early (`[[^[[[[\]]]]]][[2]]]()`, `quartz-strict`,
+  // where five of six had to go).
+  let runsLeft = ESCAPE_RUNS;
+  for (const run of written
+    .slice(from, to)
+    .matchAll(/\\([!-/:-@[-`{-~])(?:\\\1)+/gu)) {
+    const at = from + run.index;
+    const count = run[0].length / 2;
+    for (let keep = 0; keep < count && runsLeft > 0; keep += 1) {
+      runsLeft -= 1;
+      const text =
+        written.slice(0, at) +
+        `\\${run[1]}`.repeat(keep) +
+        run[1]!.repeat(count - keep) +
+        written.slice(at + run[0].length);
+      if (accepts(text)) return text;
     }
   }
   for (const edit of byDistance(

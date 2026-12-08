@@ -808,7 +808,7 @@ function guardBlankLines(
  * whitespace, reads as itself and is left alone. A no-break space is not whitespace to
  * remark-parse 8 here: `  &amp;⍽` (U+00A0) lost its `&` (45 seeds of a million-seed census).
  */
-function guardAmpersands(written: string, armedBefore = false): string {
+export function guardAmpersands(written: string, armedBefore = false): string {
   let armed = armedBefore;
   return written.replace(
     /(&#?[\da-z]+;)|((?:^|\n)[ \t]+)|(\\[\s\S])|&(?=[^ \t\r\n\da-z#<])/giu,
