@@ -37,11 +37,14 @@ const SINGLES = 32;
 const FIRST_OF_PAIR = 12;
 const PAIRS = 64;
 const LINE_EDITS = 48;
+const ESCAPE_PAIRS = 32;
+const HARD_BREAKS = 16;
 /** Attention nodes whose markers a search turns round, alone, and pairs of them. */
 const FLIPS = 12;
 const FLIP_PAIRS = 32;
 /** Flip-and-lazy-line combinations tried. */
 const FLIP_LAZY = 24;
+const FLIP_SINGLES = 48;
 /** Positions a separator is tried at, nearest the first difference first. */
 const SEPARATORS = 24;
 /** Characters a search may re-read, and the fewest whole re-reads it is allowed. */
@@ -245,6 +248,8 @@ export function checkWritten(
   separator?: string,
   /** The text `tree` was read from, where it is known: its blocks are spellings of their own. */
   source?: string,
+  /** Whether every line ending reads as a break (`positionedBreaks`), so one may be spelled hard. */
+  breaks?: boolean,
 ): string {
   // Characters re-read, all candidates and the stability check together. A long note pays for
   // every candidate in full: 264 KB of referee documents under `legacy` took 19 s, against 0.3 s
@@ -264,7 +269,7 @@ export function checkWritten(
   read = budgeted;
   // The source fallback reads past the budget (one or two reads), and proves itself stable the
   // cheap way where it can (`search`).
-  const direct = { read: first, write };
+  const direct = { read: first, write, breaks };
   // A repair is kept only if writing its own reading (plainly, then checked) gives it back. It
   // is part of accepting a candidate, so an unstable one is passed over and the search goes on:
   // checked once the search had stopped, a quoted blank line that reads right but loosens a list
@@ -332,8 +337,8 @@ function search(
   source?: string,
   /** The tree `source` was read into, whose positions point into it. */
   sourceTree?: Node,
-  /** An unbudgeted reader and the writer, for the source fallback. */
-  direct?: { read: Reader; write: (tree: Node) => string },
+  /** An unbudgeted reader and the writer, for the source fallback; whether line endings break. */
+  direct?: { read: Reader; write: (tree: Node) => string; breaks?: boolean },
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
@@ -399,11 +404,52 @@ function search(
     }
     if (budget <= 0) break;
   }
-  for (const edit of byDistance(lineEdits(written, from, to), point).slice(
-    0,
-    LINE_EDITS,
-  )) {
+  // Pairs of the writer's own escapes, each dropped or made a reference, wherever they are in the
+  // region: the pairs above take a first among the nearest and spend their budget on seconds of
+  // its class, so two escapes the writer added at a paragraph's two ends (`\*****{` /
+  // `\***{****{**`, `strict`: both stars text that opens nothing) were never tried together.
+  const escapes = respellings(written, from, to).filter(
+    (respelling) => written[respelling.at] === "\\",
+  );
+  let escapeLeft = ESCAPE_PAIRS;
+  for (let a = 0; a < escapes.length && escapeLeft > 0; a += 1) {
+    const first = escapes[a]!;
+    const shift = first.text.length - written.length;
+    for (const second of respellings(
+      first.text,
+      first.at + 2 + shift,
+      to + shift,
+    )) {
+      if (escapeLeft <= 0) break;
+      if (first.text[second.at] !== "\\") continue;
+      escapeLeft -= 1;
+      if (accepts(second.text)) return second.text;
+    }
+  }
+  for (const edit of byDistance(
+    lineEdits(written, from, to, direct?.breaks),
+    point,
+  ).slice(0, LINE_EDITS)) {
     if (accepts(edit.text)) return edit.text;
+  }
+  // A line ending spelled as a hard break, two spaces before it, where every line ending reads
+  // as a break anyway (`positionedBreaks`), so the reading is the same node: a hard break ends
+  // the text before it, so the text after cannot pair with it. `[^\` / `[^[⍽]` (`quartz-strict`)
+  // read the second line's label against the first line's `[^` when written with a bare line
+  // ending. Not otherwise: the tree's check passes over a break against a line ending, and the
+  // spaces would turn a soft line ending into a hard one.
+  if (direct?.breaks) {
+    let spacesLeft = HARD_BREAKS;
+    for (const at of byDistance(
+      [...written.slice(from, to).matchAll(/(?<=[^ \t\\\n])\n/gu)].map(
+        (match) => ({ at: from + match.index, character: "\n", text: "" }),
+      ),
+      point,
+    )) {
+      if (spacesLeft-- <= 0) break;
+      const text = `${written.slice(0, at.at)}  ${written.slice(at.at)}`;
+      if (accepts(text)) return text;
+    }
   }
   // Last, the attention around the first difference written with its markers turned round, one
   // node and then two: what a respelling of single characters cannot reach, since a marker is
@@ -436,6 +482,20 @@ function search(
         if (accepts(edit.text)) return edit.text;
       }
       if (lazyLeft <= 0) break;
+    }
+    // A flip and one respelling: a marker turned round can leave a neighbour's escape wrong
+    // (`****)*` / `**#*)*`, `strict`: the outer emphasis on `*` and the text `*` before it bare).
+    let singlesLeft = FLIP_SINGLES;
+    for (const text of flipped.slice(0, 4)) {
+      const shift = text.length - written.length;
+      for (const single of byDistance(
+        respellings(text, from, to + shift),
+        point,
+      ).slice(0, 12)) {
+        if (singlesLeft-- <= 0) break;
+        if (accepts(single.text)) return single.text;
+      }
+      if (singlesLeft <= 0) break;
     }
     let left = FLIP_PAIRS;
     for (let a = 0; a < Math.min(nodes.length, FLIPS); a++) {
@@ -722,7 +782,12 @@ function lazyEdits(text: string, from: number, to: number): Respelling[] {
   return out;
 }
 
-function lineEdits(text: string, from: number, to: number): Respelling[] {
+function lineEdits(
+  text: string,
+  from: number,
+  to: number,
+  breaks = false,
+): Respelling[] {
   const out: Respelling[] = [];
   for (let at = from; at < to && at < text.length; at++) {
     const character = text[at]!;
@@ -732,16 +797,40 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
         character,
         text: `${text.slice(0, at)}\n${text.slice(at)}`,
       });
+      // A blank line the writer put between two blocks, removed: an empty item takes the HTML
+      // under it lazily, so an unclosed `<!--` there ends with the item's line (`-` / `<!--` /
+      // `%%`), where written after a blank line it ran on over the comment.
+      if (text[at + 1] === "\n") {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)}${text.slice(at + 1)}`,
+        });
+      }
       // A hard break written as a backslash, spelled instead as a bare line ending (which
       // `positionedBreaks` reads as the same break): the backslash can land inside a code span the
       // text around it forms (`[^`[]\` / `[^`]`, with `escapedLineBreaks`). Not as trailing
       // spaces, which read back as a whitespace text the key passes over, and which then never
-      // settles, pre-empting this one in the stability check.
-      if (text[at - 1] === "\\" && text[at - 2] !== "\\") {
+      // settles, pre-empting this one in the stability check. Only where a line ending reads as a
+      // break (`breaks`): otherwise the check, passing over a break against a line ending, would
+      // accept a hard break turned soft.
+      if (breaks && text[at - 1] === "\\" && text[at - 2] !== "\\") {
         out.push({
           at,
           character,
           text: `${text.slice(0, at - 1)}${text.slice(at)}`,
+        });
+      }
+      // A line of spaces one column wider than the next line's indent: blank to every reader,
+      // but remark-parse 8 does not count it toward a loose item, so `legacy` keeps a tight
+      // item's paragraph out of the definition above it (`- \`` / `=` / `[^1]:#` / `···` /
+      // `··l`), which a bare blank line spells only as a loose list.
+      const indent = /^ +(?=\S)/u.exec(text.slice(at + 1))?.[0];
+      if (indent) {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)}\n${indent} ${text.slice(at)}`,
         });
       }
       const below = /^(?:[ \t]*>)+/u.exec(text.slice(at + 1))?.[0];

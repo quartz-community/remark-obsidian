@@ -8,6 +8,7 @@ import remarkRehype from "remark-rehype";
 import rehypeStringify from "rehype-stringify";
 import remarkObsidian, { type RemarkObsidianOptions } from "../src/index.js";
 import { visit } from "unist-util-visit";
+import { toString } from "mdast-util-to-string";
 import { legacyHighlightQueue } from "../src/lib/syntax/highlight.js";
 import {
   CONFIGS,
@@ -6271,8 +6272,8 @@ describe("night batch: the source's own spelling as the checked writer's last ca
   // differ are written as the note spelled them. Off, the plain writer's output stands.
   const cases: Array<[string, string]> = [
     [">$\n>$$\n$\n-\n", "strict"],
-    ["[^3]:$\n |\n --\n$\n", "strict"],
-    ["- `\n=\n[^1]:#\n   \n  l\n", "legacy"],
+    [">$\n $\n>$$\n\t$$\n", "strict"],
+    ["^[~~d\n--\n-\n    - ``\n    \n    <br>\n", "legacy"],
   ];
   it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
@@ -6296,7 +6297,7 @@ describe("night batch: the source's own spelling as the checked writer's last ca
       .use(remarkGfm)
       .use(remarkObsidian, CONFIGS.strict!)
       .use(remarkStringify);
-    const block = "[^3]:$\n |\n --\n$";
+    const block = ">$\n $\n>$$\n\t$$";
     const md = `-   a\n\n${block}\n\n+   b\n`;
     expect(String(processor.processSync(md))).toBe(`* a\n\n${block}\n\n* b\n`);
   });
@@ -6500,7 +6501,7 @@ describe("night batch: the source fallback never undoes a consumer's edit", () =
     expect(out).not.toContain("[?]");
   });
   it("does not write an edited list's block as its old source", () => {
-    const md = "0.   + ]$$\n\t$$$$\n \t$$\n";
+    const md = ">>2) 0. $\n>>        $$\n    $$\n";
     const out = format(md, CONFIGS.strict!, (tree) =>
       visit(tree, "list", (node: any) => {
         node.spread = true;
@@ -6509,7 +6510,158 @@ describe("night batch: the source fallback never undoes a consumer's edit", () =
     expect(out).not.toBe(md);
   });
   it("still writes an unedited block as its source", () => {
-    const md = "0.   + ]$$\n\t$$$$\n \t$$\n";
+    const md = ">>2) 0. $\n>>        $$\n    $$\n";
     expect(format(md, CONFIGS.strict!, () => {})).toBe(md);
+  });
+});
+
+describe("writer gaps: formulas the writer spells itself (sourceFallback off)", () => {
+  // A whitespace formula over lines padded with tabs, a formula line that would underline
+  // indented past it in the over-lines spelling, and a highlight's `=` guard leaving a formula's
+  // value alone.
+  it.each([
+    ["0.   + ]$$\n\t$$$$\n \t$$\n", "strict"],
+    ["[^3]:$\n |\n --\n$\n", "strict"],
+    ["====]]. $$\n    > ==$x^2$==, $\n", "legacy"],
+  ])("%j (%s)", async (md, config) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS[config]!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("writer gaps: pairs of the writer's own escapes (sourceFallback off)", () => {
+  it.each([
+    ["*****{\n***{****{**\n", "strict"],
+    ["# ~~[^[[[a|b\\]]]~~\t*![[]]*<mailto:a@e.test>\n", "quartz-strict"],
+  ])("%j (%s)", async (md, config) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS[config]!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("writer gaps: a callout's body split reads a lazy line past a literal autolink (strict)", () => {
+  // The blank line after the title went in spelled with the lazy line's own `>`, so the body
+  // gained a `>`.
+  it("keeps one `>`", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = ">[!a] x\n    >http://.p\n    >-\n";
+    const tree: any = processor.runSync(processor.parse(md), md);
+    expect(toString(tree.children[0].children[1])).toBe(">http://.p\n>-");
+  });
+});
+
+describe("writer gaps: a callout's re-read body runs the comment passes (strict)", () => {
+  const html = (md: string) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS.strict!)
+        .use(remarkRehype)
+        .use(rehypeStringify)
+        .processSync(md),
+    );
+  it("hides a comment opening a callout's title line", () => {
+    expect(html("> [!note] %%a\nbody\n")).not.toMatch(/>a</u);
+    expect(html("> [!note] %%[[target]]%%\n===\n")).not.toContain("target");
+  });
+  it("reads a lazy comment line under a block title as the quote does", async () => {
+    expect(
+      await invariantViolations(">[!a] ***\n    >%%\n, %%%\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("writer gaps: more of the checked writer's candidates (sourceFallback off)", () => {
+  // A hard break spelled with two spaces where line endings break anyway; a padded `$$` formula
+  // whose value opens or ends with `$`; a definition holding fenced code below a callout's title;
+  // a whitespace line wider than the next line's indent (`legacy` keeps the item tight); a blank
+  // line removed; a flip and one respelling together; a `strict` title written lazily.
+  it.each([
+    ["[^\\\n[^[ ]\n", "quartz-strict"],
+    ["$ $$\n%\n\\$$ $$\n", "strict"],
+    ["[^3]:>[!a] \n    >[^2]:>     $\n", "strict"],
+    ["- `\n=\n[^1]:#\n   \n  l\n", "legacy"],
+    ["-\n<!--\n%%\n", "strict"],
+    ["****)*\n**#*)*\n", "strict"],
+  ])("%j (%s)", async (md, config) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS[config]!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+  it("leaves a soft line ending soft without positionedBreaks", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, {
+        ...CONFIGS.strict!,
+        positionedBreaks: false,
+        sourceFallback: false,
+      })
+      .use(remarkStringify);
+    expect(String(processor.processSync("[^\\\n[^[ ]\n"))).not.toMatch(
+      / {2}\n/u,
+    );
+  });
+});
+
+describe("writer gaps: a `--- ` opener re-reads the whole note (strict)", () => {
+  // Stock micromark-extension-frontmatter declines the opener and then lets no quote interrupt
+  // the paragraph below it.
+  it.each([["--- \nx\n>y\n"], ["--- \n---<!--\n>-->\n"]])("%j", (md) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const tree: any = processor.runSync(processor.parse(md), md);
+    expect(tree.children.map((node: any) => node.type)).toEqual([
+      "thematicBreak",
+      "paragraph",
+      "blockquote",
+    ]);
+  });
+});
+
+describe("writer gaps: a callout body's text keeps its escape and its place (strict)", () => {
+  const read = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    return processor.runSync(processor.parse(md), md) as any;
+  };
+  it("keeps `\\==` text after a title", () => {
+    const body = read("> [!note] **strong**\n\\==mark#==\n").children[0]
+      .children[1];
+    expect(body.children.map((node: any) => node.type)).toEqual(["text"]);
+  });
+  it("keeps a node crossing the title's line end in the body", () => {
+    const body = read("> [!note] ![[==$x^2\nx^2$==]]\t^blk\n").children[0]
+      .children[1];
+    expect(toString(body)).toBe("x^2$==]]\t^blk");
+  });
+  it("places a lazy `>` before a literal autolink at its own character", () => {
+    const md = ">>[!a] []()\n>     >http://.p\n";
+    const text = read(md).children[0].children[0].children[1].children[0];
+    expect(md.slice(text.position.start.offset, text.position.end.offset)).toBe(
+      ">",
+    );
   });
 });

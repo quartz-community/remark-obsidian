@@ -41,9 +41,20 @@ export function highlightToMarkdown(): Options {
  * where `===` is a setext underline (`probe/straddle-fold/inline-refold`); not elsewhere, where
  * `]====k==` moved the opener.
  */
+/**
+ * The math writer brackets a formula written inside a highlight with these, so the guard leaves
+ * its value alone: a reference there is literal, and `&#x3D;` changed the value (`legacy`:
+ * `==a $` / `····> ==$x==` holds the formula `\n····> ==`; a `=` after whitespace closes
+ * nothing). Removed before the highlight is returned.
+ */
+export const FORMULA_OPEN = "\uE01E";
+export const FORMULA_CLOSE = "\uE01F";
+
 function guardClosers(content: string, lineStart: boolean): string {
   const units: string[] =
-    content.match(/\\[\s\S]|&#?[\da-z]+;|`+|[\s\S]/giu) ?? [];
+    content.match(
+      /\uE01E[^\uE01F]*\uE01F|\\[\s\S]|&#?[\da-z]+;|`+|[\s\S]/giu,
+    ) ?? [];
   const equals = (unit: string | undefined) => unit === "=" || unit === "\\=";
   // A code span's content is its own: neither scan closes inside it, and a reference there
   // is literal (``==` ==`==`` holds the code ` ==`, which `&#x3D;` changed).
@@ -57,14 +68,16 @@ function guardClosers(content: string, lineStart: boolean): string {
   }
   return units
     .map((unit, index) =>
-      !code.has(index) &&
-      equals(unit) &&
-      ((index === 0 && lineStart) ||
-        index === units.length - 1 ||
-        equals(units[index + 1]) ||
-        unit !== "=")
-        ? "&#x3D;"
-        : unit,
+      unit.startsWith(FORMULA_OPEN)
+        ? unit.slice(1, -1)
+        : !code.has(index) &&
+            equals(unit) &&
+            ((index === 0 && lineStart) ||
+              index === units.length - 1 ||
+              equals(units[index + 1]) ||
+              unit !== "=")
+          ? "&#x3D;"
+          : unit,
     )
     .join("");
 }

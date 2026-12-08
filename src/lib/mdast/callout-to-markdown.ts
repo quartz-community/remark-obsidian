@@ -130,11 +130,15 @@ export function calloutToMarkdown(
         const empty = titleNode !== undefined && title === "";
         // A quote, list or HTML block on the title line must fit on it: `strict` reads the title
         // line alone (A2), so one opened there ends with the line and the rest is another block
-        // (`>[!a]%%%%` / `>>>` / `>>=` with comments removed came back two quotes).
+        // (`>[!a]%%%%` / `>>>` / `>>=` with comments removed came back two quotes). So must a
+        // definition: one holding indented code is written with a fence over three lines
+        // (`>[!a] %%` / `····[^=]:` / `········\``, which grew a fence every format).
         const writtenOverLines = (block: RootContent | undefined): boolean => {
           if (
             block === undefined ||
-            !["blockquote", "list", "html"].includes(block.type)
+            !["blockquote", "list", "html", "footnoteDefinition"].includes(
+              block.type,
+            )
           )
             return false;
           // Rendered to measure, then forgotten: the list writer remembers its last bullet,
@@ -210,13 +214,20 @@ export function calloutToMarkdown(
             !BLOCK_START.test((body[0] as { value: string }).value))
             ? "\n\n"
             : "\n";
+        // A title over lines under `strict` came from lazy lines: the title line stands alone
+        // (A2), so written behind `> ` its later lines were the body. They are written without the
+        // prefix, as the note had them (`>[!a] $` / `⇥-` / `]$a\@a.e`, a formula holding the
+        // line ending). `legacy` never reads a lazy line into a title.
+        const titleLines =
+          options.strict === true ? head.split(/\r\n|\r|\n/u).length : 1;
         const value = state.indentLines(
           rest === ""
             ? head
             : onTitleLine
               ? `${head}${rest}`
               : `${head}${between}${rest}`,
-          prefix,
+          (line, index, blank) =>
+            index > 0 && index < titleLines ? line : prefix(line, index, blank),
         );
         exit();
         return value;
