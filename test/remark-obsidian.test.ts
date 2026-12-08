@@ -6271,7 +6271,7 @@ describe("night batch: the source's own spelling as the checked writer's last ca
   // differ are written as the note spelled them. Off, the plain writer's output stands.
   const cases: Array<[string, string]> = [
     [">$\n>$$\n$\n-\n", "strict"],
-    ["^[[[[[target]]]](~~del~~\t[^^blk], ^[inline\\]\n|b]]\t$\n", "legacy"],
+    ["[^3]:$\n |\n --\n$\n", "strict"],
     ["2)\n   <a>\n   >\n", "legacy"],
   ];
   it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
@@ -6294,9 +6294,9 @@ describe("night batch: the source's own spelling as the checked writer's last ca
     const processor = unified()
       .use(remarkParse)
       .use(remarkGfm)
-      .use(remarkObsidian, CONFIGS.legacy!)
+      .use(remarkObsidian, CONFIGS.strict!)
       .use(remarkStringify);
-    const block = "^[[[[[target]]]](~~del~~\t[^^blk], ^[inline\\]\n|b]]\t$";
+    const block = "[^3]:$\n |\n --\n$";
     const md = `-   a\n\n${block}\n\n+   b\n`;
     expect(String(processor.processSync(md))).toBe(`* a\n\n${block}\n\n* b\n`);
   });
@@ -6432,5 +6432,22 @@ describe("night batch: a list item's first content moved under its marker (stric
         sourceFallback: false,
       }),
     ).toEqual([]);
+  });
+});
+
+describe("night batch: a nested inline footnote's escaped brackets are its own", () => {
+  it.each([
+    ["^[[[[[target]]]](~~del~~\t[^^blk], ^[inline\\]\n|b]]\t$\n"],
+    ["^[a ^[b\\]] c]\n"],
+  ])("%j", async (md) => {
+    for (const config of ["legacy", "strict"]) {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS[config]!,
+          sourceFallback: false,
+        }),
+        config,
+      ).toEqual([]);
+    }
   });
 });

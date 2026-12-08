@@ -45,12 +45,18 @@ export function inlineFootnoteToMarkdown(
         );
         value += tracker.move("]");
         exit();
-        // The outermost note puts back the brackets wikilinks wrote as placeholders.
+        // A nested note's escaped brackets are its own text, balanced already: placeholders keep
+        // the outer note's balancing from writing them bare (`^[[[[[t]]]] … ^[inline\]` / `|b]]`
+        // lost the inner `\]`, legacy). The outermost note puts every placeholder back.
         return state.stack.includes("inlineFootnote" as never)
           ? value
+              .replaceAll("\\[", ESCAPED_OPEN)
+              .replaceAll("\\]", ESCAPED_CLOSE)
           : value
               .replaceAll(WIKILINK_OPEN, "[")
-              .replaceAll(WIKILINK_CLOSE, "]");
+              .replaceAll(WIKILINK_CLOSE, "]")
+              .replaceAll(ESCAPED_OPEN, "\\[")
+              .replaceAll(ESCAPED_CLOSE, "\\]");
       },
     },
   };
@@ -75,6 +81,9 @@ export function inlineFootnoteToMarkdown(
  */
 export const WIKILINK_OPEN = "\uE01A";
 export const WIKILINK_CLOSE = "\uE01B";
+/** A nested note's escaped `[` and `]`, kept from the outer note's balancing. */
+const ESCAPED_OPEN = "\uE01C";
+const ESCAPED_CLOSE = "\uE01D";
 
 export function balanceBrackets(content: string, countCode = false): string {
   // A backslash before a placeholder is a unit of its own: the target's, never an escape.
