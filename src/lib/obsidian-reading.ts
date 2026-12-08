@@ -1263,6 +1263,22 @@ function textOnLineTwo(node: Node): string | undefined {
   return undefined;
 }
 
+/** Every value under `node`, in order: the text a paragraph's lines hold, near enough. */
+function valueOf(node: Node): string {
+  const value = (node as { value?: unknown }).value;
+  if (typeof value === "string") return value;
+  return ((node as Parent).children ?? []).map(valueOf).join("");
+}
+
+/** The second line of `text`, or nothing. */
+function lineTwoOf(text: string): string {
+  const at = text.search(/[\r\n]/u);
+  if (at === -1) return "";
+  const rest = text.slice(at + (text.startsWith("\r\n", at) ? 2 : 1));
+  const end = rest.search(/[\r\n]/u);
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
 function holdsLineEnd(node: Node): boolean {
   const value = (node as { value?: unknown }).value;
   if (typeof value === "string" && /[\r\n]/u.test(value)) return true;
@@ -1298,15 +1314,22 @@ function calloutBodySplit(
   // went in spelled `····>`, which is more text (a `structure` census family).
   const contentAt = lineTwoStart(title, source);
   const lineStart = lines.starts[first];
-  const content = textOnLineTwo(title)?.trimEnd() ?? "";
   const shown = next.trimEnd();
+  // The text alone first, then everything the paragraph holds on that line: a GFM literal
+  // autolink ends the text node mid-line, so `>[!a] x` / `····>http://.p` found only `>`, read
+  // the whole line as its prefix, and the blank line went in spelled `····>`, more text: the
+  // title gained a `>` (a `structure` census family).
+  const content = [
+    textOnLineTwo(title)?.trimEnd() ?? "",
+    lineTwoOf(valueOf(title)).trimEnd(),
+  ].find((text) => text !== "" && shown.endsWith(text));
   const prefixPart =
     contentAt !== undefined &&
     lineStart !== undefined &&
     contentAt >= lineStart &&
     contentAt <= lineStart + next.length
       ? next.slice(0, contentAt - lineStart)
-      : content !== "" && shown.endsWith(content)
+      : content !== undefined
         ? shown.slice(0, shown.length - content.length)
         : next;
   const lead = /^[> \t]*/u.exec(prefixPart)![0];

@@ -418,15 +418,24 @@ export function calloutTransform(
      * The paragraph's text on the line after the one ending at `lineEnd`, as micromark read it:
      * container prefixes and a continuation line's indent already gone.
      */
-    function textAfterLineEnd(lineEnd: number): string | undefined {
+    function textAfterLineEnd(
+      lineEnd: number,
+    ): { value: string; end: number; crosses: boolean } | undefined {
       for (const child of paragraph.children as Node[]) {
         const span = (child as Positioned).position;
         if (child.type !== "text" || span?.end.offset === undefined) continue;
         if (span.end.offset <= lineEnd) continue;
         const value = (child as Text).value;
-        if ((span.start.offset ?? 0) > lineEnd) return value;
+        if ((span.start.offset ?? 0) > lineEnd)
+          return { value, end: span.end.offset, crosses: false };
         const cut = lineEndFrom(value, 0);
-        return cut === -1 ? undefined : value.slice(pastLineEnd(value, cut));
+        return cut === -1
+          ? undefined
+          : {
+              value: value.slice(pastLineEnd(value, cut)),
+              end: span.end.offset,
+              crosses: true,
+            };
       }
       return undefined;
     }
@@ -441,13 +450,33 @@ export function calloutTransform(
     function bodyStartOn(next: number, lineEnd: number): number {
       const prefixed =
         next + (LINE_PREFIX.exec(source.slice(next))?.[0].length ?? 0);
-      const text = textAfterLineEnd(lineEnd);
-      if (text === undefined) return prefixed;
+      const found = textAfterLineEnd(lineEnd);
+      if (found === undefined) return prefixed;
+      const text = found.value;
       const textEnd = lineEndFrom(text, 0);
       const first = (textEnd === -1 ? text : text.slice(0, textEnd)).trimEnd();
       if (first === "") return prefixed;
       const end = lineEndFrom(source, next);
       const line = source.slice(next, end === -1 ? undefined : end).trimEnd();
+      // The rest of a text holding the line ending, on one line that something else follows there
+      // (a literal autolink after `····>`), ends where it says, so it starts its own length before
+      // that. Not a text after another node crossing the line end, which starts mid-line.
+      if (
+        found.crosses &&
+        textEnd === -1 &&
+        found.end - first.length >= next &&
+        found.end <= next + line.length &&
+        source.slice(found.end - first.length, found.end) === first
+      ) {
+        const start = found.end - first.length;
+        // Past the stripped prefix only over indentation the paragraph dropped (`>·····>` before
+        // a lazy `>`); over anything else, an escape the text decoded (`\==mark==`), the prefix
+        // stands.
+        return start > prefixed &&
+          !/^[ \t]*$/u.test(source.slice(prefixed, start))
+          ? prefixed
+          : start;
+      }
       if (!line.endsWith(first)) return prefixed;
       return Math.min(prefixed, next + line.length - first.length);
     }
@@ -760,12 +789,12 @@ export function calloutTransform(
         titleStart?.offset === undefined
           ? undefined
           : titleStart.offset + newlineAt;
+      // Past the next line's prefix, unless what the strip eats is the text itself (a lazy
+      // `····>` before a literal autolink).
       let bodyStart =
         titleEnd === undefined
           ? undefined
-          : pastLineEnd(source, titleEnd) +
-            (LINE_PREFIX.exec(source.slice(pastLineEnd(source, titleEnd)))?.[0]
-              .length ?? 0);
+          : bodyStartOn(pastLineEnd(source, titleEnd), titleEnd);
 
       titleNodes =
         leadText.value.slice(0, newlineAt).trim() === ""
