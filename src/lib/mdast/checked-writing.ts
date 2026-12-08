@@ -627,6 +627,21 @@ function lazyFrom(
  * space at an emphasis edge), and the quote's lines from here on written lazily (`lazyFrom`). On the census forms the punctuation search left, these repaired
  * 101 of 514.
  */
+/**
+ * A run of quote markers cut after each `>` (and the one space or tab it may take), longest
+ * first: `> ⇥>` gives `> ⇥>` and `> `. A scan rather than a global pattern, which would rescan
+ * the spaces from every position (the ReDoS lint).
+ */
+function markerPrefixes(quote: string): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < quote.length; at++) {
+    if (quote[at] !== ">") continue;
+    const next = quote[at + 1];
+    out.push(quote.slice(0, at + (next === " " || next === "\t" ? 2 : 1)));
+  }
+  return out.reverse();
+}
+
 /** The lazy candidates alone (`lazyFrom`), at each quoted line start in the region. */
 function lazyEdits(text: string, from: number, to: number): Respelling[] {
   const out: Respelling[] = [];
@@ -634,11 +649,7 @@ function lazyEdits(text: string, from: number, to: number): Respelling[] {
     if (text[at - 1] !== "\n") continue;
     const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
     if (!quote) continue;
-    const prefixes = new Set<string>();
-    for (const match of quote.matchAll(/[ \t]*>[ \t]?/gu)) {
-      prefixes.add(quote.slice(0, (match.index ?? 0) + match[0].length));
-    }
-    for (const prefix of [...prefixes].reverse()) {
+    for (const prefix of markerPrefixes(quote)) {
       for (const decode of [false, true]) {
         const lazy = lazyFrom(text, at, prefix, decode);
         if (lazy !== undefined) out.push({ at, character: "\n", text: lazy });
@@ -755,11 +766,7 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
         // At each marker boundary, not only the longest run: a line's own text can open with `>`
         // after a tab (`> ⇥>` holds the formula text `⇥>`), which the greedy prefix took as a
         // second marker, so the lazy candidate stripped the text with it.
-        const prefixes = new Set<string>();
-        for (const match of quote.matchAll(/[ \t]*>[ \t]?/gu)) {
-          prefixes.add(quote.slice(0, (match.index ?? 0) + match[0].length));
-        }
-        for (const prefix of [...prefixes].reverse()) {
+        for (const prefix of markerPrefixes(quote)) {
           for (const decode of [false, true]) {
             const lazy = lazyFrom(text, at, prefix, decode);
             if (lazy !== undefined) out.push({ at, character, text: lazy });
