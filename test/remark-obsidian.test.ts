@@ -6273,7 +6273,6 @@ describe("night batch: the source's own spelling as the checked writer's last ca
   const cases: Array<[string, string]> = [
     [">$\n>$$\n$\n-\n", "strict"],
     [">$\n $\n>$$\n\t$$\n", "strict"],
-    ["^[~~d\n--\n-\n    - ``\n    \n    <br>\n", "legacy"],
   ];
   it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
@@ -6803,6 +6802,44 @@ describe("a comment's closing tail inside a footnote definition or a quote (stri
     expect(
       await invariantViolations(">[^3]:%%\n>     %%%%%%%%\n>     %\n", {
         ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("a code span over lines can be written on one line (sourceFallback off)", () => {
+  // The writer kept the line ending and dropped the continuation's indent, so its closing
+  // ``` opened a fence. CommonMark renders a code span's line ending as a space.
+  it.each(["strict", "legacy", "all-off", "quartz-strict"])(
+    "(%s)",
+    async (config) => {
+      expect(
+        await invariantViolations(">>>:```\n~`a``\n>>>     ```\n", {
+          ...CONFIGS[config]!,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+  it("writes it on one line only when the lines do not read back", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!)
+      .use(remarkStringify);
+    expect(String(processor.processSync("a `b\nc` d\n"))).toBe("a `b\nc` d\n");
+  });
+});
+
+describe("a blank line and a block back at the outer item's column (sourceFallback off)", () => {
+  // `legacy` reads an HTML block after a tight item's nested list as the inner paragraph's lazy
+  // line, and after a blank line at the written five columns as the inner item's. Only both
+  // edits together, the block at the outer item's column, keep it the outer item's.
+  it.each(["legacy", "quartz-legacy", "all-off"])("(%s)", async (config) => {
+    expect(
+      await invariantViolations("^[~~d\n--\n-\n    - ``\n    \n    <br>\n", {
+        ...CONFIGS[config]!,
         sourceFallback: false,
       }),
     ).toEqual([]);
