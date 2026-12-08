@@ -2660,8 +2660,16 @@ Left, each with its reason:
   the opener and one more column); a comment closed on a body line of `%` (the closer joined and a
   blank line removed); a `legacy` HTML block after a whitespace line (the item's content moved
   under its marker and the whitespace line).
-- **A nested fence in a list item in a callout (1 form)**, not traced to the end: the source's item
-  fence is unclosed and ended by the item, and the written one is closed.
+- **A nested fence in a list item in a callout (1 form): closed after, a `strict` parse defect.**
+  The reading pass applies a round's splits together, decided off one tree. Under `> [!a]` /
+  `> 2. ``` ` the item is title text until the title stands alone (`2.` cannot interrupt a
+  paragraph), so the indented fence below closed early, `> >[!a]` read as a nested callout, and
+  its A2 blank line went into the code block once the outer split re-paired the fences: the
+  written form read `>[!a]\n>\n>*`. A round's split whose inserted line lands inside a code,
+  math, HTML or comment node is dropped and the round re-parsed (only then, so no extra parse
+  otherwise). `legacy` agrees. Writer-alone 27 -> 25; 2 of 93,225 fingerprints moved (`strict`
+  and `quartz-strict` structure seed 113, whose output now keeps the source's `> %%` line where
+  a stray split had made the formula writer add a blank line), none failing before or after.
 
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`

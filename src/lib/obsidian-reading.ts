@@ -124,8 +124,22 @@ export function obsidianReadingTransform(
     for (const edit of found) seen.add(`${edit.kind}@${String(edit.offset)}`);
     edits.push(...found);
 
-    const edited = applyEdits(source, lines, edits);
-    const fresh = parse(edited.text);
+    let edited = applyEdits(source, lines, edits);
+    let fresh = parse(edited.text);
+    // A round's splits are decided off one tree, and a split above can re-pair the fences below
+    // it: under `> [!a]` / `> 2. ```` the item is title text until the title stands alone, so a
+    // fence closes early and `> >[!a]` below reads as a nested callout whose split then lands
+    // inside a code block. A blank line inside a literal block is never a split, so it goes.
+    const stray = splitsInsideLiterals(fresh, edited, lines, found);
+    if (stray.size > 0) {
+      edits.splice(
+        0,
+        edits.length,
+        ...edits.filter((edit) => !stray.has(edit)),
+      );
+      edited = applyEdits(source, lines, edits);
+      fresh = parse(edited.text);
+    }
     mapBack(fresh, edited, lines);
     tree.children = fresh.children;
     if (fresh.position) tree.position = fresh.position;
@@ -255,6 +269,45 @@ function opensComment(text: string): { lead: string } | undefined {
 const CONTAINERS = new Set(["blockquote", "listItem", "footnoteDefinition"]);
 const CONTAINER_PREFIX = /^[> \t]*$/u;
 const LINK_DEFINITION_HINT = /^ {0,3}\[(?!\^)[^\]]+\]:/u;
+
+/** Node types whose value is literal text, which an inserted blank line would change. */
+const LITERAL_BLOCKS = new Set(["code", "math", "html", "comment"]);
+
+/** Of this round's splits, those whose inserted line sits inside a literal block. */
+function splitsInsideLiterals(
+  fresh: Root,
+  edited: Edited,
+  lines: Lines,
+  round: readonly Edit[],
+): Set<Edit> {
+  const stray = new Set<Edit>();
+  const splits = round.filter((edit) => edit.kind === "split");
+  if (splits.length === 0) return stray;
+  const spans: Array<[number, number]> = [];
+  const stack: Node[] = [fresh];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (LITERAL_BLOCKS.has(node.type)) {
+      if (start !== undefined && end !== undefined) spans.push([start, end]);
+      continue;
+    }
+    const children = (node as Parent).children as Node[] | undefined;
+    if (children) stack.push(...children);
+  }
+  if (spans.length === 0) return stray;
+  for (const insertion of edited.insertions) {
+    if (
+      !spans.some(([start, end]) => start < insertion.at && insertion.at < end)
+    ) {
+      continue;
+    }
+    const offset = lines.starts[insertion.before - 1];
+    for (const edit of splits) if (edit.offset === offset) stray.add(edit);
+  }
+  return stray;
+}
 
 function detect(
   tree: Root,
