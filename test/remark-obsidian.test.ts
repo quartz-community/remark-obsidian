@@ -6360,3 +6360,15 @@ describe("night batch: a task box holding a line ending (strict)", () => {
     ).toEqual([]);
   });
 });
+
+describe("night batch: the lazy candidate at each quote marker boundary (strict)", () => {
+  // `> ⇥>` holds the formula text `⇥>`; the greedy marker run took it as a second marker.
+  it("formats `>$` / `⇥>` / `p` / `$` with the writer alone", async () => {
+    expect(
+      await invariantViolations(">$\n\t>\np\n$\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});

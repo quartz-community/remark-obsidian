@@ -672,9 +672,18 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
           character,
           text: `${text.slice(0, end)}    ${text.slice(end)}`,
         });
-        for (const decode of [false, true]) {
-          const lazy = lazyFrom(text, at, quote, decode);
-          if (lazy !== undefined) out.push({ at, character, text: lazy });
+        // At each marker boundary, not only the longest run: a line's own text can open with `>`
+        // after a tab (`> ⇥>` holds the formula text `⇥>`), which the greedy prefix took as a
+        // second marker, so the lazy candidate stripped the text with it.
+        const prefixes = new Set<string>();
+        for (const match of quote.matchAll(/[ \t]*>[ \t]?/gu)) {
+          prefixes.add(quote.slice(0, (match.index ?? 0) + match[0].length));
+        }
+        for (const prefix of [...prefixes].reverse()) {
+          for (const decode of [false, true]) {
+            const lazy = lazyFrom(text, at, prefix, decode);
+            if (lazy !== undefined) out.push({ at, character, text: lazy });
+          }
         }
       }
     }
