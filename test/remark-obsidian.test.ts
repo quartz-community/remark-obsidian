@@ -6257,3 +6257,11 @@ describe("night batch: a formula after a text ending in `$` keeps its line endin
     expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
   });
 });
+
+describe("night batch: a digit formula before another formula (strict)", () => {
+  it("formats `$` / `2` / `$$b$` to a fixed point", async () => {
+    expect(await invariantViolations("$\n2\n$$b$\n", CONFIGS.strict!)).toEqual(
+      [],
+    );
+  });
+});

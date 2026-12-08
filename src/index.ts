@@ -561,10 +561,14 @@ function displayAwareMathToMarkdown(
       // Padded where the value ends in a backslash, which would escape the closer's first `$`
       // when another formula follows (`legacy`: `$$\\$$$$$$` holds `\\$`, `$$ \\ $$$$$$` two
       // formulas); both presets drop the padding.
+      // Under `strict` a formula opening with a digit or whitespace is spelled over lines, a `$`
+      // before either opening nothing (`$` / `2` / `$$b$` holds two formulas, written `$2$$b$`).
       written =
         fence === "$$" && node.value.endsWith("\\")
           ? `$$ ${node.value} $$`
-          : fence + node.value + fence;
+          : strict && fence === "$" && /^[\d \t]/u.test(node.value)
+            ? `$\n${node.value}\n$`
+            : fence + node.value + fence;
     }
     // A formula holding `$` on one line: each preset's reader pairs `$` runs in ways no single
     // spelling rule follows (`$$$\$$a$$` holds `$\$$a`, `$\$\$$2$` holds `\$\$$2`), and the
