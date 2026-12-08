@@ -63,7 +63,17 @@ export function respelledToMarkdown(options: {
     state: State,
   ) => {
     let written = defaultHandlers.inlineCode(node, parent, state);
-    if (flippedAttention.has(node)) {
+    if (flippedAttention.has(node) && /[\r\n]/u.test(node.value)) {
+      // A code span over lines, written on one: CommonMark renders its line endings as spaces
+      // (6.1), and both presets read them so. Written over lines, the next line loses the
+      // indent the source kept, and ``` there opens a fence: `>>>:```` / `~`a``` /
+      // `>>>·····```` came back a paragraph and a code block.
+      written = defaultHandlers.inlineCode(
+        { ...node, value: node.value.replace(/\r\n|\r|\n/gu, " ") },
+        parent,
+        state,
+      );
+    } else if (flippedAttention.has(node)) {
       const fence = /^`+/u.exec(written)?.[0].length ?? 1;
       const inner = written.slice(fence, written.length - fence);
       let sequence = "`".repeat(fence + 1);
