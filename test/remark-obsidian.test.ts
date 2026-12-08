@@ -6164,3 +6164,19 @@ describe("night batch: parse spans that ended past their parent (strict)", () =>
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
   });
 });
+
+describe("night batch: an unparsed comment holds no children (strict, parseComments off)", () => {
+  // The lazy-absorb passes left the blocks they took as the comment's children, which only the
+  // body parse replaces: a list item inside a comment, a quote ending past it.
+  it.each([["[^1]:1. %%\n    1.\n"], [">>>2)\n>>>    %%\n    |\n>|\n>\n"]])(
+    "%j",
+    async (md) => {
+      expect(
+        await invariantViolations(md, {
+          preset: "strict",
+          parseComments: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+});

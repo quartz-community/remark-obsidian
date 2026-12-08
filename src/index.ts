@@ -1470,6 +1470,18 @@ export default function remarkObsidian(
       if (opts.inlineFootnotes && !opts.inertFootnoteRefs) {
         inlineFootnoteInertTransform(tree);
       }
+    } else if (opts.keepComments) {
+      // Unparsed, a comment is its value alone. The passes that take lazy blocks into an unclosed
+      // comment leave them as its children for the body parse to replace: kept, `[^1]:1. %%` /
+      // `····1.` held a list item and `>>>2)` / `>>>····%%` / `····|` / `>|` a quote ending past
+      // the comment (drawn census options with `parseComments: false`).
+      visit(tree, (node) => {
+        if (node.type === ("comment" as never)) {
+          delete (node as { children?: unknown }).children;
+          return SKIP;
+        }
+        return undefined;
+      });
     }
     // Or kept as dead nodes, once the comments in an inline footnote have their bodies.
     if (opts.inlineFootnotes && opts.inertFootnoteRefs) {
