@@ -6926,3 +6926,42 @@ describe("a comment's closing tail inside a footnote definition or a quote (stri
     ).toEqual([]);
   });
 });
+
+describe("placing a literal autolink's text after a character beyond the BMP (strict)", () => {
+  // `restoreInlinePositions` searched again one UTF-16 unit past each match, and under the `u`
+  // flag a `lastIndex` inside a surrogate pair matches from the pair's start again: an empty text
+  // before `👩` never moved on, and the census's pool shard 500,000-624,999 hung (seed 619120).
+  // Run in a child with a budget, so a regression fails here instead of hanging the suite.
+  it("parses `👩<\\+@r.e` and places its link", async () => {
+    const { execFile } = await import("node:child_process");
+    const script = [
+      'import { unified } from "unified";',
+      'import remarkParse from "remark-parse";',
+      'import remarkGfm from "remark-gfm";',
+      'import remarkObsidian from "./src/index.ts";',
+      'const md = "\\u{1F469}<\\\\+@r.e";',
+      'const p = unified().use(remarkParse).use(remarkGfm).use(remarkObsidian, { preset: "strict" });',
+      "const t = p.runSync(p.parse(md), md);",
+      "process.stdout.write(JSON.stringify(t.children[0].children.map((n) => [n.type, n.position?.start.offset, n.position?.end.offset])));",
+    ].join("\n");
+    const stdout = await new Promise<string>((resolve, reject) => {
+      execFile(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--conditions=development",
+          "--input-type=module",
+          "-e",
+          script,
+        ],
+        { timeout: 30_000 },
+        (error, out) => (error ? reject(error) : resolve(out)),
+      );
+    });
+    expect(JSON.parse(stdout)).toEqual([
+      ["text", 0, 3],
+      ["link", 4, 9],
+    ]);
+  }, 40_000);
+});

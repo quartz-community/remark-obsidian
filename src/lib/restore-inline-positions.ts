@@ -75,7 +75,11 @@ function locate(
     ) {
       return [match.index, match.index + match[0].length];
     }
-    pattern.lastIndex = match.index + 1;
+    // A whole code point on: under the `u` flag a `lastIndex` inside a surrogate pair matches
+    // from the pair's start again, so an empty text before `👩` never moved on (pool seed
+    // 619120 hung the census).
+    pattern.lastIndex =
+      match.index + ((source.codePointAt(match.index) ?? 0) > 0xffff ? 2 : 1);
   }
   return undefined;
 }
