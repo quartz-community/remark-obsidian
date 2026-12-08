@@ -6348,3 +6348,16 @@ describe("night batch: a wikilink's brackets inside an inline footnote are balan
     }
   });
 });
+
+describe("night batch: a task box holding a line ending (strict)", () => {
+  // GFM reads `[` / `]` as an unchecked box; the box character search skipped it and took a
+  // `[x]` further on.
+  it.each([["- [\r\n]\n[[]\n"], ["- [\n]\n[[]\n"]])("%j", async (md) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});

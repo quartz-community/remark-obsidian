@@ -12,9 +12,13 @@ export function customTaskCharTransform(tree: Root, source?: string) {
           node.position.start.offset,
           node.position.start.offset + 20,
         );
-        const m = slice.match(/\[([^\]])\]/);
+        // A line ending inside the box is GFM's space too (`- [` / `]`, its check reads a line
+        // ending as whitespace), and the box is the first one, not a `[x]` further on: the search
+        // skipped the two-character box and took `[[]` on the next line, so the box was written
+        // `[[]` (census forms, strict).
+        const m = slice.match(/\[(\r\n|[^\]])\]/);
         if (m) {
-          char = m[1];
+          char = /^[\r\n]/u.test(m[1]!) ? " " : m[1]!;
         }
       }
 
