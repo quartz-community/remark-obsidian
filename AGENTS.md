@@ -2604,6 +2604,60 @@ Forms with the defaults 157 -> **0**; with `sourceFallback: false` 157 -> 79. Fi
 moved, 31 configuration pairs failing before and not after, 0 new; strict-measure unchanged;
 `census:quick` 0 new.
 
+**The writer's gaps behind the source fallback** (2026-12-08). The 79 pairs that still fail with
+`sourceFallback: false`, worked one by one: **79 -> 31** (13 forms). Measured with the fallback
+off through `.scratch/chk157.mts` (`NOFB=1`); with the defaults all 157 still pass.
+
+Three were `strict` parse defects, each found because the writer's failure did not add up:
+
+- **The callout pass re-read bodies after the comment, task-box and math passes had run**, so a
+  title line holding a block, or a body read from lazy lines, skipped them: `> [!note] %%a` /
+  `body` PUBLISHED `a`. 51 fingerprint documents now hide a comment there; the passes run on
+  each re-read (`commentsTasksMath` in `src/index.ts`).
+- **A body over a lazy line before a literal autolink gained a `>`**: the A2 blank line found line
+  two's text in the first text node only, which the literal ends mid-line. Fixing it exposed two
+  position defects, `restoreInlinePositions` placing a text at the first match from the cursor
+  (now: followed by the next sibling's written form) and the callout pass's body start.
+- **`--- ` as a first line breaks quote interruption below it** in stock
+  `micromark-extension-frontmatter` (`--- ` / `x` / `>y` is one paragraph); the repair only fired
+  when a `yaml` node was built. It now re-reads the whole note.
+
+**Trap, twice in this round: a body-start rule that reads the decoded text over the source.** The
+first versions took the body's start from a text's own end: a node crossing the title's line end
+(`![[==$x^2` / `x^2$==]]`) lost `x^2$==` from the body, and `\==mark==` lost its escape and became
+a highlight. Neither moved a gate, neither the forms nor the invariants: both parses lost the same
+text. Rendering every moved fingerprint document on `main` and the branch, and reading each HTML
+difference that is not a hidden comment, caught both (`.scratch/movedhtml.mts`).
+
+Writer: the formula flip pads a whitespace-only `$$` formula over lines with tabs and a `$$`
+formula opening or ending with `$` with spaces; a highlight's `=` guard skips formulas (the math
+writer brackets them with U+E01E / U+E01F); a definition that would span lines goes below a
+callout's title; a `strict` title over lines is written with its later lines lazy; a `legacy` alt
+text's `&` after a reference is `&#x26;` (remark-parse 8 decodes an alt raw, `\&` included).
+Checked writing's new candidates: pairs of the writer's own escapes, a run of escapes with its
+first few kept, a flip with one respelling, a blank line removed, a whitespace line wider than the
+next line's indent (remark-parse 8 does not count it toward a loose item), and, only under
+`positionedBreaks`, a hard break as two spaces. Dropping a break's backslash is now offered only
+there too: the key passes over a break against a line ending, so elsewhere it could accept a hard
+break turned soft.
+
+Left, each with its reason:
+
+- **A `$` formula whose value holds `$$` (6 forms, 14 pairs).** `strict` closes a `$` formula at
+  any `$`, as Obsidian does, and a `$$` formula at any `$$`: over 13 x 13 paddings, both fences,
+  escaped or not, no inline spelling reads back. The tree only arises from a last-line `$$` that
+  the layout neutralized (lazy lines, a container's end), which the tree does not record.
+- **A callout title split that depends on positions (2 forms).** Where the title's nodes are
+  unplaced (an escaped email literal; a tab before a line ending that `restoreInlinePositions`
+  cannot match), the split gives up and the title keeps its lazy lines; every spelling the writer
+  makes is placed, so it splits. A reading question first: whether a lazy line continues a title.
+- **Two line edits together (3 forms):** a code span closing on a quoted line (a line ending after
+  the opener and one more column); a comment closed on a body line of `%` (the closer joined and a
+  blank line removed); a `legacy` HTML block after a whitespace line (the item's content moved
+  under its marker and the whitespace line).
+- **A nested fence in a list item in a callout (1 form)**, not traced to the end: the source's item
+  fence is unclosed and ended by the item, and the written one is closed.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
