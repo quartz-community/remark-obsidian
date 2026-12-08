@@ -54,7 +54,10 @@ import {
   footnoteDefinitionToMarkdown,
   footnoteReferenceToMarkdown,
 } from "./lib/mdast/footnote-reference-to-markdown.js";
-import { customTaskCharTransform } from "./lib/task-char.js";
+import {
+  customTaskCharTransform,
+  taskBoxLineEndingTransform,
+} from "./lib/task-char.js";
 import { obsidianReadingTransform } from "./lib/obsidian-reading.js";
 import { mathDisplayTransform } from "./lib/math-display.js";
 import { mathFenceTransform } from "./lib/math-fence.js";
@@ -1350,6 +1353,7 @@ export default function remarkObsidian(
         };
       });
     }
+    taskBoxLineEndingTransform(tree, String(file));
     if (opts.customTaskChars) {
       customTaskCharTransform(tree, String(file));
     }

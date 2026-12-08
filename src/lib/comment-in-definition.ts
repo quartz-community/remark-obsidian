@@ -224,10 +224,14 @@ export function commentInDefinitionTransform(
     const to = last.position?.end?.offset;
     definition.children.pop();
     // The text covers the comment's own span, so it reproduces the characters
-    // it claims; the break covers the newline before it.
-    host.children.push(
-      lineEnding(source, from === undefined ? undefined : from - 1, from),
-    );
+    // it claims; the line ending before it is the gap's own, `\r\n` whole (from the character
+    // before the comment it was `\n` alone, and the bare-reference pass, unable to align that
+    // value with its source, lost its escapes: ` [^a]:\[^*]` / `%%` held a reference under
+    // `\r\n` only).
+    const ending = /^(?:\r\n|\r|\n)/u.exec(
+      source.slice(hostEnd, commentStart),
+    )![0];
+    host.children.push(lineEnding(source, hostEnd, hostEnd + ending.length));
     if (from === undefined || to === undefined) {
       host.children.push({ type: "text", value: "%%" } as Text);
     } else {

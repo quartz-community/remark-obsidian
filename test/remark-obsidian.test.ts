@@ -6207,3 +6207,31 @@ describe("night batch: a `$$` fence on a footnote label line strips the definiti
     expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
   });
 });
+
+describe("night batch: \\r\\n reads as \\n (quartz-strict)", () => {
+  // `commentInDefinition` took one character for the line ending before a folded comment, and
+  // GFM's task box removes one character after `[ ]`: under `\r\n` both left a `\r` or `\n`
+  // behind, and the bare-reference pass lost escapes and labels.
+  it.each([
+    ["- [ ]\n [^1\\]\n"],
+    [" [^a]:\\[^*]\n%%\n"],
+    [" [^a]:a\n%%[^1\\]\n"],
+  ])("%j", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+  it("reads a lazy label after a task box raw", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS["quartz-strict"]!);
+    const labels: string[] = [];
+    for (const md of ["- [ ]\n [^1\\]\n", "- [ ]\r\n [^1\\]\r\n"]) {
+      visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+        if (node.type === "footnoteReference") labels.push(node.label);
+      });
+    }
+    expect(labels).toEqual(["1\\", "1\\"]);
+  });
+});
