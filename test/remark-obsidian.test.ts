@@ -6273,7 +6273,6 @@ describe("night batch: the source's own spelling as the checked writer's last ca
   const cases: Array<[string, string]> = [
     [">$\n>$$\n$\n-\n", "strict"],
     [">$\n $\n>$$\n\t$$\n", "strict"],
-    ["^[~~d\n--\n-\n    - ``\n    \n    <br>\n", "legacy"],
   ];
   it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
@@ -6753,6 +6752,20 @@ describe("a callout title's split never lands inside a code block (strict)", () 
         "[^1]:>>>[!a]\n    >>>2) ```\n    >>>```\n    >>>>[!a]\n    >>>>*\n",
         { ...CONFIGS.strict!, sourceFallback: false },
       ),
+    ).toEqual([]);
+  });
+});
+
+describe("a blank line and a block back at the outer item's column (sourceFallback off)", () => {
+  // `legacy` reads an HTML block after a tight item's nested list as the inner paragraph's lazy
+  // line, and after a blank line at the written five columns as the inner item's. Only both
+  // edits together, the block at the outer item's column, keep it the outer item's.
+  it.each(["legacy", "quartz-legacy", "all-off"])("(%s)", async (config) => {
+    expect(
+      await invariantViolations("^[~~d\n--\n-\n    - ``\n    \n    <br>\n", {
+        ...CONFIGS[config]!,
+        sourceFallback: false,
+      }),
     ).toEqual([]);
   });
 });
