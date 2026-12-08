@@ -40,6 +40,8 @@ const LINE_EDITS = 48;
 /** Attention nodes whose markers a search turns round, alone, and pairs of them. */
 const FLIPS = 12;
 const FLIP_PAIRS = 32;
+/** Flip-and-lazy-line combinations tried. */
+const FLIP_LAZY = 24;
 /** Positions a separator is tried at, nearest the first difference first. */
 const SEPARATORS = 24;
 /** Characters a search may re-read, and the fewest whole re-reads it is allowed. */
@@ -408,9 +410,25 @@ function search(
         return undefined;
       }
     };
+    const flipped: string[] = [];
     for (const node of nodes.slice(0, FLIPS)) {
       const text = rewrite([node]);
       if (text !== undefined && text !== written && accepts(text)) return text;
+      if (text !== undefined && text !== written) flipped.push(text);
+    }
+    // A flip and a lazy line together: a formula spelled over lines inside a quote reads as the
+    // source did only where some of its lines go without their markers (`>$` / `>$$` / `$`, the
+    // `$$` kept on the quote's last own line so it opens no block), which neither edit makes alone.
+    let lazyLeft = FLIP_LAZY;
+    for (const text of flipped) {
+      for (const edit of byDistance(
+        lazyEdits(text, from, to + text.length - written.length),
+        point,
+      )) {
+        if (lazyLeft-- <= 0) break;
+        if (accepts(edit.text)) return edit.text;
+      }
+      if (lazyLeft <= 0) break;
     }
     let left = FLIP_PAIRS;
     for (let a = 0; a < Math.min(nodes.length, FLIPS); a++) {
@@ -609,6 +627,27 @@ function lazyFrom(
  * space at an emphasis edge), and the quote's lines from here on written lazily (`lazyFrom`). On the census forms the punctuation search left, these repaired
  * 101 of 514.
  */
+/** The lazy candidates alone (`lazyFrom`), at each quoted line start in the region. */
+function lazyEdits(text: string, from: number, to: number): Respelling[] {
+  const out: Respelling[] = [];
+  for (let at = Math.max(1, from); at < to && at < text.length; at++) {
+    if (text[at - 1] !== "\n") continue;
+    const quote = /^(?:[ \t]*>[ \t]?)+/u.exec(text.slice(at))?.[0];
+    if (!quote) continue;
+    const prefixes = new Set<string>();
+    for (const match of quote.matchAll(/[ \t]*>[ \t]?/gu)) {
+      prefixes.add(quote.slice(0, (match.index ?? 0) + match[0].length));
+    }
+    for (const prefix of [...prefixes].reverse()) {
+      for (const decode of [false, true]) {
+        const lazy = lazyFrom(text, at, prefix, decode);
+        if (lazy !== undefined) out.push({ at, character: "\n", text: lazy });
+      }
+    }
+  }
+  return out;
+}
+
 function lineEdits(text: string, from: number, to: number): Respelling[] {
   const out: Respelling[] = [];
   for (let at = from; at < to && at < text.length; at++) {

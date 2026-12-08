@@ -6372,3 +6372,17 @@ describe("night batch: the lazy candidate at each quote marker boundary (strict)
     ).toEqual([]);
   });
 });
+
+describe("night batch: a formula flip together with a lazy line (strict)", () => {
+  it.each([[">[!a] $\n\\\n=\n\t$$\n"], [">$^$$$^$\n>$$\n    $$\n"]])(
+    "%j",
+    async (md) => {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS.strict!,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+});
