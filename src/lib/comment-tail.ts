@@ -52,7 +52,10 @@ function splitTails(
     // comment is a definition's text with a `%%` line under it, which `strict` reads as more of
     // that text (D5), taking the lines below too (`[^1]:%%` / `····%%a` / `····%%` / blank /
     // `#b` lost the tag from the root, census seeds).
-    if (parent.type === "footnoteDefinition" && index !== children.length - 1) {
+    if (
+      parent.type === "footnoteDefinition" &&
+      children.slice(index + 1).some((child) => child.type === "comment")
+    ) {
       continue;
     }
 
@@ -170,11 +173,19 @@ function absorbLazyLine(
 
   const next = children[index + 1];
   if (next?.type !== "paragraph") return;
+  // A line opening a comment or a `$$` span interrupts the tail, as Obsidian reads it: `> %%` /
+  // `> %%note%%` / `> %%` opens a second comment on its last line rather than joining `note%%`.
+  const lead = next.children[0];
+  if (lead?.type === "text" && /^[ \t]*(?:%%|\$\$)/u.test(lead.value)) return;
 
   const end = definition.position?.end?.offset;
   const start = next.position?.start?.offset;
   if (end === undefined || start === undefined) return;
-  if (!/^(?:\r\n|\r|\n)$/u.test(source.slice(end, start))) return;
+  // One line ending, then a container's own prefix: inside a quote or a footnote definition the
+  // next line opens with `>` markers or the definition's indent (`> %%` / `> %%a` / `> b` is one
+  // paragraph `a` / `b` in `legacy`, as at the root).
+  const gap = /^(\r\n|\r|\n)[ \t>]*$/u.exec(source.slice(end, start));
+  if (!gap) return;
 
   const host =
     definition.type === "paragraph"
@@ -182,15 +193,11 @@ function absorbLazyLine(
       : definition.children[definition.children.length - 1];
   if (host?.type !== "paragraph") return;
 
-  // The guard above proves the gap is exactly one newline, so it spans `end` to
-  // `start` and `breakPositionsTransform` can turn it into a placed `break`.
+  // The gap is one line ending and the prefix after it, so the text spans `end` to `start`,
+  // prefix included as a paragraph's own line endings do, and `breakPositionsTransform` can
+  // turn it into a placed `break`.
   host.children.push(
-    span<Text>(
-      { type: "text", value: source.slice(end, start) } as Text,
-      source,
-      end,
-      start,
-    ),
+    span<Text>({ type: "text", value: gap[1]! } as Text, source, end, start),
     ...next.children,
   );
   for (const node of new Set([host, definition])) {
