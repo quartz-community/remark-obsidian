@@ -6725,3 +6725,34 @@ describe("a callout title ends at its line with unplaced nodes below (strict)", 
     ).toEqual([]);
   });
 });
+
+describe("a callout title's split never lands inside a code block (strict)", () => {
+  // Under `> [!a]` / `> 2. ```` the item is title text until the title stands alone, so a fence
+  // closed early and `> >[!a]` below read as a nested callout. Its split, decided in the same
+  // round, put a blank `>` line into the code block once the fences paired as written.
+  const codes = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const values: string[] = [];
+    visit(processor.runSync(processor.parse(md), md), "code", (node: any) => {
+      values.push(node.value);
+    });
+    return values;
+  };
+  it.each([
+    "> [!a]\n> 2. ```\n>    ```\n>\n> ```\n> >[!a]\n> >*\n> ```\n",
+    "[^1]:>>>[!a]\n    >>>2) ```\n    >>>```\n    >>>>[!a]\n    >>>>*\n",
+  ])("%j keeps the code as written", (md) => {
+    expect(codes(md)).toEqual(["", ">[!a]\n>*"]);
+  });
+  it("formats to the same reading (sourceFallback off)", async () => {
+    expect(
+      await invariantViolations(
+        "[^1]:>>>[!a]\n    >>>2) ```\n    >>>```\n    >>>>[!a]\n    >>>>*\n",
+        { ...CONFIGS.strict!, sourceFallback: false },
+      ),
+    ).toEqual([]);
+  });
+});
