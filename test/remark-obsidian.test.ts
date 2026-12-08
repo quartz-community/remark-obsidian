@@ -6180,3 +6180,30 @@ describe("night batch: an unparsed comment holds no children (strict, parseComme
     },
   );
 });
+
+describe("night batch: a `$$` fence on a footnote label line strips the definitions' columns only (strict)", () => {
+  // `legacy` (so Obsidian) strips four columns per definition; `strict` counted the label as
+  // the fence's indent, and formatting, moving the fence, lost two spaces every pass.
+  const mathOf = (md: string): string[] => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const found: string[] = [];
+    visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+      if (node.type === "math") found.push(node.value);
+    });
+    return found;
+  };
+  it.each([
+    ["[^3]:$$\n      a\n    $$\n", ["  a"]],
+    ["[^abc]: $$\n      a\n    $$\n", ["  a"]],
+    ["[^1]:[^2]:$$a\n", ["a"]],
+    ["> [^1]: $$\n>       a\n>     $$\n", ["  a"]],
+    // Control: a fence on a line of its own.
+    ["[^3]:\n    $$\n      a\n    $$\n", ["  a"]],
+  ])("%j", async (md, expected) => {
+    expect(mathOf(md)).toEqual(expected);
+    expect(await invariantViolations(md, CONFIGS.strict!)).toEqual([]);
+  });
+});

@@ -1,6 +1,6 @@
 import type { Root } from "mdast";
 import type { Node } from "unist";
-import { visit } from "./visit.js";
+import { visitParents } from "./visit.js";
 import { setMathValue } from "./math-value.js";
 
 const DOLLAR = "$";
@@ -40,7 +40,8 @@ interface MathNode extends Node {
 export function mathFenceTransform(tree: Root, source: string): void {
   if (source === "") return;
 
-  visit(tree, "math", (node: Node) => {
+  visitParents(tree, "math", (node: Node, ancestors: Node[]) => {
+    const parent = ancestors[ancestors.length - 1];
     const math = node as MathNode;
     const from = node.position?.start?.offset;
     const to = node.position?.end?.offset;
@@ -80,10 +81,23 @@ export function mathFenceTransform(tree: Root, source: string): void {
     // marker and a list indent but not a footnote definition's continuation,
     // and without this that indent leaked into the formula and grew by four
     // spaces on every formatting pass.
-    const indent = Math.max(
-      0,
-      node.position!.start.column - 1 - (offsets[startLine] ?? 0),
-    );
+    // A fence on its footnote definition's label line strips the definitions' four columns and
+    // no more (`lineOffsets` leaves them in): `[^3]: $$` / `······a` holds `··a` in Obsidian and
+    // `legacy`, where the label counted as the fence's indent and formatting, moving the fence,
+    // lost two spaces a pass.
+    const onLabelLine =
+      (parent as Node | undefined)?.type === "footnoteDefinition" &&
+      (parent as Node).position?.start.line === startLine;
+    // Four for each enclosing definition: `[^1]:[^2]:$$a` continues at eight.
+    const definitions = ancestors.filter(
+      (ancestor) => ancestor.type === "footnoteDefinition",
+    ).length;
+    const indent = onLabelLine
+      ? 4 * definitions
+      : Math.max(
+          0,
+          node.position!.start.column - 1 - (offsets[startLine] ?? 0),
+        );
 
     let index = 0;
     while (opener[index] === DOLLAR) index++;
