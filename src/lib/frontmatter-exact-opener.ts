@@ -39,18 +39,20 @@ export function frontmatterExactOpenerTransform(
   source: string,
   reparse: (markdown: string) => Root,
 ): void {
-  const yaml = tree.children[0];
-  if (yaml?.type !== "yaml") return;
+  // Whether or not the extension built a `yaml` node: where it declines the opener, it still
+  // leaves the paragraph below unable to be interrupted (`--- ` / `x` / `>y` holds one paragraph
+  // in stock `micromark-extension-frontmatter` 2.0.0), so the whole document is read again.
   if (!OPENER.test(source)) return;
 
-  const end = yaml.position?.end.offset;
-  if (end === undefined) return;
-
-  const replacement = reparse(`\n${source.slice(0, end)}`).children;
+  // The whole document, not the fence's block alone: what follows the closer was read with a
+  // frontmatter above it, so a block that runs on over the closer read differently. Re-read alone,
+  // `--- ` / `---<!--` / `>-->` joined the `---` line to the tail's paragraph, whose HTML then
+  // took the quote below (and `legacy` read a break, a paragraph and a quote).
+  const replacement = reparse(`\n${source}`).children;
   if (replacement.length === 0) return;
 
   for (const node of replacement) rewind(node);
-  tree.children.splice(0, 1, ...replacement);
+  tree.children.splice(0, tree.children.length, ...replacement);
 }
 
 function rewind(node: unknown): void {
