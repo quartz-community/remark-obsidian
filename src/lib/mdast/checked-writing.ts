@@ -241,6 +241,8 @@ export function checkWritten(
   flip?: (tree: Node, nodes: readonly Node[]) => string,
   /** Text the reader removes again, inserted between two nodes it would otherwise join. */
   separator?: string,
+  /** The text `tree` was read from, where it is known: its blocks are spellings of their own. */
+  source?: string,
 ): string {
   // Characters re-read, all candidates and the stability check together. A long note pays for
   // every candidate in full: 264 KB of referee documents under `legacy` took 19 s, against 0.3 s
@@ -278,7 +280,17 @@ export function checkWritten(
           (depth > 0 && stableAt(depth - 1, held)(text, innerReading));
         return (
           ended(
-            search(reading, again, read, undefined, flip, inner, separator),
+            search(
+              reading,
+              again,
+              read,
+              undefined,
+              flip,
+              inner,
+              separator,
+              source,
+              tree,
+            ),
           ) === ended(repaired)
         );
       } catch {
@@ -287,7 +299,17 @@ export function checkWritten(
       }
     };
   const stable = stableAt(1, new Set());
-  return search(tree, written, read, readings, flip, stable, separator);
+  return search(
+    tree,
+    written,
+    read,
+    readings,
+    flip,
+    stable,
+    separator,
+    source,
+    tree,
+  );
 }
 
 /** `written`, or the first respelling found that reads back as `tree`. */
@@ -300,14 +322,21 @@ function search(
   /** Whether a candidate that reads right is also stable; one that is not is passed over. */
   stable?: (text: string, reading: Node) => boolean,
   separator?: string,
+  source?: string,
+  /** The tree `source` was read into, whose positions point into it. */
+  sourceTree?: Node,
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
   // reading the last check already took (a second format pass, a linter on save).
   if (readings?.get(written) === want) return written;
+  // Read as the document will be written, with its final line ending, which the root writer's
+  // text lacks: under `legacy` a closing `$$` on the last line ends an inline formula without
+  // one and a math block with one (`^2$$·` / `····$$`), so the check passed text whose written
+  // document read differently.
   const reads = (text: string): Node | undefined => {
     try {
-      return read(text);
+      return read(ended(text));
     } catch {
       return undefined;
     }
@@ -406,7 +435,87 @@ function search(
       if (accepts(text)) return text;
     }
   }
+  // Last of all, the source's own spelling of the blocks that differ, where the tree was read
+  // from a known text: what the reader made of it once, it makes again. The blocks the reading
+  // agrees on before and after keep their written form; failing that, the whole source. A tree
+  // a consumer changed reads differently from its source, and the check refuses it.
+  if (source !== undefined && sourceTree !== undefined) {
+    const spliced = sourceBlocks(sourceTree, got, written, source);
+    if (spliced !== undefined && spliced !== written && accepts(spliced)) {
+      return spliced;
+    }
+    const whole = source.replace(/(?:\r\n|\r|\n)$/u, "");
+    if (whole !== written && accepts(whole)) return whole;
+  }
   return written;
+}
+
+/**
+ * `written` with the top-level blocks its reading gets wrong replaced by the source's spelling of
+ * the tree's blocks there: the leading and trailing blocks whose shapes agree stay as written.
+ * `undefined` where positions are missing.
+ */
+function sourceBlocks(
+  tree: Node,
+  got: Node,
+  written: string,
+  source: string,
+): string | undefined {
+  const want = (tree as Parent).children ?? [];
+  const have = (got as Parent).children ?? [];
+  let head = 0;
+  while (
+    head < want.length &&
+    head < have.length &&
+    shapeKey(want[head]!) === shapeKey(have[head]!)
+  ) {
+    head += 1;
+  }
+  let tail = 0;
+  while (
+    tail < want.length - head &&
+    tail < have.length - head &&
+    shapeKey(want[want.length - 1 - tail]!) ===
+      shapeKey(have[have.length - 1 - tail]!)
+  ) {
+    tail += 1;
+  }
+  const firstWant = want[head];
+  const lastWant = want[want.length - 1 - tail];
+  if (!firstWant || !lastWant || head > want.length - 1 - tail)
+    return undefined;
+  const from = firstWant.position?.start.offset;
+  const to = lastWant.position?.end.offset;
+  // Where the written blocks being replaced start and end: after the last agreeing block, before
+  // the first agreeing one after them, or the text's ends.
+  const writtenFrom = head === 0 ? 0 : have[head]?.position?.start.offset;
+  const writtenTo =
+    tail === 0
+      ? written.length
+      : have[have.length - 1 - tail]?.position?.end.offset;
+  if (
+    from === undefined ||
+    to === undefined ||
+    writtenFrom === undefined ||
+    writtenTo === undefined ||
+    writtenFrom > writtenTo
+  ) {
+    return undefined;
+  }
+  // From the start of the source line, so a container's markers come along; and in `written`
+  // likewise.
+  const lineStart = (text: string, at: number) =>
+    Math.max(text.lastIndexOf("\n", at - 1), text.lastIndexOf("\r", at - 1)) +
+    1;
+  const sourceFrom = head === 0 ? 0 : lineStart(source, from);
+  const cutFrom = head === 0 ? 0 : lineStart(written, writtenFrom);
+  const sourceTo =
+    tail === 0 ? source.replace(/(?:\r\n|\r|\n)$/u, "").length : to;
+  return (
+    written.slice(0, cutFrom) +
+    source.slice(sourceFrom, sourceTo) +
+    written.slice(writtenTo)
+  );
 }
 
 /**

@@ -295,6 +295,16 @@ export interface RemarkObsidianOptions {
    * plain writer's output.
    */
   checkedWriting?: boolean;
+  /**
+   * With `checkedWriting`, where no respelling reads back as the tree and the tree was read from a
+   * known text and left as read, write the blocks that differ as that text spelled them: what the
+   * reader made of them once, it makes again.
+   *
+   * On by default, so formatting an unchanged note never changes what it says. Off, the plain
+   * output stands there, which is what measures the writer itself (the census and forms tools
+   * can turn it off to see the spellings the writer still lacks).
+   */
+  sourceFallback?: boolean;
 }
 
 /**
@@ -350,6 +360,7 @@ const defaultOptions: RemarkObsidianFlags = {
   escapedLineBreaks: false,
   bomOffsets: false,
   checkedWriting: true,
+  sourceFallback: true,
 };
 
 /**
@@ -981,6 +992,7 @@ export default function remarkObsidian(
                   }
                 },
                 opts.comments && !opts.keepComments ? "%%%%" : undefined,
+                opts.sourceFallback ? source : undefined,
               );
             } finally {
               checking = false;

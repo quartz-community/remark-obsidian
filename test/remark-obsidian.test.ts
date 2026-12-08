@@ -6265,3 +6265,40 @@ describe("night batch: a digit formula before another formula (strict)", () => {
     );
   });
 });
+
+describe("night batch: the source's own spelling as the checked writer's last candidate (sourceFallback)", () => {
+  // Where no respelling reads back as the tree and the tree is the note as read, the blocks that
+  // differ are written as the note spelled them. Off, the plain writer's output stands.
+  const cases: Array<[string, string]> = [
+    [">$\n>$$\n$\n-\n", "strict"],
+    ["^[[[[[]]]][[\\]]]]\n", "legacy"],
+    ["2)\n   <a>\n   >\n", "legacy"],
+  ];
+  it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
+    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+  });
+  it.each(cases)(
+    "%j (%s) fails with sourceFallback off",
+    async (md, config) => {
+      expect(
+        (
+          await invariantViolations(md, {
+            ...CONFIGS[config]!,
+            sourceFallback: false,
+          })
+        ).length,
+      ).toBeGreaterThan(0);
+    },
+  );
+  it("keeps the blocks that read right as written", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.legacy!)
+      .use(remarkStringify);
+    const md = "-   a\n\n^[[[[[]]]][[\\]]]]\n\n+   b\n";
+    expect(String(processor.processSync(md))).toBe(
+      "* a\n\n^[[[[[]]]][[\\]]]]\n\n* b\n",
+    );
+  });
+});

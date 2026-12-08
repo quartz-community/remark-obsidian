@@ -111,6 +111,7 @@ const QUARTZ_DEFAULT: ChainProfile = {
     escapedLineBreaks: false,
     bomOffsets: false,
     checkedWriting: true,
+    sourceFallback: true,
   },
   rehypeObsidian: {
     blockReferences: true,
@@ -145,6 +146,7 @@ const ALL_FEATURES: ChainProfile = {
     escapedLineBreaks: false,
     bomOffsets: false,
     checkedWriting: true,
+    sourceFallback: true,
   },
   rehypeObsidian: {
     blockReferences: true,
