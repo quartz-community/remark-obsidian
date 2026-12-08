@@ -6271,7 +6271,7 @@ describe("night batch: the source's own spelling as the checked writer's last ca
   // differ are written as the note spelled them. Off, the plain writer's output stands.
   const cases: Array<[string, string]> = [
     [">$\n>$$\n$\n-\n", "strict"],
-    ["^[[[[[]]]][[\\]]]]\n", "legacy"],
+    ["^[[[[[target]]]](~~del~~\t[^^blk], ^[inline\\]\n|b]]\t$\n", "legacy"],
     ["2)\n   <a>\n   >\n", "legacy"],
   ];
   it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
@@ -6296,10 +6296,9 @@ describe("night batch: the source's own spelling as the checked writer's last ca
       .use(remarkGfm)
       .use(remarkObsidian, CONFIGS.legacy!)
       .use(remarkStringify);
-    const md = "-   a\n\n^[[[[[]]]][[\\]]]]\n\n+   b\n";
-    expect(String(processor.processSync(md))).toBe(
-      "* a\n\n^[[[[[]]]][[\\]]]]\n\n* b\n",
-    );
+    const block = "^[[[[[target]]]](~~del~~\t[^^blk], ^[inline\\]\n|b]]\t$";
+    const md = `-   a\n\n${block}\n\n+   b\n`;
+    expect(String(processor.processSync(md))).toBe(`* a\n\n${block}\n\n* b\n`);
   });
 });
 
