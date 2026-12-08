@@ -6386,3 +6386,26 @@ describe("night batch: a formula flip together with a lazy line (strict)", () =>
     },
   );
 });
+
+describe("night batch: a definition's lazy tail is read through the reading pass (strict)", () => {
+  // `[^]:x` split off a definition after an empty quote was read raw: a link definition of `^`,
+  // which footnote rule 3 keeps text.
+  it("keeps `[^]:x` text", async () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = ">\n[^1]:]\n[^]:x\n";
+    const types: string[] = [];
+    visit(processor.runSync(processor.parse(md), md) as any, (node: any) => {
+      types.push(node.type);
+    });
+    expect(types).not.toContain("definition");
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});

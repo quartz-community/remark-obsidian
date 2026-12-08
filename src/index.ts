@@ -1413,7 +1413,9 @@ export default function remarkObsidian(
     // The comment-tail pass ran above, before this split existed: a closer's tail in a split-off
     // comment (`>` / `[^a]:a` / `%%` / `%%a`) is read as blocks here, as it was there.
     definitionLazySplitTransform(tree, String(file), (markdown) => {
-      const fragment = self.parse(markdown);
+      // Through the reading pass, as the rest of the note was read: `>` / `[^1]:]` / `[^]:x` split
+      // `[^]:x` off and read it raw, a link definition of `^`, which footnote rule 3 keeps text.
+      const fragment = read(markdown);
       if (opts.comments && opts.keepComments) {
         commentTailTransform(fragment, markdown, reparse);
       }
