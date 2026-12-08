@@ -6269,36 +6269,41 @@ describe("night batch: a digit formula before another formula (strict)", () => {
 
 describe("night batch: the source's own spelling as the checked writer's last candidate (sourceFallback)", () => {
   // Where no respelling reads back as the tree and the tree is the note as read, the blocks that
-  // differ are written as the note spelled them. Off, the plain writer's output stands.
-  const cases: Array<[string, string]> = [
-    [">$\n>$$\n$\n-\n", "strict"],
-    [">$\n $\n>$$\n\t$$\n", "strict"],
-  ];
-  it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
-    expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
-  });
-  it.each(cases)(
-    "%j (%s) fails with sourceFallback off",
-    async (md, config) => {
-      expect(
-        (
-          await invariantViolations(md, {
-            ...CONFIGS[config]!,
-            sourceFallback: false,
-          })
-        ).length,
-      ).toBeGreaterThan(0);
-    },
-  );
-  it("keeps the blocks that read right as written", () => {
-    const processor = unified()
+  // differ are written as the note spelled them. Off, the plain writer's output stands. No known
+  // document needs it any more (the last writer gaps closed in the round after #115), so a
+  // handler broken on purpose stands in for a writer gap.
+  const broken = (options: Record<string, unknown>) =>
+    unified()
       .use(remarkParse)
       .use(remarkGfm)
-      .use(remarkObsidian, CONFIGS.strict!)
-      .use(remarkStringify);
-    const block = ">$\n $\n>$$\n\t$$";
-    const md = `-   a\n\n${block}\n\n+   b\n`;
-    expect(String(processor.processSync(md))).toBe(`* a\n\n${block}\n\n* b\n`);
+      .use(remarkObsidian, { ...CONFIGS.strict!, ...options })
+      .use(remarkStringify, {
+        handlers: { inlineMath: () => "BROKEN" } as never,
+      });
+  const md = "para one\n\nan $x^2$ here\n\n- item\n";
+  it("writes only the blocks that differ as the source spelled them", () => {
+    expect(String(broken({}).processSync(md))).toBe(
+      "para one\n\nan $x^2$ here\n\n* item\n",
+    );
+  });
+  it("leaves the writer's output with sourceFallback off", () => {
+    expect(String(broken({ sourceFallback: false }).processSync(md))).toBe(
+      "para one\n\nan BROKEN here\n\n* item\n",
+    );
+  });
+  it("refuses the source for a block the consumer changed", () => {
+    // Per block: only the blocks it would replace must still read as their source does, so
+    // an edit elsewhere leaves it free there, and an edit inside one refuses it.
+    const processor = broken({});
+    const tree: any = processor.runSync(processor.parse(md), md);
+    tree.children[0].children[0].value = "para two";
+    expect(processor.stringify(tree)).toBe(
+      "para two\n\nan $x^2$ here\n\n* item\n",
+    );
+    tree.children[1].children[1].value = "y^2";
+    expect(processor.stringify(tree)).toBe(
+      "para two\n\nan BROKEN here\n\n* item\n",
+    );
   });
 });
 
@@ -6499,18 +6504,32 @@ describe("night batch: the source fallback never undoes a consumer's edit", () =
     expect(out).toContain("[!]");
     expect(out).not.toContain("[?]");
   });
+  // A list whose formula a handler broken on purpose cannot write: no known block needs the
+  // fallback since the writer gaps closed.
+  const brokenFormat = (md: string, edit: (tree: any) => void) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!)
+      .use(remarkStringify, {
+        handlers: { inlineMath: () => "BROKEN" } as never,
+      });
+    const tree: any = processor.runSync(processor.parse(md), md);
+    edit(tree);
+    return String(processor.stringify(tree));
+  };
+  const listMd = "- an $x^2$ here\n- b\n";
   it("does not write an edited list's block as its old source", () => {
-    const md = ">>2) 0. $\n>>        $$\n    $$\n";
-    const out = format(md, CONFIGS.strict!, (tree) =>
+    const out = brokenFormat(listMd, (tree) =>
       visit(tree, "list", (node: any) => {
         node.spread = true;
       }),
     );
-    expect(out).not.toBe(md);
+    expect(out).not.toBe(listMd);
+    expect(out).toContain("BROKEN");
   });
   it("still writes an unedited block as its source", () => {
-    const md = ">>2) 0. $\n>>        $$\n    $$\n";
-    expect(format(md, CONFIGS.strict!, () => {})).toBe(md);
+    expect(brokenFormat(listMd, () => {})).toBe(listMd);
   });
 });
 
@@ -6756,6 +6775,96 @@ describe("a callout title's split never lands inside a code block (strict)", () 
   });
 });
 
+describe("a last-line `$$` as Obsidian reads it after a formula opened above (strict)", () => {
+  // Asked of 1.15.0 (about 75 probes, `legacy` agreeing on all but one it misreads too): a
+  // quote's or item's last-line `$$` makes a block taking the lines below unless the next line
+  // ends a lazy run (rule 7's interrupters), where its first `$` closes the formula instead; a
+  // lazy line above stops that only where it would end the quote; and a `$$` whose first `$`
+  // cannot close, or that the re-read no longer leaves on a last line, stays a block. Each of
+  // these had left a single-dollar formula holding `$$`, which nothing can write.
+  const math = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const out: string[] = [];
+    visit(processor.runSync(processor.parse(md), md), (node: any) => {
+      if (node.type === "inlineMath" || node.type === "math") {
+        out.push(`${node.type} ${JSON.stringify(node.value.trim())}`);
+      }
+    });
+    return out;
+  };
+  it.each([
+    [">$\n>$$\n-\n", ['inlineMath ""']],
+    [">$\n>$$\n# h\n", ['inlineMath ""']],
+    [">$\n>$$\n$\n-\n", ['inlineMath ""']],
+    ["~\n>$\n>$$\n", ['inlineMath ""']],
+    [">$\na\n>$$\n", ['inlineMath "a"']],
+    ["10.  $\n\t  $$\n\t$$\n", ['math ""']],
+    // Controls: a block taking the lines below, and a lazy line above that ends the quote.
+    [">$\n>$$\na\n", ['math "a"']],
+    [">$\n>$$\n2. a\n", ['math "2. a"']],
+    ["- $\n  $$\n$$\n", ['math ""']],
+    [">$\n    >\n>$$\n", []],
+  ])("%j", (md, expected) => {
+    expect(math(md)).toEqual(expected);
+  });
+  it.each([
+    ">$\n>$$\n$\n-\n",
+    "~\n>$\n>$$\n$\n-\n",
+    ">$\n $\n>$$\n\t$$\n",
+    "10.  $\n\t  $$\n\t$$\n",
+    ">$$\n    $$\n>$$\n    $$\n",
+    ">>2) 0. $\n>>        $$\n    $$\n",
+  ])("formats %j to the same reading (sourceFallback off)", async (md) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("a code span over lines can be written on one line (sourceFallback off)", () => {
+  // The writer kept the line ending and dropped the continuation's indent, so its closing
+  // ``` opened a fence. CommonMark renders a code span's line ending as a space.
+  it.each(["strict", "legacy", "all-off", "quartz-strict"])(
+    "(%s)",
+    async (config) => {
+      expect(
+        await invariantViolations(">>>:```\n~`a``\n>>>     ```\n", {
+          ...CONFIGS[config]!,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+  it("writes it on one line only when the lines do not read back", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!)
+      .use(remarkStringify);
+    expect(String(processor.processSync("a `b\nc` d\n"))).toBe("a `b\nc` d\n");
+  });
+});
+
+describe("a blank line and a block back at the outer item's column (sourceFallback off)", () => {
+  // `legacy` reads an HTML block after a tight item's nested list as the inner paragraph's lazy
+  // line, and after a blank line at the written five columns as the inner item's. Only both
+  // edits together, the block at the outer item's column, keep it the outer item's.
+  it.each(["legacy", "quartz-legacy", "all-off"])("(%s)", async (config) => {
+    expect(
+      await invariantViolations("^[~~d\n--\n-\n    - ``\n    \n    <br>\n", {
+        ...CONFIGS[config]!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe("a comment's closing tail inside a footnote definition or a quote (strict)", () => {
   // The flow construct closes at the first `%%` of a later line and absorbs the rest of that
   // line; the tail pass splits it back out. In a definition it did so only for a comment ending
@@ -6802,44 +6911,6 @@ describe("a comment's closing tail inside a footnote definition or a quote (stri
     expect(
       await invariantViolations(">[^3]:%%\n>     %%%%%%%%\n>     %\n", {
         ...CONFIGS.strict!,
-        sourceFallback: false,
-      }),
-    ).toEqual([]);
-  });
-});
-
-describe("a code span over lines can be written on one line (sourceFallback off)", () => {
-  // The writer kept the line ending and dropped the continuation's indent, so its closing
-  // ``` opened a fence. CommonMark renders a code span's line ending as a space.
-  it.each(["strict", "legacy", "all-off", "quartz-strict"])(
-    "(%s)",
-    async (config) => {
-      expect(
-        await invariantViolations(">>>:```\n~`a``\n>>>     ```\n", {
-          ...CONFIGS[config]!,
-          sourceFallback: false,
-        }),
-      ).toEqual([]);
-    },
-  );
-  it("writes it on one line only when the lines do not read back", () => {
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkGfm)
-      .use(remarkObsidian, CONFIGS.strict!)
-      .use(remarkStringify);
-    expect(String(processor.processSync("a `b\nc` d\n"))).toBe("a `b\nc` d\n");
-  });
-});
-
-describe("a blank line and a block back at the outer item's column (sourceFallback off)", () => {
-  // `legacy` reads an HTML block after a tight item's nested list as the inner paragraph's lazy
-  // line, and after a blank line at the written five columns as the inner item's. Only both
-  // edits together, the block at the outer item's column, keep it the outer item's.
-  it.each(["legacy", "quartz-legacy", "all-off"])("(%s)", async (config) => {
-    expect(
-      await invariantViolations("^[~~d\n--\n-\n    - ``\n    \n    <br>\n", {
-        ...CONFIGS[config]!,
         sourceFallback: false,
       }),
     ).toEqual([]);
