@@ -6864,3 +6864,55 @@ describe("a blank line and a block back at the outer item's column (sourceFallba
     ).toEqual([]);
   });
 });
+
+describe("a comment's closing tail inside a footnote definition or a quote (strict)", () => {
+  // The flow construct closes at the first `%%` of a later line and absorbs the rest of that
+  // line; the tail pass splits it back out. In a definition it did so only for a comment ending
+  // the definition, so `[^3]:%%` / `····%%%%%%%%` / `····x` hid `%%`, and a tail never took
+  // the line below inside a container. `legacy` reads both as Obsidian does.
+  const read = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const out: string[] = [];
+    visit(processor.runSync(processor.parse(md), md), (node: any) => {
+      if (node.type === "comment") {
+        out.push(`comment ${JSON.stringify(node.value)}`);
+        return "skip";
+      }
+      if (node.type === "paragraph")
+        out.push(`paragraph ${JSON.stringify(toString(node))}`);
+    });
+    return out;
+  };
+  it("splits the tail in a definition with more below", () => {
+    expect(read("[^3]:%%\n    %%%%%%%%\n    x\n")).toEqual([
+      'comment "\\n"',
+      'paragraph "%%\\nx"',
+      'comment ""',
+    ]);
+  });
+  it.each([
+    "[^1]:%%\n    %%a\n    b\n",
+    "> %%\n> %%a\n> b\n",
+    "- %%\n  %%a\n  b\n",
+  ])("%j: the tail takes the line below", (md) => {
+    expect(read(md)).toEqual(['comment "\\n"', 'paragraph "a\\nb"']);
+  });
+  it("keeps the census case the definition guard was for", () => {
+    expect(read("[^1]:%%\n    %%a\n    %%\n\n#b\n")).toEqual([
+      'comment "\\n%%a"',
+      'comment "\\n"',
+      'paragraph "b"',
+    ]);
+  });
+  it("formats the writer-gap form to the same reading (sourceFallback off)", async () => {
+    expect(
+      await invariantViolations(">[^3]:%%\n>     %%%%%%%%\n>     %\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
