@@ -854,6 +854,28 @@ function lineEdits(
           text: `${text.slice(0, at)}\n${indent} ${text.slice(at)}`,
         });
       }
+      // A blank line, then the line moved back to a list item's content column on the line
+      // above: two edits, which the singles never combine. `legacy` reads a tight item's
+      // HTML block after a nested list (`* * \`\`` / `·····<br>`) as the inner paragraph's
+      // lazy line, and after a blank line at five columns as the inner item's; only at the
+      // outer item's column is it the outer item's block (`-` / `····- \`\`` / `····` /
+      // `····<br>`).
+      if (indent) {
+        const lineStart = text.lastIndexOf("\n", at - 1) + 1;
+        const line = text.slice(lineStart, at);
+        // Each list marker opening the line, one at a time (a repeated group would backtrack).
+        const columns = new Set<number>();
+        const step = /[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/uy;
+        while (step.exec(line)) columns.add(step.lastIndex);
+        for (const column of columns) {
+          if (column >= indent.length) continue;
+          out.push({
+            at,
+            character,
+            text: `${text.slice(0, at)}\n\n${" ".repeat(column)}${text.slice(at + 1 + indent.length)}`,
+          });
+        }
+      }
       const below = /^(?:[ \t]*>)+/u.exec(text.slice(at + 1))?.[0];
       if (below) {
         out.push({
