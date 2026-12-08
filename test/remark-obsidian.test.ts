@@ -6235,3 +6235,17 @@ describe("night batch: \\r\\n reads as \\n (quartz-strict)", () => {
     expect(labels).toEqual(["1\\", "1\\"]);
   });
 });
+
+describe("night batch: an empty comment separates what a removed comment left (keepComments off)", () => {
+  // The reader removes `%%%%` again, so it keeps two nodes apart that no spelling of either can.
+  it.each([
+    ["a%%%%#a\n", { preset: "strict" as const, keepComments: false }],
+    [
+      "`a`%%%%` `\n",
+      { preset: "strict" as const, keepComments: false, parseComments: false },
+    ],
+    ["- [ ] %%%%<a>\n", { preset: "legacy" as const, keepComments: false }],
+  ])("%j", async (md, options) => {
+    expect(await invariantViolations(md, options)).toEqual([]);
+  });
+});

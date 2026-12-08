@@ -969,6 +969,7 @@ export default function remarkObsidian(
                     flippedAttention.clear();
                   }
                 },
+                opts.comments && !opts.keepComments ? "%%%%" : undefined,
               );
             } finally {
               checking = false;

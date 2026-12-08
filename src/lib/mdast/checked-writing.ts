@@ -40,6 +40,8 @@ const LINE_EDITS = 48;
 /** Attention nodes whose markers a search turns round, alone, and pairs of them. */
 const FLIPS = 12;
 const FLIP_PAIRS = 32;
+/** Positions a separator is tried at, nearest the first difference first. */
+const SEPARATORS = 24;
 /** Characters a search may re-read, and the fewest whole re-reads it is allowed. */
 const READ_BUDGET = 400_000;
 const MIN_READS = 4;
@@ -237,6 +239,8 @@ export function checkWritten(
   readings?: Map<string, string>,
   /** A tree written with these emphasis and strong nodes' marker preferences turned round. */
   flip?: (tree: Node, nodes: readonly Node[]) => string,
+  /** Text the reader removes again, inserted between two nodes it would otherwise join. */
+  separator?: string,
 ): string {
   // Characters re-read, all candidates and the stability check together. A long note pays for
   // every candidate in full: 264 KB of referee documents under `legacy` took 19 s, against 0.3 s
@@ -273,8 +277,9 @@ export function checkWritten(
           held.has(ended(text)) ||
           (depth > 0 && stableAt(depth - 1, held)(text, innerReading));
         return (
-          ended(search(reading, again, read, undefined, flip, inner)) ===
-          ended(repaired)
+          ended(
+            search(reading, again, read, undefined, flip, inner, separator),
+          ) === ended(repaired)
         );
       } catch {
         // A write or a reading that throws is no stable repair.
@@ -282,7 +287,7 @@ export function checkWritten(
       }
     };
   const stable = stableAt(1, new Set());
-  return search(tree, written, read, readings, flip, stable);
+  return search(tree, written, read, readings, flip, stable, separator);
 }
 
 /** `written`, or the first respelling found that reads back as `tree`. */
@@ -294,6 +299,7 @@ function search(
   flip?: (tree: Node, nodes: readonly Node[]) => string,
   /** Whether a candidate that reads right is also stable; one that is not is passed over. */
   stable?: (text: string, reading: Node) => boolean,
+  separator?: string,
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
@@ -380,11 +386,24 @@ function search(
     let left = FLIP_PAIRS;
     for (let a = 0; a < Math.min(nodes.length, FLIPS); a++) {
       for (let b = a + 1; b < Math.min(nodes.length, FLIPS); b++) {
-        if (left-- <= 0) return written;
+        if (left-- <= 0) break;
         const text = rewrite([nodes[a]!, nodes[b]!]);
         if (text !== undefined && text !== written && accepts(text))
           return text;
       }
+    }
+  }
+  // Last, a separator the reader removes again, between two nodes it would otherwise join: with
+  // `keepComments: false` an empty comment, `%%%%`. Removing a comment can leave a tag against
+  // text (`a%%%%#a`), two code spans side by side, or a task box against inline HTML, which no
+  // spelling of either side keeps apart; the empty comment does, and reads back as nothing.
+  if (separator) {
+    const at: number[] = [];
+    for (let index = from; index <= to; index++) at.push(index);
+    at.sort((a, b) => Math.abs(a - point) - Math.abs(b - point) || a - b);
+    for (const index of at.slice(0, SEPARATORS)) {
+      const text = written.slice(0, index) + separator + written.slice(index);
+      if (accepts(text)) return text;
     }
   }
   return written;
