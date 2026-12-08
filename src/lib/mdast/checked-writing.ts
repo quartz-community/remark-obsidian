@@ -658,6 +658,18 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
         character,
         text: `${text.slice(0, at)}\n${text.slice(at)}`,
       });
+      // A hard break written as a backslash, spelled instead as a bare line ending (which
+      // `positionedBreaks` reads as the same break): the backslash can land inside a code span the
+      // text around it forms (`[^`[]\` / `[^`]`, with `escapedLineBreaks`). Not as trailing
+      // spaces, which read back as a whitespace text the key passes over, and which then never
+      // settles, pre-empting this one in the stability check.
+      if (text[at - 1] === "\\" && text[at - 2] !== "\\") {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at - 1)}${text.slice(at)}`,
+        });
+      }
       const below = /^(?:[ \t]*>)+/u.exec(text.slice(at + 1))?.[0];
       if (below) {
         out.push({

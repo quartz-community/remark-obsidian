@@ -6409,3 +6409,17 @@ describe("night batch: a definition's lazy tail is read through the reading pass
     ).toEqual([]);
   });
 });
+
+describe("night batch: a backslash break respelled as a bare line ending (escapedLineBreaks)", () => {
+  it("formats `[^`[]` / `[^`]` with the writer alone", async () => {
+    expect(
+      await invariantViolations("[^`[]\n[^`]\n", {
+        preset: "strict",
+        bareFootnoteRefs: true,
+        positionedBreaks: true,
+        escapedLineBreaks: true,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
