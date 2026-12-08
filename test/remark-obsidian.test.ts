@@ -6322,3 +6322,29 @@ describe("night batch: a code info string holding a backtick goes behind tildes"
     ).toEqual([]);
   });
 });
+
+describe("night batch: a wikilink's brackets inside an inline footnote are balanced as the reader counts them", () => {
+  // A wikilink's own `[[`/`]]` count as raw brackets but are never rewritten, and the `]` right
+  // after a target's backslash counts for nothing, as the reader steps over `\]`.
+  it.each([
+    ["^[[[[[]]]][[\\]]]]\n"],
+    ["^[[[a]][[\\]]]]\n"],
+    ["^[[[[[target]]]]]\n"],
+    ["  [^1] ^[![[[^[^1]]]]\n[[a#^blk\\]]]\n*](*em*\n"],
+  ])("%j", async (md) => {
+    for (const config of [
+      "legacy",
+      "strict",
+      "quartz-strict",
+      "quartz-legacy",
+    ]) {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS[config]!,
+          sourceFallback: false,
+        }),
+        config,
+      ).toEqual([]);
+    }
+  });
+});

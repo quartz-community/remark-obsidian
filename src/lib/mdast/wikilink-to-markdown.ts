@@ -7,6 +7,10 @@ import type { Parents } from "mdast";
 import type {} from "mdast-util-gfm-table";
 import type { Wikilink } from "../types.js";
 import { writtenPart } from "../wikilink-target.js";
+import {
+  WIKILINK_CLOSE,
+  WIKILINK_OPEN,
+} from "./inline-footnote-to-markdown.js";
 
 export function wikilinkToMarkdown(
   options: { readonly legacy?: boolean } = {},
@@ -83,7 +87,12 @@ export function wikilinkToMarkdown(
         // And one starting with `]` keeps the space before it: `[[] a]]` opening a list item is a
         // task box of `[` to `legacy` (`- [[ ] a]]`, mutant census seeds).
         const lead = /^\](?!\])/u.test(body) && body.length > 1 ? " " : "";
-        const written = `${prefix}[[${lead}${body}${body.length > 1 && body.endsWith("]") ? " " : ""}]]`;
+        // Inside an inline footnote its own brackets go out as placeholders, which the note's
+        // bracket balancing counts but never rewrites (`balanceBrackets`).
+        const inNote = state.stack.includes("inlineFootnote" as never);
+        const open = inNote ? WIKILINK_OPEN.repeat(2) : "[[";
+        const close = inNote ? WIKILINK_CLOSE.repeat(2) : "]]";
+        const written = `${prefix}${open}${lead}${body}${body.length > 1 && body.endsWith("]") ? " " : ""}${close}`;
 
         // A table cell ends at the first unescaped pipe, and this handler
         // builds its own string rather than going through `state.safe`, so
