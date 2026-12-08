@@ -713,11 +713,24 @@ function lineEdits(text: string, from: number, to: number): Respelling[] {
       );
       if (marker) {
         const width = marker[1]!.length;
-        for (const indent of new Set([width + marker[2]!.length, width + 1])) {
+        const written = width + marker[2]!.length;
+        const restStart = at + marker[0].length;
+        for (const indent of new Set([written, width + 1])) {
+          // The item's following lines, written at its content column, move with it.
+          const after = text.slice(restStart);
+          const lineEnd = after.indexOf("\n");
+          const first = lineEnd === -1 ? after : after.slice(0, lineEnd);
+          let rest = lineEnd === -1 ? "" : after.slice(lineEnd);
+          const column = " ".repeat(written);
+          rest = rest.replace(/\n([^\n]*)/gu, (whole, line: string) =>
+            line.startsWith(column)
+              ? `\n${" ".repeat(indent)}${line.slice(written)}`
+              : whole,
+          );
           out.push({
             at,
             character,
-            text: `${text.slice(0, at)}${marker[1]}\n${" ".repeat(indent)}${text.slice(at + marker[0].length)}`,
+            text: `${text.slice(0, at)}${marker[1]}\n${" ".repeat(indent)}${first}${rest}`,
           });
         }
       }

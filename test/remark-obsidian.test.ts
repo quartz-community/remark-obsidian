@@ -6272,7 +6272,7 @@ describe("night batch: the source's own spelling as the checked writer's last ca
   const cases: Array<[string, string]> = [
     [">$\n>$$\n$\n-\n", "strict"],
     ["[^3]:$\n |\n --\n$\n", "strict"],
-    ["2)\n   <a>\n   >\n", "legacy"],
+    ["- `\n=\n[^1]:#\n   \n  l\n", "legacy"],
   ];
   it.each(cases)("%j (%s) formats to the same tree", async (md, config) => {
     expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
@@ -6449,5 +6449,16 @@ describe("night batch: a nested inline footnote's escaped brackets are its own",
         config,
       ).toEqual([]);
     }
+  });
+});
+
+describe("night batch: a list item's following lines move with its first content (legacy)", () => {
+  it("formats `2)` / `   <a>` / `   >` with the writer alone", async () => {
+    expect(
+      await invariantViolations("2)\n   <a>\n   >\n", {
+        ...CONFIGS.legacy!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
   });
 });
