@@ -600,7 +600,17 @@ function search(
   if (separator) {
     const at: number[] = [];
     for (let index = from; index <= to; index++) at.push(index);
-    at.sort((a, b) => Math.abs(a - point) - Math.abs(b - point) || a - b);
+    // Straight before a character that opens something first: that is where two nodes join
+    // (`note%%%%#a`), and far from the first difference a paragraph's start gives
+    // (`>[^1]:>$` / `%%%%note%%%%#a`, structure seed 36134, never reached its `#`).
+    const opens = (index: number) =>
+      /[#`<[!]/u.test(written[index] ?? "") ? 0 : 1;
+    at.sort(
+      (a, b) =>
+        opens(a) - opens(b) ||
+        Math.abs(a - point) - Math.abs(b - point) ||
+        a - b,
+    );
     for (const index of at.slice(0, SEPARATORS)) {
       const text = written.slice(0, index) + separator + written.slice(index);
       if (accepts(text)) return text;
