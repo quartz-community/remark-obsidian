@@ -159,12 +159,30 @@ export function textToMarkdown(
           while (siblingsOf[ahead]?.type === "break") ahead += 1;
           // Or a `$` in any later text of the paragraph, which pairs before emphasis does:
           // `$*` / `·$*` was written `$\*` / `$\*`, a formula over the line (census examples).
+          // Or any later formula, whose fence is a `$` its value does not hold: `legacy`'s
+          // `**··.#=]]·\$_` / `-$$$$**` paired the text's `$` with the empty formula's fence
+          // (mutant seed 738170).
+          const holdsFormula = (sibling: unknown): boolean => {
+            const pending = [
+              sibling as { type?: string; children?: unknown[] },
+            ];
+            while (pending.length > 0) {
+              const at = pending.pop()!;
+              if (at.type === "inlineMath") return true;
+              if (at.children) pending.push(...(at.children as typeof pending));
+            }
+            return false;
+          };
           const closerAfter =
             info.after === "$" ||
             siblingsOf[ahead]?.type === "inlineMath" ||
             siblingsOf
               .slice(own + 1)
-              .some((sibling) => toPlain(sibling as never).includes("$"));
+              .some(
+                (sibling) =>
+                  toPlain(sibling as never).includes("$") ||
+                  holdsFormula(sibling),
+              );
           const formulaBefore = siblingsOf[own - 1]?.type === "inlineMath";
           written = units
             .map((unit, index) =>
