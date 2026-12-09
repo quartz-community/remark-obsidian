@@ -442,19 +442,30 @@ function search(
   const escapes = respellings(written, from, to).filter(
     (respelling) => written[respelling.at] === "\\",
   );
+  // Both escapes dropped first, then the pairs where one is a reference: each escape has both
+  // respellings, so in document order the budget went on the first few escapes' combinations,
+  // and two `\*` the writer added to two runs further on were never dropped together
+  // (`**==={****{*` / `***=****==={**`, `strict`; pool seeds 193341, 889173).
   let escapeLeft = ESCAPE_PAIRS;
-  for (let a = 0; a < escapes.length && escapeLeft > 0; a += 1) {
-    const first = escapes[a]!;
-    const shift = first.text.length - written.length;
-    for (const second of respellings(
-      first.text,
-      first.at + 2 + shift,
-      to + shift,
-    )) {
-      if (escapeLeft <= 0) break;
-      if (first.text[second.at] !== "\\") continue;
-      escapeLeft -= 1;
-      if (accepts(second.text)) return second.text;
+  const dropped = (respelling: Respelling, base: string) =>
+    respelling.text.length === base.length - 1;
+  for (const bothDropped of [true, false]) {
+    for (let a = 0; a < escapes.length && escapeLeft > 0; a += 1) {
+      const first = escapes[a]!;
+      if (bothDropped && !dropped(first, written)) continue;
+      const shift = first.text.length - written.length;
+      for (const second of respellings(
+        first.text,
+        first.at + 2 + shift,
+        to + shift,
+      )) {
+        if (escapeLeft <= 0) break;
+        if (first.text[second.at] !== "\\") continue;
+        const both = dropped(first, written) && dropped(second, first.text);
+        if (both !== bothDropped) continue;
+        escapeLeft -= 1;
+        if (accepts(second.text)) return second.text;
+      }
     }
   }
   // A run of one character's escapes, its first few kept and the rest dropped: a bare footnote
