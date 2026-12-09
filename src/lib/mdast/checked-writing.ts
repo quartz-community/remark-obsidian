@@ -514,6 +514,14 @@ function search(
   // ending. Not otherwise: the tree's check passes over a break against a line ending, and the
   // spaces would turn a soft line ending into a hard one.
   if (direct?.breaks) {
+    // Every break's backslash in the region dropped together, which the line edits offer one at
+    // a time: two references whose labels hold a backtick, each before a break, read back only
+    // with both line endings bare (`` `` `` / `[^`[]` / `[^`[]`, structure seed 872128).
+    const bare =
+      written.slice(0, from) +
+      written.slice(from, to).replace(/(?<!\\)\\\n/gu, "\n") +
+      written.slice(to);
+    if (bare !== written && accepts(bare)) return bare;
     let spacesLeft = HARD_BREAKS;
     for (const at of byDistance(
       [...written.slice(from, to).matchAll(/(?<=[^ \t\\\n])\n/gu)].map(

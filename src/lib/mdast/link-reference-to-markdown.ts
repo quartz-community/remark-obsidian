@@ -240,11 +240,38 @@ export function linkReferenceToMarkdown(
           : write(node);
       },
       image(node: Image, parent: Parents | undefined, state: State, info) {
-        const written = withEscapedAngle(
+        let written = withEscapedAngle(
           node,
           (own) => defaultHandlers.image(own, parent, state, info),
           !options.strict,
         );
+        // Every `$` in an alt is escaped while `$` math is on, but the writer drops that escape
+        // straight before another escaped character, as in text (`textToMarkdown`): an alt ending
+        // `$$$$]` came back `\$\$\$$\]`, whose bare `$` paired with one after the image
+        // (structure seed 45116). The alt is text, so the escape never changes it.
+        if (
+          written.startsWith("![") &&
+          state.unsafe.some(
+            (pattern) =>
+              pattern.character === "$" &&
+              pattern.inConstruct === "phrasing" &&
+              pattern.after === undefined &&
+              pattern.before === undefined,
+          )
+        ) {
+          let altEnd = 2;
+          while (altEnd < written.length && written[altEnd] !== "]") {
+            altEnd += written[altEnd] === "\\" ? 2 : 1;
+          }
+          const alt = (
+            written.slice(2, altEnd).match(/\\[\s\S]|[\s\S]/gu) ?? []
+          )
+            .map((unit, index, units) =>
+              unit === "$" && units[index + 1]?.startsWith("\\") ? "\\$" : unit,
+            )
+            .join("");
+          written = `![${alt}${written.slice(altEnd)}`;
+        }
         if (options.strict) return written;
         // An alt text is text to remark-parse 8 too, so a bare `&` before punctuation after a
         // reference the writer made there (`&#x20;` for a line's leading spaces) read as that
