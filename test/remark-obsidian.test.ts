@@ -7441,3 +7441,31 @@ describe("a comment body line of `%` runs in a quoted definition (sourceFallback
     expect(await invariantViolations(md, options)).toEqual([]);
   });
 });
+
+describe("emphasis runs around highlights (sourceFallback off)", () => {
+  const holds = async (md: string, options: RemarkObsidianOptions) =>
+    expect(
+      await invariantViolations(md, { ...options, sourceFallback: false }),
+    ).toEqual([]);
+
+  it("drops two of the writer's escapes together (strict)", async () => {
+    // Two `\*` the writer added split two star runs; each escape had two respellings, and the
+    // pair budget went on the first escapes' combinations (pool seeds 193341, 889173).
+    await holds("**==={****{*\n***=****==={**\n", CONFIGS.strict!);
+  });
+
+  it("keeps a `$` escaped before a formula past a break (legacy)", async () => {
+    // The formula's fence is a `$` its value does not hold (mutant seed 738170).
+    const md = "  **  .#=]] \\$_\n-$$$$**\n";
+    const out = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { ...CONFIGS.legacy!, sourceFallback: false })
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(out).toContain("\\$\\_");
+    await holds(md, CONFIGS.legacy!);
+  });
+});
