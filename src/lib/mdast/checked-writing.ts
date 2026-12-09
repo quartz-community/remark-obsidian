@@ -1,6 +1,7 @@
 import type { Node, Parent } from "unist";
 
 import { shapeOf, wordsOf } from "./shape.js";
+import { hasSpelling } from "./formula-spelling.js";
 
 /**
  * The writer's output held to the tree it wrote: re-read it, and where it does not read back as
@@ -48,6 +49,8 @@ const FLIP_LAZY = 24;
 const FLIP_SINGLES = 48;
 /** Positions a separator is tried at, nearest the first difference first. */
 const SEPARATORS = 24;
+/** Paragraphs written as their source spelled them, one at a time. */
+const SPELLED = 8;
 /** Characters a search may re-read, and the fewest whole re-reads it is allowed. */
 const READ_BUDGET = 400_000;
 const MIN_READS = 4;
@@ -251,6 +254,8 @@ export function checkWritten(
   source?: string,
   /** Whether every line ending reads as a break (`positionedBreaks`), so one may be spelled hard. */
   breaks?: boolean,
+  /** A tree written with these paragraphs as their source spelled them (`formula-spelling.ts`). */
+  spell?: (tree: Node, nodes: readonly Node[]) => string,
 ): string {
   // Characters re-read, all candidates and the stability check together. A long note pays for
   // every candidate in full: 264 KB of referee documents under `legacy` took 19 s, against 0.3 s
@@ -270,7 +275,7 @@ export function checkWritten(
   read = budgeted;
   // The source fallback reads past the budget (one or two reads), and proves itself stable the
   // cheap way where it can (`search`).
-  const direct = { read: first, write, breaks };
+  const direct = { read: first, write, breaks, spell };
   // A repair is kept only if writing its own reading (plainly, then checked) gives it back. It
   // is part of accepting a candidate, so an unstable one is passed over and the search goes on:
   // checked once the search had stopped, a quoted blank line that reads right but loosens a list
@@ -339,7 +344,12 @@ function search(
   /** The tree `source` was read into, whose positions point into it. */
   sourceTree?: Node,
   /** An unbudgeted reader and the writer, for the source fallback; whether line endings break. */
-  direct?: { read: Reader; write: (tree: Node) => string; breaks?: boolean },
+  direct?: {
+    read: Reader;
+    write: (tree: Node) => string;
+    breaks?: boolean;
+    spell?: (tree: Node, nodes: readonly Node[]) => string;
+  },
 ): string {
   const want = keyOf(tree);
   // A text read before reads the same: formatting again starts from the last output, whose
@@ -397,10 +407,13 @@ function search(
   };
   // A pair tried in both orders spells the same text: read it once.
   const tried = new Set<string>();
-  const accepts = (text: string): boolean => {
+  // `whole`: read the whole text without the region first. The region read alone loses what the
+  // blocks outside it define (`[^3]:` above a quote holding `[^3]`), which a handful of
+  // candidates can afford to read past.
+  const accepts = (text: string, whole = false): boolean => {
     if (tried.has(text)) return false;
     tried.add(text);
-    if (!regionPasses(text)) return false;
+    if (!whole && !regionPasses(text)) return false;
     const reading = reads(text);
     return (
       reading !== undefined &&
@@ -556,6 +569,28 @@ function search(
         if (text !== undefined && text !== written && accepts(text))
           return text;
       }
+    }
+  }
+  // Then the paragraphs around the first difference that hold a formula over lines, as the source
+  // spelled them, all together and then one at a time: a formula whose reading rests on layout
+  // the tree does not keep (lazy lines, a tab's column, an item's width, a last-line `$$` closing
+  // it with one `$`) reads back only so.
+  const spell = direct?.spell;
+  if (spell) {
+    const formulas = nodesAround(tree, got, hasSpelling);
+    const sets = [
+      ...(formulas.length > 1 ? [formulas] : []),
+      ...formulas.slice(0, SPELLED).map((node) => [node]),
+    ];
+    for (const chosen of sets) {
+      let text: string | undefined;
+      try {
+        text = spell(tree, chosen).replace(/\n$/u, "");
+      } catch {
+        text = undefined;
+      }
+      if (text !== undefined && text !== written && accepts(text, true))
+        return text;
     }
   }
   // Last, a separator the reader removes again, between two nodes it would otherwise join: with
@@ -717,6 +752,24 @@ function unplaced(node: Node): string | undefined {
  * inline math (the fence it was read with; `src/index.ts`).
  */
 function attentionAround(want: Node, got: Node): Node[] {
+  return nodesAround(
+    want,
+    got,
+    (node) =>
+      node.type === "emphasis" ||
+      node.type === "strong" ||
+      node.type === "delete" ||
+      node.type === "inlineCode" ||
+      node.type === "inlineMath",
+  );
+}
+
+/** The nodes `pick` takes in the blocks around the first that differs, in document order. */
+function nodesAround(
+  want: Node,
+  got: Node,
+  pick: (node: Node) => boolean,
+): Node[] {
   const blocks = (want as Parent).children ?? [];
   const wanted = merged(blocks).map(shapeKey);
   const children = merged((got as Parent).children ?? []);
@@ -734,15 +787,7 @@ function attentionAround(want: Node, got: Node): Node[] {
     .reverse();
   while (pending.length > 0) {
     const node = pending.pop()!;
-    if (
-      node.type === "emphasis" ||
-      node.type === "strong" ||
-      node.type === "delete" ||
-      node.type === "inlineCode" ||
-      node.type === "inlineMath"
-    ) {
-      out.push(node);
-    }
+    if (pick(node)) out.push(node);
     const kids = (node as Parent).children;
     if (kids)
       for (let at = kids.length - 1; at >= 0; at--) pending.push(kids[at]!);
