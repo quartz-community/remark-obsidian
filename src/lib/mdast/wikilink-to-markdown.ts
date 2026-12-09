@@ -15,7 +15,7 @@ import {
 export function wikilinkToMarkdown(
   options: { readonly legacy?: boolean } = {},
 ): Options {
-  return {
+  const result: Options = {
     handlers: {
       wikilink(
         node: Wikilink,
@@ -106,4 +106,12 @@ export function wikilinkToMarkdown(
       },
     },
   };
+  // What the wikilink opens with, for the text before it: inside an inline footnote its brackets
+  // go out as placeholders, so the escape upstream gives a `!` before `[` (an image) never fired
+  // there, and `^[x \![[img.png]]]` came back an embed holding the `!` (both presets; about 60 of
+  // the checked writer's repairs on the forms corpus were this one).
+  (
+    result.handlers!.wikilink as unknown as { peek: (node: Wikilink) => string }
+  ).peek = (node) => (node.embedded ? "!" : "[");
+  return result;
 }
