@@ -140,6 +140,7 @@ export function calloutToMarkdown(
             block === undefined ||
             ![
               "blockquote",
+              "callout",
               "list",
               "html",
               "footnoteDefinition",
