@@ -2671,6 +2671,130 @@ Left, each with its reason:
   and `quartz-strict` structure seed 113, whose output now keeps the source's `> %%` line where
   a stray split had made the formula writer add a blank line), none failing before or after.
 
+**The writer-alone round** (2026-12-08). The 25 writer-alone pairs left after #115, worked in
+the order they were cheapest to settle, every Obsidian rule asked of 1.15.0 first:
+
+- **A code span over lines can be written on one line** (#116): CommonMark renders a code span's
+  line endings as spaces (6.1), so the code-span flip writes the value on one line where it holds
+  one. Written over lines, the next line lost the indent the source kept and its closing fence
+  opened a code block (`>>>:```` / `~`a``` / `>>>·····````).
+- **A blank line and a block back at the outer item's column** (#117): one line edit, two moves.
+  `legacy` reads an HTML block after a tight item's nested list as the inner paragraph's lazy line,
+  and after a blank line at the written five columns as the inner item's.
+- **A comment's closing tail inside a definition or a quote** (#118): the tail pass split a closer's
+  tail only for a comment ending the definition, and a tail never took the line below inside a
+  container. Fingerprints moved 4 (`structure` seeds 898 and 2251), each closer to `legacy`.
+- **A last-line `$$` as Obsidian reads it** (#119), settled live: it makes a block taking the lines
+  below unless the next line ends a lazy run (heading, setext pair, code, thematic break, HTML, a
+  bullet or `1.` item, `%%`, `$$`), when its first `$` closes a formula above; in a list item a `$$`
+  on the next line closes the block; a lazy line above blocks the closing only where it would end
+  the quote. A neutralized `$$` whose dollars both land inside a formula's value is undone.
+
+**Making checked writing fast** (2026-12-08/09). Census runs on #119 hit the 150-minute limit,
+which had two causes:
+
+- **`pool 4` hung, on `main` too** (#121): `restoreInlinePositions`' tolerant search set
+  `lastIndex = match.index + 1`, and under the `u` flag a `lastIndex` inside a surrogate pair
+  matches from the pair's start again, so an empty text before `👩` never moved on (`👩<\+@r.e`,
+  pool seeds 617249, 619120, 623212). `044f348` (#113) let that loop continue past a match; before,
+  it returned at the first. It steps a whole code point now. Pinned in a child with a budget, so a
+  regression fails instead of hanging the suite.
+- **`structure 0` with the fallback off shrank for hours** (#123): seed 44660's checks each ran the
+  search to its budget (about 6 s; 13 characters off a round). Each shrink is capped at
+  `CENSUS_SHRINK_SECONDS` (600), keeping the smallest form found, marked `capped`.
+
+**There is no ReDoS; the search reads.** One format of seed 44660 (`strict`, 1,280 characters,
+fallback off) took 2.3 s: 88% of it 284 whole re-reads, 405,660 characters, the budget; the search's
+own work, regex loops included, 3%. A `strict` read costs 6-8 µs a character on dense fuzz
+documents (`legacy` 1.3) and 0.76 on 894 package READMEs (stock remark-parse + GFM + math 0.53,
+`legacy` 0.29). Parsing is unchanged by checked writing (13 ms either way); only formatting pays,
+one extra read for a note that reads back, the search for one that does not (0.14% of `structure`
+formats). Against `8cab93e` (before checked writing) one such check went from 0.35-0.8 s to 7-9 s.
+
+Three levers, in order:
+
+1. **The writer spells what the search repaired** (#122, #126). The 666 repairs (forms corpus and
+   `structure` seeds 2,000-29,999) grouped by their edit: single respellings 365 (240 one added
+   escape over 15 characters), line edits 140, flips 106, 104 edit shapes in all. Rule-shaped:
+   - `^[x \![[img.png]]]`: inside an inline footnote a wikilink writes placeholders, so upstream's
+     `!`-before-`[` escape never fired; the handler has a `peek` now (about 60 repairs);
+   - `===[[~]]` / `==(`: a `=` run before a construct, escaped where a later `==` or highlight in
+     the block could close it (narrowed to that: 213 fingerprints moved unnarrowed, 18 after);
+   - `strict`, a tight item: a definition, type-7 HTML or a list from another number than 1 or
+     opening empty, straight under a paragraph, takes a blank line. Not `legacy` (remark-parse 8
+     lets an empty item interrupt: 66 referee documents moved for nothing) and not after a footnote
+     definition;
+   - `^[*_*[[^]]]` came back `^[*\_*&#xE01A;[^]]]`: the attention encoder spelled the placeholder
+     after a closing marker as a reference, the bracket it stands for being punctuation. Read back
+     as itself (#126).
+
+   Searches with the fallback off: forms 750 -> 528, `structure` 2,000-29,999 105 -> 26.
+
+2. **A candidate's region is read before the whole text** (#124). Every candidate changes only the
+   top-level blocks around the first difference; that slice, read alone, must hold a run of the
+   tree's blocks (bar its last, which the cut can truncate), or the candidate is not read whole.
+   0 repairs lost, 2 gained over 210,000 pairs; `structure` searches 73.4 s -> 44.8 s; seed 44660
+   2.6 s -> 1.2 s, 400,346 -> 224,264 characters. A narrower variant (the differing block alone)
+   lost 2 repairs: refused.
+3. **Cheaper `strict` reads: measured, not built.** Passes are 54% of a dense read and 27% of a
+   README's. The reading pass re-parses the whole edited source each round (3,113 of 7,144 corpus
+   documents, 0.63x their characters again); about 30 passes walk the tree (18%); micromark
+   re-combines its extensions per parse (4.8% self). Gating the reading pass by source characters
+   was not attempted: `detect` reads too many interacting rules to list its triggers safely.
+
+**The source fallback, measured against the forms corpus.** With it off, 96 of 25,567 pairs failed,
+all one shape: a callout title holding `==` over two lazy lines, the last `===`. The title split
+reads a crossing node's rest inline, and `^` / `===` alone is a setext heading (with a character
+ahead too), so it gave up and the title kept the highlight across both lazy lines, against #114's
+rule. The rest is read as the lazy lines it is, behind a quote line (#125): 96 -> 0.
+
+Over `structure` seeds 2,000-29,999 eight seeds still needed it (with #122-#125). Six closed:
+17956 (#126); 27727 (#127, a comment opening a quoted paragraph's later line); 29347 and 27412
+(#127, the hoist revisits the paragraph before a split); 6837 (#122, a comment after a quote or
+list ending in a paragraph takes a blank line); 26740 (#125, the lazy body's start compared its
+trimmed text to its untrimmed end). Two stay open:
+
+- 15425, a backtick in a bare label before code: a one-line, wider code fence repairs it but
+  broke four of #116's pins, its fence pairing with the value's backticks;
+- 21972, a comment body line of `%`: inside a definition `strict` does not split a closer's tail
+  before a second comment, which round 12 narrowed on purpose (D5 took the lines below).
+
+**The census with the fallback off** (main + #122-#125, runs 48191132480 off and 48191149094 on,
+the control): the control 0 new seeds, off 44 seeds and 72 seed-and-configuration pairs. Every
+shard finished within 75 minutes (limit 150). Re-checked on all of #122-#127, 29 pairs still
+failed; shrunk, four causes and one known family (#128, #127's third commit):
+
+- a formula in a highlight beside emphasis (`==$2$*;*==`, both presets, five seeds): the math
+  writer brackets the formula with U+E01E / U+E01F for the `=` guard, upstream's attention
+  encoder spelled the closing one as `&#xE01F;`, and the highlight kept it. Decoded first, as
+  #126 does for inline notes;
+- a literal web address ending the line before a comment (`http://.p` / `%%` / `a%%·`, two
+  seeds): GFM splits the text after the link off without a position, so the hoist never split;
+  that text ends where the comment starts;
+- an empty callout title above a setext heading (comments removed): its first line on the title
+  line was the title. A heading is measured as quotes and lists are;
+- a web address opening strong before a paragraph's last space: that space is written `&#x20;`,
+  which ends no literal, so it keeps its angles there;
+- 85297, a `$` formula over quoted lines resting on a last-line `$$`: the layout family left
+  before.
+
+72 -> 1 pairs.
+
+**The census after #122-#128** (main `61cbd26`, runs 48242555253 and 48242559700 with the fallback
+off). With the defaults, **no seed fails** in any of the four spaces: grammar 16, mutant 29,
+structure 29 and pool 25 baseline seeds fixed, 0 new, and the baselines are empty now, so any
+failing seed fails the gate. With `sourceFallback: false`, 20 seeds (27 pairs) fail. 17 of them
+were already baseline seeds, which the new-seed count above did not show, so "72 -> 1" understated
+what the writer alone leaves. Six families:
+
+- a formula whose reading rests on layout the tree does not keep (85297, 92504, 77200, 76891,
+  773805);
+- bare labels and brackets paired by their neighbours (872128, 34013, 45116; 15425's family);
+- emphasis runs around highlights (193341, 889173, 738170): the flips turn two nodes at most;
+- callouts and comments inside each other (385182, 57524, 36134, 60621);
+- a comment body line of `%` in a quoted definition (21972, 45200; round 12's narrowing);
+- `legacy`, an HTML block's column in a list item (69173, 308409).
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

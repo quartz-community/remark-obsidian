@@ -87,6 +87,12 @@ import {
   attentionToMarkdown,
   flippedAttention,
 } from "./lib/mdast/attention-to-markdown.js";
+import {
+  placeVerbatim,
+  recordFormulaSpellings,
+  spelledParagraphs,
+  spelledParagraphToMarkdown,
+} from "./lib/mdast/formula-spelling.js";
 import { emptyDeleteToMarkdown } from "./lib/mdast/empty-delete-to-markdown.js";
 import { autolinkLiteralToMarkdown } from "./lib/mdast/autolink-literal-to-markdown.js";
 import { quoteBeforeLazyToMarkdown } from "./lib/mdast/quote-before-lazy-to-markdown.js";
@@ -1016,6 +1022,16 @@ export default function remarkObsidian(
                 opts.comments && !opts.keepComments ? "%%%%" : undefined,
                 opts.sourceFallback ? source : undefined,
                 opts.positionedBreaks,
+                (written, nodes) => {
+                  for (const node of nodes) spelledParagraphs.add(node);
+                  try {
+                    return placeVerbatim(
+                      String(self.stringify(written as Root)),
+                    );
+                  } finally {
+                    spelledParagraphs.clear();
+                  }
+                },
               );
             } finally {
               checking = false;
@@ -1025,6 +1041,9 @@ export default function remarkObsidian(
     }),
   );
   data.toMarkdownExtensions.push(emptyDeleteToMarkdown());
+  if (opts.checkedWriting && opts.math) {
+    data.toMarkdownExtensions.push(spelledParagraphToMarkdown());
+  }
   data.toMarkdownExtensions.push(codeFenceToMarkdown());
   // Obsidian (remark-parse 8) reads `<<https://x>` as one autolink whose address starts with
   // `<`; CommonMark reads a `<` and then the autolink. Escaping a `<` written right before
@@ -1147,6 +1166,7 @@ export default function remarkObsidian(
   if (preset === "legacy") {
     self.parser = (document: string) => {
       const tree = parseLegacy8(document, opts);
+      if (opts.math) recordFormulaSpellings(tree, document);
       sources.set(tree, document);
       return tree;
     };
@@ -1668,6 +1688,7 @@ export default function remarkObsidian(
     const text = marked ? source.slice(1) : source;
     transform(tree, marked ? text : file);
     if (opts.callouts) calloutMarkerTransform(tree, text);
+    if (opts.math) recordFormulaSpellings(tree, text);
     if (marked && opts.bomOffsets) countByteOrderMark(tree);
   };
 
