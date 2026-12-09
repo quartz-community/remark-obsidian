@@ -6965,3 +6965,30 @@ describe("placing a literal autolink's text after a character beyond the BMP (st
     ]);
   }, 40_000);
 });
+
+describe("a placeholder the attention encoder spells in an inline footnote", () => {
+  // Inside an inline footnote a wikilink writes its brackets as placeholders until the note is
+  // balanced. Upstream's attention encoder decides by the character after a closing marker, sees
+  // a private-use character where the bracket would be punctuation, and spelled it as a
+  // reference: `^[*_*[[^]]]` came back `^[*\_*&#xE01A;[^]]]` (`structure` seed 17956).
+  it.each(["legacy", "strict"] as const)(
+    "is a bracket again (%s)",
+    async (preset) => {
+      expect(
+        await invariantViolations("^[*_*[[^]]]\n", {
+          preset,
+          checkedWriting: false,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+      const processor = unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset })
+        .use(remarkStringify);
+      expect(String(processor.processSync("^[*_*[[^]]]\n"))).not.toMatch(
+        /&#xE01/u,
+      );
+    },
+  );
+});

@@ -36,11 +36,13 @@ export function inlineFootnoteToMarkdown(
         const exit = state.enter("inlineFootnote" as never);
         let value = tracker.move("^[");
         value += balanceBrackets(
-          state.containerPhrasing(node, {
-            ...tracker.current(),
-            before: value,
-            after: "]",
-          }),
+          unencodePlaceholders(
+            state.containerPhrasing(node, {
+              ...tracker.current(),
+              before: value,
+              after: "]",
+            }),
+          ),
           options.strict === true,
         );
         value += tracker.move("]");
@@ -84,6 +86,20 @@ export const WIKILINK_CLOSE = "\uE01B";
 /** A nested note's escaped `[` and `]`, kept from the outer note's balancing. */
 const ESCAPED_OPEN = "\uE01C";
 const ESCAPED_CLOSE = "\uE01D";
+
+/**
+ * A placeholder upstream's attention encoder spelled as a character reference, back as itself.
+ * The encoder decides by the character after a closing marker, which here is the placeholder, a
+ * private-use character, where the bracket it stands for is punctuation and would have stayed
+ * bare: `^[*_*[[^]]]` came back `^[*\_*&#xE01A;[^]]]`, the placeholder in the text and the
+ * wikilink gone (`structure` seed 17956, both presets; with `sourceFallback: false` only the
+ * source could format it).
+ */
+function unencodePlaceholders(content: string): string {
+  return content.replace(/&#x(E01[A-D]);/gu, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+}
 
 export function balanceBrackets(content: string, countCode = false): string {
   // A backslash before a placeholder is a unit of its own: the target's, never an escape.
