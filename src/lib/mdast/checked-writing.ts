@@ -622,15 +622,19 @@ function search(
     // Straight before a character that opens something first: that is where two nodes join
     // (`note%%%%#a`), and far from the first difference a paragraph's start gives
     // (`>[^1]:>$` / `%%%%note%%%%#a`, structure seed 36134, never reached its `#`).
-    const opens = (index: number) =>
-      /[#`<[!]/u.test(written[index] ?? "") ? 0 : 1;
-    at.sort(
-      (a, b) =>
-        opens(a) - opens(b) ||
-        Math.abs(a - point) - Math.abs(b - point) ||
-        a - b,
-    );
-    for (const index of at.slice(0, SEPARATORS)) {
+    // Taken in turn with the nearest positions, so a region full of such characters cannot spend
+    // the budget: a callout whose removed comment left `~~~~~` on its title line over code fences
+    // needs it before the `~`, and the fences' backticks took every turn (structure seed 83120).
+    const opens = (index: number) => /[#`<[!]/u.test(written[index] ?? "");
+    at.sort((a, b) => Math.abs(a - point) - Math.abs(b - point) || a - b);
+    const openers = at.filter(opens);
+    const rest = at.filter((index) => !opens(index));
+    const order: number[] = [];
+    for (let turn = 0; turn < Math.max(openers.length, rest.length); turn++) {
+      if (turn < openers.length) order.push(openers[turn]!);
+      if (turn < rest.length) order.push(rest[turn]!);
+    }
+    for (const index of order.slice(0, SEPARATORS)) {
       const text = written.slice(0, index) + separator + written.slice(index);
       if (accepts(text)) return text;
     }
