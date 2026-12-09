@@ -6965,3 +6965,70 @@ describe("placing a literal autolink's text after a character beyond the BMP (st
     ]);
   }, 40_000);
 });
+
+describe("writer gaps the source fallback hid (census, sourceFallback off)", () => {
+  const format = (md: string, options: RemarkObsidianOptions) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { ...options, sourceFallback: false })
+        .use(remarkStringify)
+        .processSync(md),
+    );
+  const holds = async (md: string, options: RemarkObsidianOptions) =>
+    expect(
+      await invariantViolations(md, { ...options, sourceFallback: false }),
+    ).toEqual([]);
+
+  it.each([
+    ["legacy", "==$2$*;*==\n"],
+    ["strict", "==$^$*;*==\n"],
+    ["legacy", "==$_$_)_==\n"],
+    ["legacy", "==~~]~~$2$==\n"],
+    ["legacy", "==*^*$$$$==\n"],
+  ] as const)(
+    "a formula in a highlight keeps no bracket placeholder (%s, %j)",
+    async (preset, md) => {
+      // The math writer brackets a formula in a highlight with U+E01E / U+E01F; upstream's
+      // attention encoder spelled one touching a marker as a reference, which the highlight
+      // then kept (grammar seeds 122064, 239350, 704163, 896692; mutant 574698).
+      expect(format(md, { preset, checkedWriting: false })).not.toMatch(
+        /&#xE01/iu,
+      );
+      await holds(md, { ...CONFIGS[preset]! });
+    },
+  );
+
+  it("an empty callout title goes above a setext heading", async () => {
+    // With comments removed the title is empty and the body a heading over lines. Its first
+    // line on the title line was the title (grammar seed 346090).
+    const options: RemarkObsidianOptions = {
+      preset: "strict",
+      keepComments: false,
+    };
+    expect(format(">[!a] %%%%\n**\n!\n=\n", options)).toBe(
+      "> [!a] &#x20;\n> \\*\\*\n> !\n> =\n",
+    );
+    await holds(">[!a] %%%%\n**\n!\n=\n", options);
+    // An ATX heading still fits on the title line.
+    expect(format(">[!a] %%%%\n> # h\n", options)).toBe("> [!a] # h\n");
+  });
+
+  it("a web address opening strong stays in angles before a paragraph's last space", async () => {
+    // That space is written `&#x20;`, which ends no literal: bare, `**http://e.a**.&#x20;` read
+    // back as one literal through `&#x20` (structure seed 60621).
+    const options: RemarkObsidianOptions = {
+      preset: "strict",
+      keepComments: false,
+    };
+    expect(format("**<http://e.a>**. %%%%\n", options)).toBe(
+      "**<http://e.a>**.&#x20;\n",
+    );
+    await holds("[^1]**<http://e.a>**. %%%%\n", options);
+    // Before more text it is still written bare, as after a tag.
+    expect(format("#tag*https://e.test/p* x\n", { preset: "strict" })).toBe(
+      "#tag*https://e.test/p* x\n",
+    );
+  });
+});

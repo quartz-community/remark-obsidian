@@ -50,7 +50,14 @@ export function highlightToMarkdown(): Options {
 export const FORMULA_OPEN = "\uE01E";
 export const FORMULA_CLOSE = "\uE01F";
 
-function guardClosers(content: string, lineStart: boolean): string {
+function guardClosers(written: string, lineStart: boolean): string {
+  // Upstream's attention encoder spells a bracket touching a marker as a character reference
+  // (`==$2$*;*==`: U+E01F before `*` is no punctuation, so the run would not open), which the
+  // bracket match below then missed and the output kept: `$2$&#xE01F;*;*`. Decoded first, the
+  // formula's own last character stands before the marker, as it will once the bracket goes.
+  const content = written.replace(/(?<!\\)&#x(E01[EF]);/giu, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
   const units: string[] =
     content.match(
       /\uE01E[^\uE01F]*\uE01F|\\[\s\S]|&#?[\da-z]+;|`+|[\s\S]/giu,
