@@ -92,7 +92,15 @@ export function wikilinkToMarkdown(
         const inNote = state.stack.includes("inlineFootnote" as never);
         const open = inNote ? WIKILINK_OPEN.repeat(2) : "[[";
         const close = inNote ? WIKILINK_CLOSE.repeat(2) : "]]";
-        const written = `${prefix}${open}${lead}${body}${body.length > 1 && body.endsWith("]") ? " " : ""}${close}`;
+        // And inside a note, one ending in a backslash: the note's bracket scan steps over `\]`,
+        // so `^[[[\]]]` never closed its note. `[[\·]]` links to `\` too, trailing whitespace
+        // trimmed (structure seed 34013, both presets).
+        const tail =
+          (body.length > 1 && body.endsWith("]")) ||
+          (inNote && body.endsWith("\\"))
+            ? " "
+            : "";
+        const written = `${prefix}${open}${lead}${body}${tail}${close}`;
 
         // A table cell ends at the first unescaped pipe, and this handler
         // builds its own string rather than going through `state.safe`, so

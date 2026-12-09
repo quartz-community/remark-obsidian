@@ -7250,3 +7250,45 @@ describe("writer gaps the source fallback hid (census, sourceFallback off)", () 
     );
   });
 });
+
+describe("brackets and labels paired by their neighbours (sourceFallback off)", () => {
+  const format = (md: string, options: RemarkObsidianOptions) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { ...options, sourceFallback: false })
+        .use(remarkStringify)
+        .processSync(md),
+    );
+  const holds = async (md: string, options: RemarkObsidianOptions) =>
+    expect(
+      await invariantViolations(md, { ...options, sourceFallback: false }),
+    ).toEqual([]);
+
+  it.each(["legacy", "strict"] as const)(
+    "a wikilink ending in a backslash inside an inline footnote keeps its space (%s)",
+    async (preset) => {
+      // The note's bracket scan steps over `\]`, so `^[[[\]]]` never closed (structure seed 34013).
+      expect(format("^[[[\\ ]]]\n", CONFIGS[preset]!)).toBe("^[[[\\ ]]]\n");
+      await holds("^[[[[[]]]][[\\ ]]]\n", CONFIGS[preset]!);
+    },
+  );
+
+  it("drops every break's backslash together where line endings break", async () => {
+    // Two labels holding a backtick, each before a break (structure seed 872128).
+    const options = drawnOptions(872128);
+    expect(format("``\n[^`[]\n[^`[]\n", options)).toBe(
+      "\\`\\`\n[^`[]\n[^`[]\n",
+    );
+    await holds("``\n[^`[]\n[^`[]\n", options);
+  });
+
+  it("keeps every `$` of an image's alt escaped", async () => {
+    // The writer dropped the escape of a `$` straight before an escaped `]` (structure seed 45116).
+    const md = "#/ \\\n![[.|[[$$^$$$$]]]]()$`\n";
+    const options = drawnOptions(45116);
+    expect(format(md, options)).toContain("\\$\\$\\$\\$\\]");
+    await holds(md, options);
+  });
+});
