@@ -35,7 +35,10 @@ export function commentHoistTransform(tree: Root, source: string): void {
     const split = splitAtLineComment(paragraph, source);
     if (split) {
       (parent as ParentNode).children.splice(index, 1, ...split);
-      return index + 1;
+      // The paragraph before the comment is visited again: a multi-line comment opening it is
+      // a block of its own too, and resumed past it, `[^3]:%%` / `····a %%_` / `····%%` /
+      // `····]%%]` kept the first comment inline (`structure` seed 29347).
+      return index;
     }
     const lead = paragraph.children[0] as Node | undefined;
     if (!lead || lead.type !== "comment" || !spansLines(lead)) return;

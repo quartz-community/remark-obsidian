@@ -6988,6 +6988,22 @@ describe("a comment opening a later line of a quoted paragraph (strict)", () => 
       expect(shape(md)).toEqual(["paragraph", "comment"]);
     },
   );
+  it("hoists a comment opening the paragraph a later comment was split from", () => {
+    // Resumed past the piece before the split, its own multi-line comment stayed inline
+    // (`structure` seed 29347).
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { ...CONFIGS.strict!, parseComments: false });
+    const md = "[^3]:%%\n    a %%_\n    %%\n    ]%%]\n";
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    expect(tree.children[0].children.map((child: any) => child.type)).toEqual([
+      "comment",
+      "paragraph",
+      "comment",
+      "paragraph",
+    ]);
+  });
   it("formats `>>$` / `>>%%` / `a%%·` without the source fallback", async () => {
     expect(
       await invariantViolations(">>$\n>>%%\na%% \n", {
