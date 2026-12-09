@@ -454,8 +454,14 @@ export function calloutTransform(
       if (found === undefined) return prefixed;
       const text = found.value;
       const textEnd = lineEndFrom(text, 0);
-      const first = (textEnd === -1 ? text : text.slice(0, textEnd)).trimEnd();
+      const firstRaw = textEnd === -1 ? text : text.slice(0, textEnd);
+      const first = firstRaw.trimEnd();
       if (first === "") return prefixed;
+      // Where the trimmed text ends in the source: a lazy `> ` before a block (`>[^1]:>[!a] ^[]` /
+      // `····> $$`, `structure` seed 26740) ends in the space, and compared up to the text's own
+      // end it never matched, so the body started at the `$$`, past the paragraph, and the title
+      // kept the lazy line.
+      const firstEnd = found.end - (firstRaw.length - first.length);
       const end = lineEndFrom(source, next);
       const line = source.slice(next, end === -1 ? undefined : end).trimEnd();
       // The rest of a text holding the line ending, on one line that something else follows there
@@ -464,11 +470,11 @@ export function calloutTransform(
       if (
         found.crosses &&
         textEnd === -1 &&
-        found.end - first.length >= next &&
-        found.end <= next + line.length &&
-        source.slice(found.end - first.length, found.end) === first
+        firstEnd - first.length >= next &&
+        firstEnd <= next + line.length &&
+        source.slice(firstEnd - first.length, firstEnd) === first
       ) {
-        const start = found.end - first.length;
+        const start = firstEnd - first.length;
         // Past the stripped prefix only over indentation the paragraph dropped (`>·····>` before
         // a lazy `>`); over anything else, an escape the text decoded (`\==mark==`), the prefix
         // stands.
