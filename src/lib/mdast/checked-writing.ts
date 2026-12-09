@@ -365,11 +365,42 @@ function search(
       readings.delete(readings.keys().next().value!);
   }
   if (!got || keyOf(got) === want) return written;
+  const [from, to] = regionOf(tree, got, written.length);
+  // Every candidate below changes the text inside `[from, to)`, the top-level blocks around the
+  // first difference, so the region alone, read first, turns most of them away: its blocks, bar
+  // the last (the cut can truncate it), must be a run of the tree's. Only a candidate that passes
+  // is read whole. A failing note tried every candidate in full, ~300 whole reads (2.3 s for a
+  // 1,280-character `strict` note); measured over the forms corpus and 70,000 `structure` seeds
+  // with the fallback off, no repair was lost, and two the budget had cut off were found.
+  const wantedBlocks = merged((tree as Parent).children ?? []).map(shapeKey);
+  const regionPasses = (text: string): boolean => {
+    const end = to + text.length - written.length;
+    // Only a change inside the region, and only where the region is not the whole text.
+    if (end < from || (from === 0 && end >= text.length)) return true;
+    if (
+      text.slice(0, from) !== written.slice(0, from) ||
+      text.slice(end) !== written.slice(to)
+    ) {
+      return true;
+    }
+    const reading = reads(text.slice(from, end));
+    if (reading === undefined) return true;
+    const blocks = merged((reading as Parent).children ?? [])
+      .map(shapeKey)
+      .slice(0, -1);
+    if (blocks.length === 0) return true;
+    for (let start = 0; start + blocks.length <= wantedBlocks.length; start++) {
+      if (blocks.every((block, index) => block === wantedBlocks[start + index]))
+        return true;
+    }
+    return false;
+  };
   // A pair tried in both orders spells the same text: read it once.
   const tried = new Set<string>();
   const accepts = (text: string): boolean => {
     if (tried.has(text)) return false;
     tried.add(text);
+    if (!regionPasses(text)) return false;
     const reading = reads(text);
     return (
       reading !== undefined &&
@@ -377,7 +408,6 @@ function search(
       (stable === undefined || stable(text, reading))
     );
   };
-  const [from, to] = regionOf(tree, got, written.length);
   const point = firstDifference(tree, got) ?? from;
   const singles = byDistance(respellings(written, from, to), point);
   for (const single of singles.slice(0, SINGLES)) {

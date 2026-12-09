@@ -454,8 +454,14 @@ export function calloutTransform(
       if (found === undefined) return prefixed;
       const text = found.value;
       const textEnd = lineEndFrom(text, 0);
-      const first = (textEnd === -1 ? text : text.slice(0, textEnd)).trimEnd();
+      const firstRaw = textEnd === -1 ? text : text.slice(0, textEnd);
+      const first = firstRaw.trimEnd();
       if (first === "") return prefixed;
+      // Where the trimmed text ends in the source: a lazy `> ` before a block (`>[^1]:>[!a] ^[]` /
+      // `····> $$`, `structure` seed 26740) ends in the space, and compared up to the text's own
+      // end it never matched, so the body started at the `$$`, past the paragraph, and the title
+      // kept the lazy line.
+      const firstEnd = found.end - (firstRaw.length - first.length);
       const end = lineEndFrom(source, next);
       const line = source.slice(next, end === -1 ? undefined : end).trimEnd();
       // The rest of a text holding the line ending, on one line that something else follows there
@@ -464,11 +470,11 @@ export function calloutTransform(
       if (
         found.crosses &&
         textEnd === -1 &&
-        found.end - first.length >= next &&
-        found.end <= next + line.length &&
-        source.slice(found.end - first.length, found.end) === first
+        firstEnd - first.length >= next &&
+        firstEnd <= next + line.length &&
+        source.slice(firstEnd - first.length, firstEnd) === first
       ) {
-        const start = found.end - first.length;
+        const start = firstEnd - first.length;
         // Past the stripped prefix only over indentation the paragraph dropped (`>·····>` before
         // a lazy `>`); over anything else, an escape the text decoded (`\==mark==`), the prefix
         // stands.
@@ -764,7 +770,7 @@ export function calloutTransform(
         return plain;
       }
       const read = reparse(`a${map.text}`).children[0];
-      if (read?.type !== "paragraph") return undefined;
+      if (read?.type !== "paragraph") return lazyTail(map);
       const lead = read.children[0];
       if (lead?.type !== "text" || !lead.value.startsWith("a"))
         return undefined;
@@ -779,6 +785,43 @@ export function calloutTransform(
       if (start?.offset !== undefined) {
         start.offset += 1;
         start.column += 1;
+      }
+      if (lead.value === "") read.children.shift();
+      return read;
+    }
+
+    /**
+     * The tail read as the lazy lines it is, behind a quote line: a lazy line underlines nothing,
+     * where read on their own `^` / `===` is a setext heading, with a character ahead too, so the
+     * split gave up and the title kept a highlight across both lazy lines (`>[!a] ==.` / `^` /
+     * `===`, all 96 forms pairs that fail with the source fallback off). Obsidian ends the title
+     * at its line.
+     */
+    function lazyTail(map: LineMap): Paragraph | undefined {
+      const quote = reparse(`>a\n${map.text}`).children[0];
+      if (quote?.type !== "blockquote" || quote.children.length !== 1) {
+        return undefined;
+      }
+      const read = quote.children[0];
+      if (read?.type !== "paragraph") return undefined;
+      const lead = read.children[0];
+      const opener =
+        lead?.type === "text" ? /^a(?:\r\n|\r|\n)/u.exec(lead.value) : null;
+      if (!lead || lead.type !== "text" || !opener) return undefined;
+      // The quote's own line first, one before the tail's first.
+      const shifted: LineMap = {
+        ...map,
+        starts: [(map.starts[0] ?? 0) - 3, ...map.starts],
+        lines: [(map.lines[0] ?? 1) - 1, ...map.lines],
+      };
+      for (const node of read.children) shiftByMap(node, shifted, 0);
+      lead.value = lead.value.slice(opener[0].length);
+      if (lead.position?.start) {
+        lead.position.start = {
+          line: map.lines[0] ?? lead.position.start.line,
+          column: 1,
+          offset: map.starts[0],
+        };
       }
       if (lead.value === "") read.children.shift();
       return read;
