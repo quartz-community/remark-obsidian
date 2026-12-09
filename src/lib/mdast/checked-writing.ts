@@ -227,6 +227,20 @@ function regionOf(want: Node, got: Node, length: number): [number, number] {
 }
 
 /** Nearest `point` first, ties in source order. */
+/** Whether `tree` holds a link or footnote definition starting outside `[from, to)`. */
+function definesOutsideOf(tree: Node, from: number, to: number): boolean {
+  const stack: Node[] = [tree];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.type === "definition" || node.type === "footnoteDefinition") {
+      const start = node.position?.start.offset;
+      if (start === undefined || start < from || start >= to) return true;
+    }
+    stack.push(...((node as Parent).children ?? []));
+  }
+  return false;
+}
+
 function byDistance(list: Respelling[], point: number): Respelling[] {
   return [...list].sort(
     (a, b) => Math.abs(a.at - point) - Math.abs(b.at - point) || a.at - b.at,
@@ -383,7 +397,13 @@ function search(
   // 1,280-character `strict` note); measured over the forms corpus and 70,000 `structure` seeds
   // with the fallback off, no repair was lost, and two the budget had cut off were found.
   const wantedBlocks = merged((tree as Parent).children ?? []).map(shapeKey);
+  // Read alone, the region loses what the blocks outside it define, so where the text defines
+  // anything there it decides nothing: under `strict` a `[^3]` the region holds is text without
+  // its `[^3]:` (`[^3]:` / `+ >` / `>` / `··>[^3]$` / `$$$·|$` / `>·····$$` / `1.`, structure seed
+  // 85297, turned away the one more space after a `>` that repairs it).
+  const definesOutside = definesOutsideOf(got, from, to);
   const regionPasses = (text: string): boolean => {
+    if (definesOutside) return true;
     const end = to + text.length - written.length;
     // Only a change inside the region, and only where the region is not the whole text.
     if (end < from || (from === 0 && end >= text.length)) return true;
