@@ -154,6 +154,24 @@ const isAttention = (node: Node | undefined): boolean =>
 const siblingsOf = (node: Node): Node[] =>
   (parentOf.get(node) as { children?: Node[] } | undefined)?.children ?? [];
 
+/** Whether `node` is the last phrasing of its block, through the wrappers closing round it. */
+function endsBlock(node: Node): boolean {
+  let at = node;
+  for (;;) {
+    const siblings = siblingsOf(at);
+    if (siblings[siblings.length - 1] !== at) return false;
+    const parent = parentOf.get(at);
+    if (
+      !isAttention(parent) &&
+      parent?.type !== "highlight" &&
+      parent?.type !== "link"
+    ) {
+      return true;
+    }
+    at = parent!;
+  }
+}
+
 /**
  * Whether `link`, a literal web address, opens attention and ends a line or a word, so that
  * written bare it re-parses to itself (`strict` only). `mdast-util-to-markdown` writes it
@@ -192,7 +210,12 @@ function opensAttentionBare(link: Link, text: string): boolean {
       if (next.type !== "text") return false;
       // Punctuation GFM trims off a literal's end, then a word's end.
       const rest = (next as Text).value.replace(/^[.,:;!?]+/u, "");
-      if (rest !== "") return /^[ \t\n]/u.test(rest);
+      // Whitespace ending the block is written as a reference, which ends no literal: a
+      // paragraph's last space is `&#x20;` (`**<http://e.a>**.·` came back
+      // `**http://e.a**.&#x20;`, one literal through `&#x20`).
+      if (rest !== "") {
+        return /^[ \t\n]/u.test(rest) && (/\S/u.test(rest) || !endsBlock(next));
+      }
       node = next;
       continue;
     }

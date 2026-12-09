@@ -132,13 +132,19 @@ export function calloutToMarkdown(
         // line alone (A2), so one opened there ends with the line and the rest is another block
         // (`>[!a]%%%%` / `>>>` / `>>=` with comments removed came back two quotes). So must a
         // definition: one holding indented code is written with a fence over three lines
-        // (`>[!a] %%` / `····[^=]:` / `········\``, which grew a fence every format).
+        // (`>[!a] %%` / `····[^=]:` / `········\``, which grew a fence every format). So must a
+        // heading: one holding a line ending is written setext, and its first line on the title
+        // line was the title (`>[!a] %%%%` / `**` / `!` / `=` with comments removed).
         const writtenOverLines = (block: RootContent | undefined): boolean => {
           if (
             block === undefined ||
-            !["blockquote", "list", "html", "footnoteDefinition"].includes(
-              block.type,
-            )
+            ![
+              "blockquote",
+              "list",
+              "html",
+              "footnoteDefinition",
+              "heading",
+            ].includes(block.type)
           )
             return false;
           // Rendered to measure, then forgotten: the list writer remembers its last bullet,
