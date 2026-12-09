@@ -240,12 +240,17 @@ export function taskCharToMarkdown(
       // item's text; `- a` / `  2. b`). A blank line ends the paragraph first. Not `legacy`,
       // where remark-parse 8 lets an empty item interrupt (`* a` / `  *` reads as written: 66
       // referee documents' formatting moved for nothing) and the rules above cover the rest.
+      // And a comment straight after a quote or list ending in a paragraph: its `%%` is that
+      // paragraph's lazy line, and an opener on a lazy line ends the container (F4), so it fell
+      // out of the item (`>>>+ ]` / `>>>   >1` / `>>>   >` / `>>>   %%`, `structure` seed 6837).
       (left, right, parent) =>
         options.legacy !== true &&
         "spread" in parent &&
         (parent as { spread?: boolean | null }).spread === false &&
-        endsInOwnParagraph(left as Node) &&
-        cannotInterrupt(right as Node)
+        ((endsInOwnParagraph(left as Node) && cannotInterrupt(right as Node)) ||
+          ((right.type as string) === "comment" &&
+            (left.type === "blockquote" || left.type === "list") &&
+            endsInOwnParagraph(left as Node)))
           ? 1
           : undefined,
     ],

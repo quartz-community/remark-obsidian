@@ -6992,6 +6992,11 @@ describe("the plain writer spells what the checked writer used to repair", () =>
   it("a block that cannot interrupt a paragraph, in a tight item (strict)", async () => {
     expect(await plain(">* + [\n>\n>   [^1]:\n", "strict")).toEqual([]);
   });
+  it("a comment after a quote ending in a paragraph, in a tight item (strict)", async () => {
+    expect(
+      await plain(">>>+ ]\n>>>   >1\n>>>   >\n>>>   %%\n", "strict"),
+    ).toEqual([]);
+  });
   it("leaves a tight item tight where the next block interrupts", () => {
     const processor = unified()
       .use(remarkParse)
