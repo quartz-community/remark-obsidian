@@ -91,8 +91,15 @@ function splitAtLineComment(
       const ending = /(?:\r\n|\r|\n)[ \t]*$/u.exec(value);
       const end = previous.position?.end.offset;
       if (!ending || end === undefined) continue;
-      // The ending is spelled as written (a line ending, then spaces), so it is the source's.
-      if (source.slice(end - ending[0].length, end) !== ending[0]) continue;
+      // The ending is the source's: a line ending, then spaces and, in a quote, the next line's
+      // markers, which the text's end passes over (`>>$` / `>>%%` / `a%%·`: the text `$\n`
+      // ends after `>>`, so the paragraph was never split there, while at the root it was).
+      const tail = /(?:\r\n|\r|\n)[ \t>]*$/u.exec(
+        source.slice(Math.max(0, end - ending[0].length - 64), end),
+      );
+      const lineEnding = /^(?:\r\n|\r|\n)/u.exec(ending[0])![0];
+      if (!tail?.[0].startsWith(lineEnding)) continue;
+      const lineEndAt = end - tail[0].length;
       const trimmed = value.slice(0, ending.index);
       if (trimmed === "") {
         before.pop();
@@ -102,7 +109,7 @@ function splitAtLineComment(
           value: trimmed,
           position: {
             start: { ...previous.position!.start },
-            end: pointAt(source, end - ending[0].length),
+            end: pointAt(source, lineEndAt),
           },
         } as Node;
       }

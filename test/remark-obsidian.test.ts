@@ -6965,3 +6965,35 @@ describe("placing a literal autolink's text after a character beyond the BMP (st
     ]);
   }, 40_000);
 });
+
+describe("a comment opening a later line of a quoted paragraph (strict)", () => {
+  // A multi-line comment opening a later line of a paragraph ends it (`x` / `%%` / `a%%a`,
+  // settled live). In a quote the text before it ends past the next line's markers, so the
+  // check that its line ending is the source's failed and the paragraph went on around the
+  // comment: `>>$` / `>>%%` / `a%%·` (`structure` seed 27727), which no spelling but the source's
+  // reads back so.
+  const shape = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { ...CONFIGS.strict!, parseComments: false });
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    let node = tree;
+    while (node.children?.[0]?.type === "blockquote") node = node.children[0];
+    return node.children.map((child: any) => child.type);
+  };
+  it.each([">>$\n>>%%\na%% \n", "> x\n> %%\n> a%% \n", "x\n%%\na%% \n"])(
+    "%j is a paragraph, then a comment",
+    (md) => {
+      expect(shape(md)).toEqual(["paragraph", "comment"]);
+    },
+  );
+  it("formats `>>$` / `>>%%` / `a%%·` without the source fallback", async () => {
+    expect(
+      await invariantViolations(">>$\n>>%%\na%% \n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
