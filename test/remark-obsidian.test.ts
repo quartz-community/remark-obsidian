@@ -7415,3 +7415,29 @@ describe("an HTML block keeping columns of indent in a list item (sourceFallback
     await holds(md, options);
   });
 });
+
+describe("a comment body line of `%` runs in a quoted definition (sourceFallback off)", () => {
+  // The comment writer closes a body ending in `%` on a line of its own, whose `%%` then closed
+  // the comment early. The run closes at its first `%%` at the root and at its last inside a
+  // definition, so the checked writer asks the reader with the closer joined to the line above
+  // (structure seeds 21972, 45200).
+  it.each([
+    [21972, ">[^3]:%%\n>     %%%%%\n>     %%\n", "strict"],
+    [45200, ">>>>>[^3]:%%\n>>>>>     %%%%%\n>>>>>     %%\n", "drawn"],
+  ] as const)("seed %i", async (seed, md, config) => {
+    const options: RemarkObsidianOptions = {
+      ...(config === "drawn" ? drawnOptions(seed) : CONFIGS[config]!),
+      sourceFallback: false,
+    };
+    const out = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, options)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+    expect(out).toContain("     %%%%%\n");
+    expect(await invariantViolations(md, options)).toEqual([]);
+  });
+});
