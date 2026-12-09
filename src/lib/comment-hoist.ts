@@ -1,5 +1,5 @@
 import type { Paragraph, Root, RootContent } from "mdast";
-import type { Node } from "unist";
+import type { Node, Point } from "unist";
 import { visit } from "./visit.js";
 import type { Comment } from "./types.js";
 import { pointAt } from "./normalize-points.js";
@@ -35,7 +35,10 @@ export function commentHoistTransform(tree: Root, source: string): void {
     const split = splitAtLineComment(paragraph, source);
     if (split) {
       (parent as ParentNode).children.splice(index, 1, ...split);
-      return index + 1;
+      // The paragraph before the comment is visited again: a multi-line comment opening it is
+      // a block of its own too, and resumed past it, `[^3]:%%` / `····a %%_` / `····%%` /
+      // `····]%%]` kept the first comment inline (`structure` seed 29347).
+      return index;
     }
     const lead = paragraph.children[0] as Node | undefined;
     if (!lead || lead.type !== "comment" || !spansLines(lead)) return;
@@ -84,15 +87,26 @@ function splitAtLineComment(
     if (comment.type !== "comment" || !spansLines(comment)) continue;
     const previous = children[at - 1]!;
     const before = children.slice(0, at);
+    let headEnd: Point | undefined;
     if (previous.type === "break") {
       before.pop();
     } else if (previous.type === "text") {
       const value = (previous as unknown as { value: string }).value;
       const ending = /(?:\r\n|\r|\n)[ \t]*$/u.exec(value);
-      const end = previous.position?.end.offset;
+      // A text GFM's literal transform split off after a link carries no position; it still
+      // ends where the comment starts (`http://.p` / `%%` / `a%%·` stayed one paragraph).
+      const end =
+        previous.position?.end.offset ?? comment.position?.start.offset;
       if (!ending || end === undefined) continue;
-      // The ending is spelled as written (a line ending, then spaces), so it is the source's.
-      if (source.slice(end - ending[0].length, end) !== ending[0]) continue;
+      // The ending is the source's: a line ending, then spaces and, in a quote, the next line's
+      // markers, which the text's end passes over (`>>$` / `>>%%` / `a%%·`: the text `$\n`
+      // ends after `>>`, so the paragraph was never split there, while at the root it was).
+      const tail = /(?:\r\n|\r|\n)[ \t>]*$/u.exec(
+        source.slice(Math.max(0, end - ending[0].length - 64), end),
+      );
+      const lineEnding = /^(?:\r\n|\r|\n)/u.exec(ending[0])![0];
+      if (!tail?.[0].startsWith(lineEnding)) continue;
+      const lineEndAt = end - tail[0].length;
       const trimmed = value.slice(0, ending.index);
       if (trimmed === "") {
         before.pop();
@@ -100,17 +114,22 @@ function splitAtLineComment(
         before[before.length - 1] = {
           ...previous,
           value: trimmed,
-          position: {
-            start: { ...previous.position!.start },
-            end: pointAt(source, end - ending[0].length),
-          },
+          ...(previous.position
+            ? {
+                position: {
+                  start: { ...previous.position.start },
+                  end: pointAt(source, lineEndAt),
+                },
+              }
+            : {}),
         } as Node;
       }
+      if (!previous.position) headEnd = pointAt(source, lineEndAt);
     } else {
       continue;
     }
-    const lastBefore = before[before.length - 1];
-    if (!lastBefore?.position || !comment.position || !paragraph.position) {
+    const lastEnd = headEnd ?? before[before.length - 1]?.position?.end;
+    if (!lastEnd || !comment.position || !paragraph.position) {
       return undefined;
     }
     const head = {
@@ -118,7 +137,7 @@ function splitAtLineComment(
       children: before,
       position: {
         start: { ...paragraph.position.start },
-        end: { ...lastBefore.position.end },
+        end: { ...lastEnd },
       },
     } as Node;
     const after = children.slice(at + 1);

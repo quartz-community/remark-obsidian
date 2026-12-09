@@ -346,7 +346,13 @@ export function textToMarkdown(
           // Any run: `=\===a==` (text `==`) came back `\====a==`, a highlight of `=a`.
           /=$/u.test((node as { value: string }).value);
         if (highlights && !ownAddress) {
-          written = guardEqualsRuns(written, beforeHighlight, info.after);
+          written = guardEqualsRuns(
+            written,
+            beforeHighlight,
+            info.after,
+            /=$/u.test((node as { value: string }).value) &&
+              closerAfter(node as never, parent as never),
+          );
         }
         // `%` runs, as `=` runs: the writer escapes a `%` before `%` but drops the escape on the
         // next, so `%%%a%%` (text) came back `\%%%a\%%`, whose `%%` opened a comment (mutant
@@ -836,18 +842,68 @@ function guardEqualsRuns(
   // What the writer puts after the text: a break written `\` + line ending with
   // `escapedLineBreaks` follows `===` as a non-space (`===` / `==a` paired `==\` and `\==`).
   after = "",
+  /** Whether a `==` or a highlight comes later in the block, which could close a run's pair. */
+  closerLater = false,
 ): string {
   const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
   const length = units.length;
   if (beforeHighlight) units.push("=", "=", "x");
-  // Only that backslash: any construct after would escape `a==` before `*b*` for nothing.
-  else if (after.startsWith("\\")) units.push("\\");
+  // A run ending the text pairs with what the next node opens with too, where something later in
+  // the block could close it: `===` before a wikilink was written `\===[[~]]`, whose last `==`
+  // opened a highlight a later `==` closed (`strict` and `legacy`; the checked writer's largest
+  // `=` group). With nothing to close it, `a==*b*` stays as it was.
+  else if (closerLater && /^\S/u.test(after)) units.push(after[0]!);
   for (let index = 0; index < length; index++) {
     if (units[index] !== "=" || units[index + 1] !== "=") continue;
     const after = units[index + 2];
     if (after !== undefined && !/^\s$/u.test(after)) units[index] = "\\=";
   }
   return units.slice(0, length).join("");
+}
+
+/** Inline nodes that hold others: a `==` inside one still pairs across the block. */
+const INLINE_PARENTS = new Set([
+  "emphasis",
+  "strong",
+  "delete",
+  "highlight",
+  "link",
+  "linkReference",
+  "footnote",
+]);
+
+/**
+ * Whether anything after `node` in its block holds `==` or is a highlight: what could close a
+ * highlight a run of `=` ending `node` opens. Found from the block, climbing through inline
+ * parents (`**===**c**=*==` closes outside the strong the run is in).
+ */
+function closerAfter(node: Node, parent: Node | undefined): boolean {
+  let block = parent;
+  while (block && INLINE_PARENTS.has(block.type)) {
+    block = parentOf.get(block);
+  }
+  if (!block) return false;
+  let seen = false;
+  const stack: Node[] = [block];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (current === node) {
+      seen = true;
+      continue;
+    }
+    if (seen) {
+      if (current.type === "highlight") return true;
+      const value = (current as { value?: unknown }).value;
+      if (typeof value === "string" && value.includes("==")) return true;
+    }
+    const children = (current as { children?: Node[] }).children;
+    if (children) {
+      for (let index = children.length - 1; index >= 0; index--) {
+        stack.push(children[index]!);
+      }
+    }
+  }
+  return false;
 }
 
 /**
