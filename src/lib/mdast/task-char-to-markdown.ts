@@ -126,6 +126,52 @@ function takesLazyLine(node: Node): boolean {
   );
 }
 
+/**
+ * Whether `node` is a paragraph or a callout title, or ends in one through last lists, items,
+ * quotes and callouts: not through a footnote definition, whose text a label straight below does
+ * not continue (`[^9]: orphan` / `[^1]: one` are two definitions; three referee documents'
+ * formatting moved for nothing when it did).
+ */
+function endsInOwnParagraph(node: Node): boolean {
+  let at: Node | undefined = node;
+  while (
+    at &&
+    ["list", "listItem", "blockquote", "callout"].includes(at.type)
+  ) {
+    at = (at as { children?: Node[] }).children?.at(-1);
+  }
+  return at?.type === "paragraph" || at?.type === "calloutTitle";
+}
+
+/** HTML block start conditions 1-6, which interrupt a paragraph; type 7 does not. */
+const INTERRUPTING_HTML =
+  /^<(?:script|pre|style|textarea|!--|\?|![A-Za-z]|!\[CDATA\[|\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?=[\s/>]|$))/iu;
+
+/**
+ * Whether `node`, written straight under a paragraph, is read as more of it: a link or footnote
+ * definition (a label directly under a paragraph is its text, Obsidian's rule 1 and
+ * CommonMark's), HTML of start condition 7, and a list that is ordered from another number than
+ * 1 or opens with an empty item.
+ */
+function cannotInterrupt(node: Node): boolean {
+  if (node.type === "definition" || node.type === "footnoteDefinition") {
+    return true;
+  }
+  if (node.type === "html") {
+    return !INTERRUPTING_HTML.test((node as { value?: string }).value ?? "");
+  }
+  if (node.type === "list") {
+    const list = node as {
+      ordered?: boolean | null;
+      start?: number | null;
+      children?: Array<{ children?: Node[] }>;
+    };
+    if (list.ordered === true && (list.start ?? 1) !== 1) return true;
+    return (list.children?.[0]?.children?.length ?? 0) === 0;
+  }
+  return false;
+}
+
 /** Node types whose value is written as it reads, line indents included. */
 const VERBATIM = new Set(["html", "inlineCode", "comment", "inlineMath"]);
 
@@ -187,6 +233,24 @@ export function taskCharToMarkdown(
           (right.type === "paragraph" && takesLazyLine(left as Node))) &&
         "spread" in parent &&
         (parent as { spread?: boolean | null }).spread === false
+          ? 1
+          : undefined,
+      // `strict`: a block that cannot interrupt a paragraph, joined straight under one in a tight
+      // item, is read as that paragraph's lazy text (`>* + [` / `>   [^1]:`, the label under the
+      // item's text; `- a` / `  2. b`). A blank line ends the paragraph first. Not `legacy`,
+      // where remark-parse 8 lets an empty item interrupt (`* a` / `  *` reads as written: 66
+      // referee documents' formatting moved for nothing) and the rules above cover the rest.
+      // And a comment straight after a quote or list ending in a paragraph: its `%%` is that
+      // paragraph's lazy line, and an opener on a lazy line ends the container (F4), so it fell
+      // out of the item (`>>>+ ]` / `>>>   >1` / `>>>   >` / `>>>   %%`, `structure` seed 6837).
+      (left, right, parent) =>
+        options.legacy !== true &&
+        "spread" in parent &&
+        (parent as { spread?: boolean | null }).spread === false &&
+        ((endsInOwnParagraph(left as Node) && cannotInterrupt(right as Node)) ||
+          ((right.type as string) === "comment" &&
+            (left.type === "blockquote" || left.type === "list") &&
+            endsInOwnParagraph(left as Node)))
           ? 1
           : undefined,
     ],
