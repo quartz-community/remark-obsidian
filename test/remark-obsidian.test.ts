@@ -7250,3 +7250,60 @@ describe("writer gaps the source fallback hid (census, sourceFallback off)", () 
     );
   });
 });
+
+describe("callouts and comments inside each other (census, sourceFallback off)", () => {
+  const format = (md: string, options: RemarkObsidianOptions) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { ...options, sourceFallback: false })
+        .use(remarkStringify)
+        .processSync(md),
+    );
+  const holds = async (md: string, options: RemarkObsidianOptions) =>
+    expect(
+      await invariantViolations(md, { ...options, sourceFallback: false }),
+    ).toEqual([]);
+
+  it.each([
+    [385182, ">[!a] %%\n    >[!a]\n^\n"],
+    [57524, "[^3]:>[!a]%%%%\n    >>[!a] %\n    >>>\n"],
+  ])(
+    "a callout under an empty title goes below it (seed %i)",
+    async (seed, md) => {
+      // With comments removed the title is empty and the body opens with a callout over lines.
+      // On the title line its body was a quote of its own (`> [!a] > [!a]` / `> > ^`): a callout
+      // is measured as a quote is (mutant seed 385182, structure seed 57524).
+      const options = drawnOptions(seed);
+      expect(format(md, options)).toMatch(/^(?:\[\^3\]: )?> \[!a\] &#x20;\n/u);
+      await holds(md, options);
+    },
+  );
+
+  it("an empty comment keeps a tag off text far from the first difference", async () => {
+    // The separator's positions were tried nearest the first difference, a paragraph's start
+    // here, so its `#` was never reached (structure seed 36134).
+    const options = drawnOptions(36134);
+    expect(format(">[^1]:>$\n%%%%note%%%%#a\n", options)).toBe(
+      "> [^1]: > $\n>     > note%%%%#a\n",
+    );
+    await holds(">[^1]:>$\n%%%%note%%%%#a\n", options);
+  });
+
+  it("a web address opening emphasis keeps its angles before a space and a line ending", async () => {
+    // A removed comment leaves the space and the line ending as two texts. The space before a
+    // line ending is written `&#x20;`, which ends no literal (structure seed 60621).
+    const options: RemarkObsidianOptions = {
+      preset: "strict",
+      keepComments: false,
+    };
+    const md = "[^1]*<http://e.a>* %%%%\n    >\n";
+    expect(format(md, options)).toContain("*<http://e.a>*&#x20;");
+    await holds(md, options);
+    await holds(
+      ">[^1]:\n    >\n[^1]*<http://e.a>* %%%%\n    >\n\n*\n",
+      drawnOptions(60621),
+    );
+  });
+});
