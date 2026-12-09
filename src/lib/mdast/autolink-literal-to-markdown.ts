@@ -208,13 +208,27 @@ function opensAttentionBare(link: Link, text: string): boolean {
     if (next) {
       if (next.type === "break") return true;
       if (next.type !== "text") return false;
-      // Punctuation GFM trims off a literal's end, then a word's end.
-      const rest = (next as Text).value.replace(/^[.,:;!?]+/u, "");
-      // Whitespace ending the block is written as a reference, which ends no literal: a
-      // paragraph's last space is `&#x20;` (`**<http://e.a>**.·` came back
-      // `**http://e.a**.&#x20;`, one literal through `&#x20`).
+      // Punctuation GFM trims off a literal's end, then a word's end. Adjacent texts are one
+      // run to the writer: a removed comment leaves `·` and `⏎>` side by side.
+      let last: Node = next;
+      let run = (next as Text).value;
+      for (
+        let after = siblings[siblings.indexOf(next) + 1];
+        after?.type === "text";
+        after = siblings[siblings.indexOf(after) + 1]
+      ) {
+        run += (after as Text).value;
+        last = after;
+      }
+      const rest = run.replace(/^[.,:;!?]+/u, "");
+      // Whitespace ending the block or its line is written as a reference, which ends no
+      // literal: a paragraph's last space is `&#x20;` (`**<http://e.a>**.·` came back
+      // `**http://e.a**.&#x20;`, one literal through `&#x20`), and so is a space before a line
+      // ending (`*<http://e.a>*·` / `>` with comments removed, structure seed 60621).
       if (rest !== "") {
-        return /^[ \t\n]/u.test(rest) && (/\S/u.test(rest) || !endsBlock(next));
+        if (!/^[ \t\n]/u.test(rest)) return false;
+        if (/^[ \t]+[\r\n]/u.test(rest)) return false;
+        return /\S/u.test(rest) || !endsBlock(last);
       }
       node = next;
       continue;
@@ -280,8 +294,12 @@ function rp8AutoLinkSpelling(node: Link, text: string): string | undefined {
   const same = (read: { url: string; text: string } | undefined) =>
     read !== undefined && read.url === node.url && read.text === text;
   const short = `<${text}>`;
-  if (same(rp8AutoLink(short))) return short;
   const long = `<${node.url}>`;
+  // `<?` and `<!` open an HTML block at a line's start, which interrupts a paragraph there
+  // (`[^1]:1. $$$$^$$` / `<mailto:?@.>` came back with `<?@.>` an HTML block, mutant seed
+  // 773805): the destination first, where it reads as this link too.
+  if (/^<[?!]/u.test(short) && same(rp8AutoLink(long))) return long;
+  if (same(rp8AutoLink(short))) return short;
   if (same(rp8AutoLink(long))) return long;
   // An `&` the simulation declines, since it may start a reference: the reader itself decides
   // (`<#@&a>` holds `#@&a`, `&a` naming nothing; mutant census seeds).
