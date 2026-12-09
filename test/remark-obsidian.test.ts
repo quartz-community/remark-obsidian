@@ -6982,12 +6982,17 @@ describe("a comment opening a later line of a quoted paragraph (strict)", () => 
     while (node.children?.[0]?.type === "blockquote") node = node.children[0];
     return node.children.map((child: any) => child.type);
   };
-  it.each([">>$\n>>%%\na%% \n", "> x\n> %%\n> a%% \n", "x\n%%\na%% \n"])(
-    "%j is a paragraph, then a comment",
-    (md) => {
-      expect(shape(md)).toEqual(["paragraph", "comment"]);
-    },
-  );
+  it.each([
+    ">>$\n>>%%\na%% \n",
+    "> x\n> %%\n> a%% \n",
+    "x\n%%\na%% \n",
+    // A literal web address before the line ending: GFM splits the text after it off without
+    // a position (`pool` seed 977773, `grammar` seed 678630).
+    "http://.p\n%%\na%% \n",
+    ">>http://.p\n>>%%\na%% \n",
+  ])("%j is a paragraph, then a comment", (md) => {
+    expect(shape(md)).toEqual(["paragraph", "comment"]);
+  });
   it("hoists a comment opening the paragraph a later comment was split from", () => {
     // Resumed past the piece before the split, its own multi-line comment stayed inline
     // (`structure` seed 29347).
@@ -7004,9 +7009,13 @@ describe("a comment opening a later line of a quoted paragraph (strict)", () => 
       "paragraph",
     ]);
   });
-  it("formats `>>$` / `>>%%` / `a%%·` without the source fallback", async () => {
+  it.each([
+    ">>$\n>>%%\na%% \n",
+    "http://.p\n%%\na%% \n",
+    ">>http://.p\n>>%%\n$%%a\n",
+  ])("formats %j without the source fallback", async (md) => {
     expect(
-      await invariantViolations(">>$\n>>%%\na%% \n", {
+      await invariantViolations(md, {
         ...CONFIGS.strict!,
         sourceFallback: false,
       }),
