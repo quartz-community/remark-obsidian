@@ -226,7 +226,6 @@ function regionOf(want: Node, got: Node, length: number): [number, number] {
   return [from, Math.min(length, to + 1)];
 }
 
-/** Nearest `point` first, ties in source order. */
 /** Whether `tree` holds a link or footnote definition starting outside `[from, to)`. */
 function definesOutsideOf(tree: Node, from: number, to: number): boolean {
   const stack: Node[] = [tree];
@@ -241,6 +240,7 @@ function definesOutsideOf(tree: Node, from: number, to: number): boolean {
   return false;
 }
 
+/** Nearest `point` first, ties in source order. */
 function byDistance(list: Respelling[], point: number): Respelling[] {
   return [...list].sort(
     (a, b) => Math.abs(a.at - point) - Math.abs(b.at - point) || a.at - b.at,
