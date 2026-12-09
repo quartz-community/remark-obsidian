@@ -7307,3 +7307,73 @@ describe("callouts and comments inside each other (census, sourceFallback off)",
     );
   });
 });
+
+describe("a formula over lines resting on layout the tree does not keep (sourceFallback off)", () => {
+  // The reader keeps the source lines of a paragraph holding a formula over lines beside the tree,
+  // and the checked writer offers them where its own spelling does not read
+  // back, while the paragraph's content is the one read (`formula-spelling.ts`).
+  const processorFor = (options: RemarkObsidianOptions) =>
+    unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { ...options, sourceFallback: false })
+      .use(remarkStringify);
+  const holds = async (md: string, options: RemarkObsidianOptions) =>
+    expect(
+      await invariantViolations(md, { ...options, sourceFallback: false }),
+    ).toEqual([]);
+
+  it.each([
+    [
+      "strict",
+      "[^3]:\n[\n>[^3]$\n$$$ |$\n>     $$\n1.\n",
+      ">[^3]$\n$$$ |$\n>     $$\n",
+    ],
+    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n", ">>2$$\na\n"],
+    [
+      77200,
+      "1. a\n.\n10.  $$\n\t.  $$\nb\n\t$$\n",
+      "10.  $$\n\t.  $$\nb\n\t$$\n",
+    ],
+    [
+      76891,
+      "1. arent\n10.  $$\n\t10  $$\n    `\n\t$$\n",
+      "10.  $$\n\t10  $$\n",
+    ],
+  ] as const)("%s: %j keeps its lines", async (config, md, kept) => {
+    // Lazy lines, a tab's column, an ordered item's width and a last-line `$$` decide these
+    // formulas (structure seeds 85297, 92504, 77200; pool seeds 77200, 76891).
+    const options =
+      typeof config === "number"
+        ? drawnOptions(config)
+        : ({ ...CONFIGS[config]! } as RemarkObsidianOptions);
+    expect(String(processorFor(options).processSync(md))).toContain(kept);
+    await holds(md, options);
+  });
+
+  it("writes the lines only while the paragraph is unchanged", () => {
+    const processor = processorFor({ preset: "strict" });
+    const md = ">>2$$\na\n        x2$  em wo\n    $$\n";
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    // Written as spelled where the plain spelling does not read back: the source's lines.
+    expect(String(processor.stringify(tree))).toBe(
+      md.replace(/\n$/u, "") + "\n",
+    );
+    // An edit to the formula leaves the record stale, and the writer's own spelling stands.
+    visit(tree, "inlineMath", (node: any) => {
+      node.value = "a";
+    });
+    expect(String(processor.stringify(tree))).toBe("> > 2$$a$$\n");
+  });
+
+  it("writes a legacy email autolink at a line start in full", async () => {
+    // `<?@.>` opens an HTML block at a line's start, which interrupts the paragraph
+    // (mutant seed 773805).
+    const md = "[^1]:1. $$$$^$$\n<mailto:?@.>\n";
+    expect(String(processorFor(CONFIGS.legacy!).processSync(md))).toContain(
+      "<mailto:?@.>",
+    );
+    await holds(md, CONFIGS.legacy!);
+    await holds(md, CONFIGS["all-off"]!);
+  });
+});

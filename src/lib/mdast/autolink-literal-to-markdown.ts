@@ -294,8 +294,12 @@ function rp8AutoLinkSpelling(node: Link, text: string): string | undefined {
   const same = (read: { url: string; text: string } | undefined) =>
     read !== undefined && read.url === node.url && read.text === text;
   const short = `<${text}>`;
-  if (same(rp8AutoLink(short))) return short;
   const long = `<${node.url}>`;
+  // `<?` and `<!` open an HTML block at a line's start, which interrupts a paragraph there
+  // (`[^1]:1. $$$$^$$` / `<mailto:?@.>` came back with `<?@.>` an HTML block, mutant seed
+  // 773805): the destination first, where it reads as this link too.
+  if (/^<[?!]/u.test(short) && same(rp8AutoLink(long))) return long;
+  if (same(rp8AutoLink(short))) return short;
   if (same(rp8AutoLink(long))) return long;
   // An `&` the simulation declines, since it may start a reference: the reader itself decides
   // (`<#@&a>` holds `#@&a`, `&a` naming nothing; mutant census seeds).
