@@ -6992,3 +6992,137 @@ describe("a placeholder the attention encoder spells in an inline footnote", () 
     },
   );
 });
+
+describe("a callout title over two lazy lines ending in `===` (strict)", () => {
+  // A lazy line never continues a callout title (#114, settled live). The title split reads a
+  // crossing node's rest inline, but `^` / `===` read alone is a setext heading, with a character
+  // ahead too, so it gave up and the title kept a highlight across both lazy lines. Read behind a
+  // quote line they are the lazy lines they are, which underline nothing. All 96 forms pairs that
+  // failed with the source fallback off were this shape.
+  const read = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    const callout = tree.children[0];
+    return [
+      callout.type,
+      toString(callout.children[0]),
+      callout.children[1]?.type,
+      toString(callout.children[1] ?? { type: "text", value: "" }),
+    ];
+  };
+  it.each([
+    [">[!a] ==.\n^\n===\n", "==."],
+    ["> [!a] ==.\n^\n===\n", "==."],
+    [">[!>] ==]\nx\n===\n", "==]"],
+  ])("%j keeps its title to its line", (md, title) => {
+    const lines = md.split("\n");
+    expect(read(md)).toEqual([
+      "callout",
+      title,
+      "paragraph",
+      `${lines[1]}\n${lines[2]}`,
+    ]);
+  });
+  it("ends a title opening with a construct before a lazy `> ` line (seed 26740)", () => {
+    // The body's first text was trimmed, then compared with the source up to its untrimmed end,
+    // so a lazy `> ` before `$$` never matched and the title kept the lazy line.
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!);
+    const md = ">[^1]:>[!a] ^[]\n    > $$\n>     $$\n";
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    const callout = tree.children[0].children[0].children[0];
+    expect(callout.children.map((child: any) => child.type)).toEqual([
+      "calloutTitle",
+      "paragraph",
+      "math",
+    ]);
+    expect(
+      callout.children[0].children.map((child: any) => child.type),
+    ).toEqual(["footnote"]);
+  });
+  it.each([">[!a] ==.\n^\n===\n", ">[!a] ===\n!\n===\n"])(
+    "%j formats to the same tree without the source fallback",
+    async (md) => {
+      expect(
+        await invariantViolations(md, {
+          ...CONFIGS.strict!,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+    },
+  );
+});
+
+describe("checked writing reads a candidate's region before the whole text", () => {
+  // A note no candidate repairs tried every candidate in full, ~300 whole reads to the read
+  // budget (400,000 characters, 2.3 s here). The region of top-level blocks around the first
+  // difference, read first, turns most candidates away, so far fewer characters are read.
+  it("reads well under the budget for `structure` seed 44660 (strict, fallback off)", async () => {
+    const { GENERATORS } = await import("./parity/fuzz/mutate.js");
+    const md = GENERATORS.structure!(44660);
+    let chars = 0;
+    const counter = () => (tree: any) => {
+      chars += tree.position?.end?.offset ?? 0;
+    };
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict", sourceFallback: false })
+      .use(counter)
+      .use(remarkStringify);
+    const tree = processor.runSync(processor.parse(md), md);
+    chars = 0;
+    processor.stringify(tree as never);
+    expect(chars).toBeGreaterThan(0);
+    expect(chars).toBeLessThan(300_000);
+  }, 60_000);
+});
+
+describe("the plain writer spells what the checked writer used to repair", () => {
+  // Groups of the checked writer's repairs on the forms corpus and the `structure` seeds, taught
+  // to the writer so the search no longer runs for them. Each must read back with the check off.
+  const plain = (md: string, preset: "legacy" | "strict") =>
+    invariantViolations(md, {
+      preset,
+      checkedWriting: false,
+      sourceFallback: false,
+    });
+  it.each(["legacy", "strict"] as const)(
+    "a `!` before a wikilink in an inline footnote (%s)",
+    async (preset) => {
+      expect(await plain("a ^[x \\![[img.png]]]\n", preset)).toEqual([]);
+      expect(await plain("a ^[\\![[img.png]]]\n", preset)).toEqual([]);
+    },
+  );
+  it.each(["legacy", "strict"] as const)(
+    "a `=` run before a construct, with a `==` later in the block (%s)",
+    async (preset) => {
+      expect(await plain("===[[~]]\n==(\n", preset)).toEqual([]);
+      expect(await plain("**===**c**=*==\n", preset)).toEqual([]);
+    },
+  );
+  it("a block that cannot interrupt a paragraph, in a tight item (strict)", async () => {
+    expect(await plain(">* + [\n>\n>   [^1]:\n", "strict")).toEqual([]);
+  });
+  it("a comment after a quote ending in a paragraph, in a tight item (strict)", async () => {
+    expect(
+      await plain(">>>+ ]\n>>>   >1\n>>>   >\n>>>   %%\n", "strict"),
+    ).toEqual([]);
+  });
+  it("leaves a tight item tight where the next block interrupts", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" })
+      .use(remarkStringify);
+    expect(String(processor.processSync("- a\n  - b\n"))).toBe("* a\n  * b\n");
+    expect(String(processor.processSync("* [^9]: orphan\n  [^1]: one\n"))).toBe(
+      "* [^9]: orphan\n  [^1]: one\n",
+    );
+  });
+});
