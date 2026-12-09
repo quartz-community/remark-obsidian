@@ -114,7 +114,17 @@ interface Shrunk extends Job {
   readonly minimal: string;
   /** `minimal` with every character that can be `a` made `a`, then shrunk again. */
   readonly general: string;
+  /** The shrink ran out of its time budget: `minimal` is the smallest form found by then. */
+  readonly capped?: true;
 }
+
+/**
+ * Seconds one (seed, kind) may shrink for. A form whose checks each take seconds (checked
+ * writing searching to its budget on every reduction that still fails) shrank for hours:
+ * `structure` seed 44660 with `sourceFallback: false` took a census shard past 150 minutes,
+ * at about 6 s a check and 13 characters a round.
+ */
+const SHRINK_SECONDS = Number(process.env.CENSUS_SHRINK_SECONDS ?? 600);
 
 /** Sweep `count` seeds from `from`, writing every failing seed and configuration. */
 async function sweepShard(
@@ -159,10 +169,23 @@ async function shrinkShard(
     // deterministic, so its answer is kept. It costs more since checked writing: a failing
     // candidate runs the writer's repair search.
     const answers = new Map<string, boolean>();
+    // Past the budget an unchecked candidate counts as passing, so every reduction loop and
+    // `generalize` end on their next pass without running another check.
+    const deadline = performance.now() + SHRINK_SECONDS * 1000;
+    let capped = false;
     const fails = async (candidate: string) => {
       const known = answers.get(candidate);
       if (known !== undefined) {
         return known;
+      }
+      if (performance.now() > deadline) {
+        if (!capped) {
+          capped = true;
+          process.stderr.write(
+            `[shrink] seed ${job.seed} (${job.config}, ${job.kind}) capped after ${SHRINK_SECONDS}s\n`,
+          );
+        }
+        return false;
       }
       let answer: boolean;
       try {
@@ -193,6 +216,7 @@ async function shrinkShard(
       ...job,
       minimal: markdown,
       general: await generalize(markdown, fails),
+      ...(capped ? { capped: true as const } : {}),
     });
   }
   fs.writeFileSync(out, JSON.stringify(results));
@@ -403,6 +427,12 @@ async function main() {
       fs.rmSync(file);
     }
     fs.rmSync(jobsPath);
+    const capped = shrunk.filter((finding) => finding.capped).length;
+    if (capped > 0) {
+      log(
+        `${capped} shrinks capped at ${SHRINK_SECONDS}s, their forms not minimal`,
+      );
+    }
     // Kept for `--merge`, which groups several runs' shrunk forms as one.
     fs.writeFileSync(path.join(out, "shrunk.json"), JSON.stringify(shrunk));
   }
