@@ -858,6 +858,19 @@ function lineEdits(
           text: `${text.slice(0, at)}${text.slice(at + 1)}`,
         });
       }
+      // A comment's closer on a line of its own, joined to the line above: the comment writer
+      // closes a body ending in `%` on its own line, but a body line of `%` runs closes at its
+      // first `%%` at the root and at its last inside a definition (`>[^3]:%%` / `>·····%%%%%`
+      // holds `⏎%%%`), so only the reader can say which spelling holds it (structure seeds
+      // 21972, 45200).
+      const closer = /^[ \t>]*%%(?=\n|$)/u.exec(text.slice(at + 1))?.[0];
+      if (closer && text[at - 1] === "%") {
+        out.push({
+          at,
+          character,
+          text: `${text.slice(0, at)}%%${text.slice(at + 1 + closer.length)}`,
+        });
+      }
       // A hard break written as a backslash, spelled instead as a bare line ending (which
       // `positionedBreaks` reads as the same break): the backslash can land inside a code span the
       // text around it forms (`[^`[]\` / `[^`]`, with `escapedLineBreaks`). Not as trailing
