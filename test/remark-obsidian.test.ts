@@ -7250,3 +7250,37 @@ describe("writer gaps the source fallback hid (census, sourceFallback off)", () 
     );
   });
 });
+
+describe("an HTML block keeping columns of indent in a list item (sourceFallback off)", () => {
+  const format = (md: string, options: RemarkObsidianOptions) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { ...options, sourceFallback: false })
+        .use(remarkStringify)
+        .processSync(md),
+    );
+  const holds = async (md: string, options: RemarkObsidianOptions) =>
+    expect(
+      await invariantViolations(md, { ...options, sourceFallback: false }),
+    ).toEqual([]);
+
+  it("is written under an empty marker at the column the reader strips (legacy)", async () => {
+    // `2)` / `····<a>` / `···>` holds `··<a>⏎·>`. Written from a four-wide item, the move under
+    // the marker took the value's own spaces for the item's (pool seed 308409).
+    const md = "2)\n    <a>\n   >\n";
+    expect(format(md, CONFIGS.legacy!)).toBe("2.\n    <a>\n   >\n");
+    await holds(md, CONFIGS.legacy!);
+    await holds(md, CONFIGS["all-off"]!);
+  });
+
+  it("stays the outer item's past a wider inner item (strict)", async () => {
+    // The HTML holds `··<a>` in the outer item; at the inner item's content column it was the
+    // inner item's, so the inner item is written wider (structure seed 69173).
+    const md = "-\n\t- 1. ~~~\n\t<a>\n";
+    const options = drawnOptions(69173);
+    expect(format(md, options)).toMatch(/^\* \*\s{3}1\. /u);
+    await holds(md, options);
+  });
+});
