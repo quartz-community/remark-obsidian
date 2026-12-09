@@ -6966,6 +6966,63 @@ describe("placing a literal autolink's text after a character beyond the BMP (st
   }, 40_000);
 });
 
+describe("a comment opening a later line of a quoted paragraph (strict)", () => {
+  // A multi-line comment opening a later line of a paragraph ends it (`x` / `%%` / `a%%a`,
+  // settled live). In a quote the text before it ends past the next line's markers, so the
+  // check that its line ending is the source's failed and the paragraph went on around the
+  // comment: `>>$` / `>>%%` / `a%%·` (`structure` seed 27727), which no spelling but the source's
+  // reads back so.
+  const shape = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { ...CONFIGS.strict!, parseComments: false });
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    let node = tree;
+    while (node.children?.[0]?.type === "blockquote") node = node.children[0];
+    return node.children.map((child: any) => child.type);
+  };
+  it.each([
+    ">>$\n>>%%\na%% \n",
+    "> x\n> %%\n> a%% \n",
+    "x\n%%\na%% \n",
+    // A literal web address before the line ending: GFM splits the text after it off without
+    // a position (`pool` seed 977773, `grammar` seed 678630).
+    "http://.p\n%%\na%% \n",
+    ">>http://.p\n>>%%\na%% \n",
+  ])("%j is a paragraph, then a comment", (md) => {
+    expect(shape(md)).toEqual(["paragraph", "comment"]);
+  });
+  it("hoists a comment opening the paragraph a later comment was split from", () => {
+    // Resumed past the piece before the split, its own multi-line comment stayed inline
+    // (`structure` seed 29347).
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { ...CONFIGS.strict!, parseComments: false });
+    const md = "[^3]:%%\n    a %%_\n    %%\n    ]%%]\n";
+    const tree = processor.runSync(processor.parse(md), md) as any;
+    expect(tree.children[0].children.map((child: any) => child.type)).toEqual([
+      "comment",
+      "paragraph",
+      "comment",
+      "paragraph",
+    ]);
+  });
+  it.each([
+    ">>$\n>>%%\na%% \n",
+    "http://.p\n%%\na%% \n",
+    ">>http://.p\n>>%%\n$%%a\n",
+  ])("formats %j without the source fallback", async (md) => {
+    expect(
+      await invariantViolations(md, {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe("a placeholder the attention encoder spells in an inline footnote", () => {
   // Inside an inline footnote a wikilink writes its brackets as placeholders until the note is
   // balanced. Upstream's attention encoder decides by the character after a closing marker, sees
