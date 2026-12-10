@@ -487,14 +487,17 @@ function search(
   const dropped = (respelling: Respelling, base: string) =>
     respelling.text.length === base.length - 1;
   for (const bothDropped of [true, false]) {
-    for (let a = 0; a < escapes.length && escapeLeft > 0; a += 1) {
-      const first = escapes[a]!;
+    // Nearest the first difference first, each with its nearest second: in document order the
+    // budget went on the escapes the writer added to a line above (`\_\*\*`), and the two `\*`
+    // on the next two lines were never dropped together (`_**` / `**===****{*` /
+    // `***==****==={**`, `strict`; pool seeds 193341, 889173).
+    for (const first of byDistance(escapes, point)) {
+      if (escapeLeft <= 0) break;
       if (bothDropped && !dropped(first, written)) continue;
       const shift = first.text.length - written.length;
-      for (const second of respellings(
-        first.text,
-        first.at + 2 + shift,
-        to + shift,
+      for (const second of byDistance(
+        respellings(first.text, first.at + 2 + shift, to + shift),
+        point + shift,
       )) {
         if (escapeLeft <= 0) break;
         if (first.text[second.at] !== "\\") continue;

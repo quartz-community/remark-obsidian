@@ -7593,3 +7593,15 @@ describe("an inline note's brackets around wikilinks and comments (sourceFallbac
     },
   );
 });
+
+describe("escape pairs nearest the first difference first (sourceFallback off)", () => {
+  it("drops two escapes below a line of the writer's own escapes", async () => {
+    // In document order the first line's escapes spent the budget (pool seeds 193341, 889173).
+    expect(
+      await invariantViolations("_**\n**===****{*\n***==****==={**\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
