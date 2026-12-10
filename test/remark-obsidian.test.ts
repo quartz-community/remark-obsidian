@@ -6278,43 +6278,21 @@ describe("night batch: a digit formula before another formula (strict)", () => {
   });
 });
 
-describe("night batch: the source's own spelling as the checked writer's last candidate (sourceFallback)", () => {
-  // Where no respelling reads back as the tree and the tree is the note as read, the blocks that
-  // differ are written as the note spelled them. Off, the plain writer's output stands. No known
-  // document needs it any more (the last writer gaps closed in the round after #115), so a
-  // handler broken on purpose stands in for a writer gap.
-  const broken = (options: Record<string, unknown>) =>
-    unified()
+describe("a writer gap is left as the writer wrote it (no source fallback)", () => {
+  // The source fallback, which wrote a block the writer could not spell as the note spelled it,
+  // is gone: every census seed formats with the writer alone. A handler broken on purpose stands
+  // in for a writer gap, and its output stands.
+  it("keeps the plain writer's output where no respelling reads back", () => {
+    const processor = unified()
       .use(remarkParse)
       .use(remarkGfm)
-      .use(remarkObsidian, { ...CONFIGS.strict!, ...options })
+      .use(remarkObsidian, CONFIGS.strict!)
       .use(remarkStringify, {
         handlers: { inlineMath: () => "BROKEN" } as never,
       });
-  const md = "para one\n\nan $x^2$ here\n\n- item\n";
-  it("writes only the blocks that differ as the source spelled them", () => {
-    expect(String(broken({}).processSync(md))).toBe(
-      "para one\n\nan $x^2$ here\n\n* item\n",
-    );
-  });
-  it("leaves the writer's output with sourceFallback off", () => {
-    expect(String(broken({ sourceFallback: false }).processSync(md))).toBe(
-      "para one\n\nan BROKEN here\n\n* item\n",
-    );
-  });
-  it("refuses the source for a block the consumer changed", () => {
-    // Per block: only the blocks it would replace must still read as their source does, so
-    // an edit elsewhere leaves it free there, and an edit inside one refuses it.
-    const processor = broken({});
-    const tree: any = processor.runSync(processor.parse(md), md);
-    tree.children[0].children[0].value = "para two";
-    expect(processor.stringify(tree)).toBe(
-      "para two\n\nan $x^2$ here\n\n* item\n",
-    );
-    tree.children[1].children[1].value = "y^2";
-    expect(processor.stringify(tree)).toBe(
-      "para two\n\nan BROKEN here\n\n* item\n",
-    );
+    expect(
+      String(processor.processSync("para one\n\nan $x^2$ here\n\n- item\n")),
+    ).toBe("para one\n\nan BROKEN here\n\n* item\n");
   });
 });
 
@@ -6332,7 +6310,6 @@ describe("night batch: a code info string holding a backtick goes behind tildes"
     expect(
       await invariantViolations(md, {
         ...CONFIGS[config]!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6356,7 +6333,6 @@ describe("night batch: a wikilink's brackets inside an inline footnote are balan
       expect(
         await invariantViolations(md, {
           ...CONFIGS[config]!,
-          sourceFallback: false,
         }),
         config,
       ).toEqual([]);
@@ -6371,7 +6347,6 @@ describe("night batch: a task box holding a line ending (strict)", () => {
     expect(
       await invariantViolations(md, {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6383,7 +6358,6 @@ describe("night batch: the lazy candidate at each quote marker boundary (strict)
     expect(
       await invariantViolations(">$\n\t>\np\n$\n", {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6396,7 +6370,6 @@ describe("night batch: a formula flip together with a lazy line (strict)", () =>
       expect(
         await invariantViolations(md, {
           ...CONFIGS.strict!,
-          sourceFallback: false,
         }),
       ).toEqual([]);
     },
@@ -6420,7 +6393,6 @@ describe("night batch: a definition's lazy tail is read through the reading pass
     expect(
       await invariantViolations(md, {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6434,7 +6406,6 @@ describe("night batch: a backslash break respelled as a bare line ending (escape
         bareFootnoteRefs: true,
         positionedBreaks: true,
         escapedLineBreaks: true,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6445,7 +6416,6 @@ describe("night batch: a list item's first content moved under its marker (stric
     expect(
       await invariantViolations("*\n   <!--\n   -\n", {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6460,7 +6430,6 @@ describe("night batch: a nested inline footnote's escaped brackets are its own",
       expect(
         await invariantViolations(md, {
           ...CONFIGS[config]!,
-          sourceFallback: false,
         }),
         config,
       ).toEqual([]);
@@ -6473,15 +6442,14 @@ describe("night batch: a list item's following lines move with its first content
     expect(
       await invariantViolations("2)\n   <a>\n   >\n", {
         ...CONFIGS.legacy!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
 });
 
-describe("night batch: the source fallback never undoes a consumer's edit", () => {
+describe("night batch: checked writing never undoes a consumer's edit", () => {
   // The key passes over `data` and list looseness; a block the writer cannot spell, edited in one
-  // of those, was written as the old source.
+  // of those, was once written as its old source (by the source fallback, since removed).
   const format = (
     md: string,
     options: RemarkObsidianOptions,
@@ -6515,8 +6483,7 @@ describe("night batch: the source fallback never undoes a consumer's edit", () =
     expect(out).toContain("[!]");
     expect(out).not.toContain("[?]");
   });
-  // A list whose formula a handler broken on purpose cannot write: no known block needs the
-  // fallback since the writer gaps closed.
+  // A list whose formula a handler broken on purpose cannot write.
   const brokenFormat = (md: string, edit: (tree: any) => void) => {
     const processor = unified()
       .use(remarkParse)
@@ -6539,12 +6506,9 @@ describe("night batch: the source fallback never undoes a consumer's edit", () =
     expect(out).not.toBe(listMd);
     expect(out).toContain("BROKEN");
   });
-  it("still writes an unedited block as its source", () => {
-    expect(brokenFormat(listMd, () => {})).toBe(listMd);
-  });
 });
 
-describe("writer gaps: formulas the writer spells itself (sourceFallback off)", () => {
+describe("writer gaps: formulas the writer spells itself", () => {
   // A whitespace formula over lines padded with tabs, a formula line that would underline
   // indented past it in the over-lines spelling, and a highlight's `=` guard leaving a formula's
   // value alone.
@@ -6556,13 +6520,12 @@ describe("writer gaps: formulas the writer spells itself (sourceFallback off)", 
     expect(
       await invariantViolations(md, {
         ...CONFIGS[config]!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
 });
 
-describe("writer gaps: pairs of the writer's own escapes (sourceFallback off)", () => {
+describe("writer gaps: pairs of the writer's own escapes", () => {
   it.each([
     ["*****{\n***{****{**\n", "strict"],
     ["# ~~[^[[[a|b\\]]]~~\t*![[]]*<mailto:a@e.test>\n", "quartz-strict"],
@@ -6570,7 +6533,6 @@ describe("writer gaps: pairs of the writer's own escapes (sourceFallback off)", 
     expect(
       await invariantViolations(md, {
         ...CONFIGS[config]!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6609,13 +6571,12 @@ describe("writer gaps: a callout's re-read body runs the comment passes (strict)
     expect(
       await invariantViolations(">[!a] ***\n    >%%\n, %%%\n", {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
 });
 
-describe("writer gaps: more of the checked writer's candidates (sourceFallback off)", () => {
+describe("writer gaps: more of the checked writer's candidates", () => {
   // A hard break spelled with two spaces where line endings break anyway; a padded `$$` formula
   // whose value opens or ends with `$`; a definition holding fenced code below a callout's title;
   // a whitespace line wider than the next line's indent (`legacy` keeps the item tight); a blank
@@ -6631,7 +6592,6 @@ describe("writer gaps: more of the checked writer's candidates (sourceFallback o
     expect(
       await invariantViolations(md, {
         ...CONFIGS[config]!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6642,7 +6602,6 @@ describe("writer gaps: more of the checked writer's candidates (sourceFallback o
       .use(remarkObsidian, {
         ...CONFIGS.strict!,
         positionedBreaks: false,
-        sourceFallback: false,
       })
       .use(remarkStringify);
     expect(String(processor.processSync("[^\\\n[^[ ]\n"))).not.toMatch(
@@ -6697,7 +6656,7 @@ describe("writer gaps: a callout body's text keeps its escape and its place (str
   });
 });
 
-describe("writer gaps: a run of escapes, and an alt text's `&` (sourceFallback off)", () => {
+describe("writer gaps: a run of escapes, and an alt text's `&`", () => {
   // A bare label's `]` run also closes the link's own brackets, so only its first escape stays;
   // and under `legacy` an alt text's bare `&` after the writer's own `&#x20;` read as a space.
   it.each([
@@ -6714,7 +6673,6 @@ describe("writer gaps: a run of escapes, and an alt text's `&` (sourceFallback o
     expect(
       await invariantViolations(md, {
         ...CONFIGS[config]!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6747,11 +6705,10 @@ describe("a callout title ends at its line with unplaced nodes below (strict)", 
   it.each([
     ">[!a] $\n\t-\n]$a\\@a.e\n",
     "> [!note] [link, <br> \\ $$y^2$$\t==mark\nmark==\n> [!note] https://e.test/p\n[^1]\t\n===\n",
-  ])("formats %j to the same reading (sourceFallback off)", async (md) => {
+  ])("formats %j to the same reading", async (md) => {
     expect(
       await invariantViolations(md, {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6778,11 +6735,11 @@ describe("a callout title's split never lands inside a code block (strict)", () 
   ])("%j keeps the code as written", (md) => {
     expect(codes(md)).toEqual(["", ">[!a]\n>*"]);
   });
-  it("formats to the same reading (sourceFallback off)", async () => {
+  it("formats to the same reading", async () => {
     expect(
       await invariantViolations(
         "[^1]:>>>[!a]\n    >>>2) ```\n    >>>```\n    >>>>[!a]\n    >>>>*\n",
-        { ...CONFIGS.strict!, sourceFallback: false },
+        { ...CONFIGS.strict! },
       ),
     ).toEqual([]);
   });
@@ -6830,17 +6787,16 @@ describe("a last-line `$$` as Obsidian reads it after a formula opened above (st
     "10.  $\n\t  $$\n\t$$\n",
     ">$$\n    $$\n>$$\n    $$\n",
     ">>2) 0. $\n>>        $$\n    $$\n",
-  ])("formats %j to the same reading (sourceFallback off)", async (md) => {
+  ])("formats %j to the same reading", async (md) => {
     expect(
       await invariantViolations(md, {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
 });
 
-describe("a code span over lines can be written on one line (sourceFallback off)", () => {
+describe("a code span over lines can be written on one line", () => {
   // The writer kept the line ending and dropped the continuation's indent, so its closing
   // ``` opened a fence. CommonMark renders a code span's line ending as a space.
   it.each(["strict", "legacy", "all-off", "quartz-strict"])(
@@ -6849,7 +6805,6 @@ describe("a code span over lines can be written on one line (sourceFallback off)
       expect(
         await invariantViolations(">>>:```\n~`a``\n>>>     ```\n", {
           ...CONFIGS[config]!,
-          sourceFallback: false,
         }),
       ).toEqual([]);
     },
@@ -6864,7 +6819,7 @@ describe("a code span over lines can be written on one line (sourceFallback off)
   });
 });
 
-describe("a blank line and a block back at the outer item's column (sourceFallback off)", () => {
+describe("a blank line and a block back at the outer item's column", () => {
   // `legacy` reads an HTML block after a tight item's nested list as the inner paragraph's lazy
   // line, and after a blank line at the written five columns as the inner item's. Only both
   // edits together, the block at the outer item's column, keep it the outer item's.
@@ -6872,7 +6827,6 @@ describe("a blank line and a block back at the outer item's column (sourceFallba
     expect(
       await invariantViolations("^[~~d\n--\n-\n    - ``\n    \n    <br>\n", {
         ...CONFIGS[config]!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -6920,11 +6874,10 @@ describe("a comment's closing tail inside a footnote definition or a quote (stri
       'paragraph "b"',
     ]);
   });
-  it("formats the writer-gap form to the same reading (sourceFallback off)", async () => {
+  it("formats the writer-gap form to the same reading", async () => {
     expect(
       await invariantViolations(">[^3]:%%\n>     %%%%%%%%\n>     %\n", {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -7016,11 +6969,10 @@ describe("a comment opening a later line of a quoted paragraph (strict)", () => 
     ">>$\n>>%%\na%% \n",
     "http://.p\n%%\na%% \n",
     ">>http://.p\n>>%%\n$%%a\n",
-  ])("formats %j without the source fallback", async (md) => {
+  ])("formats %j", async (md) => {
     expect(
       await invariantViolations(md, {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -7038,7 +6990,6 @@ describe("a placeholder the attention encoder spells in an inline footnote", () 
         await invariantViolations("^[*_*[[^]]]\n", {
           preset,
           checkedWriting: false,
-          sourceFallback: false,
         }),
       ).toEqual([]);
       const processor = unified()
@@ -7106,12 +7057,11 @@ describe("a callout title over two lazy lines ending in `===` (strict)", () => {
     ).toEqual(["footnote"]);
   });
   it.each([">[!a] ==.\n^\n===\n", ">[!a] ===\n!\n===\n"])(
-    "%j formats to the same tree without the source fallback",
+    "%j formats to the same tree",
     async (md) => {
       expect(
         await invariantViolations(md, {
           ...CONFIGS.strict!,
-          sourceFallback: false,
         }),
       ).toEqual([]);
     },
@@ -7132,7 +7082,7 @@ describe("checked writing reads a candidate's region before the whole text", () 
     const processor = unified()
       .use(remarkParse)
       .use(remarkGfm)
-      .use(remarkObsidian, { preset: "strict", sourceFallback: false })
+      .use(remarkObsidian, { preset: "strict" })
       .use(counter)
       .use(remarkStringify);
     const tree = processor.runSync(processor.parse(md), md);
@@ -7150,7 +7100,6 @@ describe("the plain writer spells what the checked writer used to repair", () =>
     invariantViolations(md, {
       preset,
       checkedWriting: false,
-      sourceFallback: false,
     });
   it.each(["legacy", "strict"] as const)(
     "a `!` before a wikilink in an inline footnote (%s)",
@@ -7187,20 +7136,18 @@ describe("the plain writer spells what the checked writer used to repair", () =>
   });
 });
 
-describe("writer gaps the source fallback hid (census, sourceFallback off)", () => {
+describe("writer gaps the source fallback hid (census)", () => {
   const format = (md: string, options: RemarkObsidianOptions) =>
     String(
       unified()
         .use(remarkParse)
         .use(remarkGfm)
-        .use(remarkObsidian, { ...options, sourceFallback: false })
+        .use(remarkObsidian, { ...options })
         .use(remarkStringify)
         .processSync(md),
     );
   const holds = async (md: string, options: RemarkObsidianOptions) =>
-    expect(
-      await invariantViolations(md, { ...options, sourceFallback: false }),
-    ).toEqual([]);
+    expect(await invariantViolations(md, { ...options })).toEqual([]);
 
   it.each([
     ["legacy", "==$2$*;*==\n"],
@@ -7254,20 +7201,18 @@ describe("writer gaps the source fallback hid (census, sourceFallback off)", () 
   });
 });
 
-describe("callouts and comments inside each other (census, sourceFallback off)", () => {
+describe("callouts and comments inside each other (census)", () => {
   const format = (md: string, options: RemarkObsidianOptions) =>
     String(
       unified()
         .use(remarkParse)
         .use(remarkGfm)
-        .use(remarkObsidian, { ...options, sourceFallback: false })
+        .use(remarkObsidian, { ...options })
         .use(remarkStringify)
         .processSync(md),
     );
   const holds = async (md: string, options: RemarkObsidianOptions) =>
-    expect(
-      await invariantViolations(md, { ...options, sourceFallback: false }),
-    ).toEqual([]);
+    expect(await invariantViolations(md, { ...options })).toEqual([]);
 
   it.each([
     [385182, ">[!a] %%\n    >[!a]\n^\n"],
@@ -7311,7 +7256,7 @@ describe("callouts and comments inside each other (census, sourceFallback off)",
   });
 });
 
-describe("a formula over lines resting on layout the tree does not keep (sourceFallback off)", () => {
+describe("a formula over lines resting on layout the tree does not keep", () => {
   // The reader keeps the source lines of a paragraph holding a formula over lines beside the tree,
   // and the checked writer offers them where its own spelling does not read
   // back, while the paragraph's content is the one read (`formula-spelling.ts`).
@@ -7319,12 +7264,10 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
     unified()
       .use(remarkParse)
       .use(remarkGfm)
-      .use(remarkObsidian, { ...options, sourceFallback: false })
+      .use(remarkObsidian, { ...options })
       .use(remarkStringify);
   const holds = async (md: string, options: RemarkObsidianOptions) =>
-    expect(
-      await invariantViolations(md, { ...options, sourceFallback: false }),
-    ).toEqual([]);
+    expect(await invariantViolations(md, { ...options })).toEqual([]);
 
   it.each([
     [
@@ -7392,20 +7335,18 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
   });
 });
 
-describe("an HTML block keeping columns of indent in a list item (sourceFallback off)", () => {
+describe("an HTML block keeping columns of indent in a list item", () => {
   const format = (md: string, options: RemarkObsidianOptions) =>
     String(
       unified()
         .use(remarkParse)
         .use(remarkGfm)
-        .use(remarkObsidian, { ...options, sourceFallback: false })
+        .use(remarkObsidian, { ...options })
         .use(remarkStringify)
         .processSync(md),
     );
   const holds = async (md: string, options: RemarkObsidianOptions) =>
-    expect(
-      await invariantViolations(md, { ...options, sourceFallback: false }),
-    ).toEqual([]);
+    expect(await invariantViolations(md, { ...options })).toEqual([]);
 
   it("is written under an empty marker at the column the reader strips (legacy)", async () => {
     // `2)` / `····<a>` / `···>` holds `··<a>⏎·>`. Written from a four-wide item, the move under
@@ -7426,7 +7367,7 @@ describe("an HTML block keeping columns of indent in a list item (sourceFallback
   });
 });
 
-describe("a comment body line of `%` runs in a quoted definition (sourceFallback off)", () => {
+describe("a comment body line of `%` runs in a quoted definition", () => {
   // The comment writer closes a body ending in `%` on a line of its own, whose `%%` then closed
   // the comment early. The run closes at its first `%%` at the root and at its last inside a
   // definition, so the checked writer asks the reader with the closer joined to the line above
@@ -7437,7 +7378,6 @@ describe("a comment body line of `%` runs in a quoted definition (sourceFallback
   ] as const)("seed %i", async (seed, md, config) => {
     const options: RemarkObsidianOptions = {
       ...(config === "drawn" ? drawnOptions(seed) : CONFIGS[config]!),
-      sourceFallback: false,
     };
     const out = String(
       unified()
@@ -7452,11 +7392,9 @@ describe("a comment body line of `%` runs in a quoted definition (sourceFallback
   });
 });
 
-describe("emphasis runs around highlights (sourceFallback off)", () => {
+describe("emphasis runs around highlights", () => {
   const holds = async (md: string, options: RemarkObsidianOptions) =>
-    expect(
-      await invariantViolations(md, { ...options, sourceFallback: false }),
-    ).toEqual([]);
+    expect(await invariantViolations(md, { ...options })).toEqual([]);
 
   it("drops two of the writer's escapes together (strict)", async () => {
     // Two `\*` the writer added split two star runs; each escape had two respellings, and the
@@ -7471,7 +7409,7 @@ describe("emphasis runs around highlights (sourceFallback off)", () => {
       unified()
         .use(remarkParse)
         .use(remarkGfm)
-        .use(remarkObsidian, { ...CONFIGS.legacy!, sourceFallback: false })
+        .use(remarkObsidian, { ...CONFIGS.legacy! })
         .use(remarkStringify)
         .processSync(md),
     );
@@ -7480,20 +7418,18 @@ describe("emphasis runs around highlights (sourceFallback off)", () => {
   });
 });
 
-describe("brackets and labels paired by their neighbours (sourceFallback off)", () => {
+describe("brackets and labels paired by their neighbours", () => {
   const format = (md: string, options: RemarkObsidianOptions) =>
     String(
       unified()
         .use(remarkParse)
         .use(remarkGfm)
-        .use(remarkObsidian, { ...options, sourceFallback: false })
+        .use(remarkObsidian, { ...options })
         .use(remarkStringify)
         .processSync(md),
     );
   const holds = async (md: string, options: RemarkObsidianOptions) =>
-    expect(
-      await invariantViolations(md, { ...options, sourceFallback: false }),
-    ).toEqual([]);
+    expect(await invariantViolations(md, { ...options })).toEqual([]);
 
   it.each(["legacy", "strict"] as const)(
     "a wikilink ending in a backslash inside an inline footnote keeps its space (%s)",
@@ -7522,37 +7458,35 @@ describe("brackets and labels paired by their neighbours (sourceFallback off)", 
   });
 });
 
-describe("the region pre-check and definitions outside the region (sourceFallback off)", () => {
+describe("the region pre-check and definitions outside the region", () => {
   it("reads a candidate whole where the text defines a label outside the region", async () => {
     // Read alone, the region's `[^3]` was text, and the repair was turned away (structure seed
     // 85297).
     expect(
       await invariantViolations(
         "[^3]:\n+ >\n>\n  >[^3]$\n$$$ |$\n>     $$\n1.\n",
-        { ...CONFIGS.strict!, sourceFallback: false },
+        { ...CONFIGS.strict! },
       ),
     ).toEqual([]);
   });
 });
 
 describe("an item's split and widened spellings come after the other line edits", () => {
-  it("still reaches one more space after a quote marker (sourceFallback off)", async () => {
+  it("still reaches one more space after a quote marker", async () => {
     // The item's own edits took the turns of the quote's (structure seed 85297).
     expect(
       await invariantViolations("+\n  >=  \n$\n$$$ |$\n  >     $$\n", {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
 });
 
-describe("what a removed comment leaves, written back (sourceFallback off)", () => {
+describe("what a removed comment leaves, written back", () => {
   const holds = async (md: string, seed: number) =>
     expect(
       await invariantViolations(md, {
         ...drawnOptions(seed),
-        sourceFallback: false,
       }),
     ).toEqual([]);
 
@@ -7568,11 +7502,9 @@ describe("what a removed comment leaves, written back (sourceFallback off)", () 
   });
 });
 
-describe("an inline note's brackets around wikilinks and comments (sourceFallback off)", () => {
+describe("an inline note's brackets around wikilinks and comments", () => {
   const holds = async (md: string, options: RemarkObsidianOptions) =>
-    expect(
-      await invariantViolations(md, { ...options, sourceFallback: false }),
-    ).toEqual([]);
+    expect(await invariantViolations(md, { ...options })).toEqual([]);
 
   it.each(["legacy", "strict"] as const)(
     "a target opening with `]` and ending in `\\` keeps the closer's step (%s)",
@@ -7599,13 +7531,12 @@ describe("an inline note's brackets around wikilinks and comments (sourceFallbac
   );
 });
 
-describe("escape pairs nearest the first difference first (sourceFallback off)", () => {
+describe("escape pairs nearest the first difference first", () => {
   it("drops two escapes below a line of the writer's own escapes", async () => {
     // In document order the first line's escapes spent the budget (pool seeds 193341, 889173).
     expect(
       await invariantViolations("_**\n**===****{*\n***==****==={**\n", {
         ...CONFIGS.strict!,
-        sourceFallback: false,
       }),
     ).toEqual([]);
   });
@@ -7652,9 +7583,9 @@ describe("a last-line `$$` closing a `$$` span opened midline (strict)", () => {
     },
   );
 
-  it("formats census seed 83044's form without the source fallback", async () => {
+  it("formats census seed 83044's form", async () => {
     const md = ">a\n>>2) ]$$  rk word\n>  $$";
-    const options = { ...CONFIGS.strict!, sourceFallback: false };
+    const options = { ...CONFIGS.strict! };
     expect(await invariantViolations(md, options)).toEqual([]);
   });
 
@@ -7669,7 +7600,7 @@ describe("a last-line `$$` closing a `$$` span opened midline (strict)", () => {
   });
 });
 
-describe("a `$$` formula's closer kept off a fence line (sourceFallback off)", () => {
+describe("a `$$` formula's closer kept off a fence line", () => {
   it("pads a strict formula holding a `$` whose last line is short whitespace", async () => {
     // Its closer, three columns in with a line after it, opened a math block; padded, it sits
     // four columns in, paragraph text in Obsidian and `strict` (structure seed 92504).
@@ -7679,7 +7610,6 @@ describe("a `$$` formula's closer kept off a fence line (sourceFallback off)", (
           " > > [!w]\n2$$\n>]\n  > [^2]: $ c \n    $$\n.",
           {
             ...CONFIGS[config]!,
-            sourceFallback: false,
           },
         ),
       ).toEqual([]);
@@ -7687,7 +7617,7 @@ describe("a `$$` formula's closer kept off a fence line (sourceFallback off)", (
   });
 });
 
-describe("an item widened over only its first following lines (sourceFallback off)", () => {
+describe("an item widened over only its first following lines", () => {
   it("keeps the outer item's HTML below a quote of the inner item", async () => {
     // The quote's closing fence moves with the inner item, the HTML stays the outer item's
     // (structure seed 69173).
@@ -7695,9 +7625,124 @@ describe("an item widened over only its first following lines (sourceFallback of
       expect(
         await invariantViolations("-\n\t- >1. ~~~\n\t<a>\n", {
           ...CONFIGS[config]!,
-          sourceFallback: false,
         }),
       ).toEqual([]);
     }
+  });
+});
+
+describe("writer gaps the source fallback hid on spec examples and the referee", () => {
+  // The last documents only the source fallback formatted, found by fingerprinting the corpus,
+  // spec and referee before removing it: the census reaches none of them.
+  const format = (md: string, config: string) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, CONFIGS[config]!)
+        .use(remarkStringify)
+        .processSync(md),
+    );
+  it.each([
+    [
+      '![foo *bar*]\n\n[foo *bar*]: train.jpg "train & tracks"\n',
+      "![foo *bar*]\n",
+    ],
+    [
+      '![foo *bar*][]\n\n[foo *bar*]: train.jpg "train & tracks"\n',
+      "![foo *bar*][]\n",
+    ],
+    ['![*foo* bar][]\n\n[*foo* bar]: /url "title"\n', "![*foo* bar][]\n"],
+    [
+      "[Foo*bar\\]]:my_(url) 'title (with parens)'\n\n[Foo*bar\\]]\n",
+      "\n[Foo*bar\\]]\n",
+    ],
+  ])(
+    "keeps the form of a shortcut or collapsed reference in %j",
+    (md, kept) => {
+      for (const config of ["strict", "legacy"]) {
+        expect(format(md, config), config).toContain(kept);
+      }
+    },
+  );
+  it("writes an edited reference's text in full", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS.strict!)
+      .use(remarkStringify);
+    const md = '![foo *bar*]\n\n[foo *bar*]: train.jpg "t"\n';
+    const tree: any = processor.runSync(processor.parse(md), md);
+    visit(tree, "imageReference", (node: any) => {
+      node.alt = "other";
+    });
+    expect(String(processor.stringify(tree))).toContain("![other][foo *bar*]");
+  });
+  it("keeps a task's HTML block's opening spaces after the box (legacy)", async () => {
+    const md =
+      "- [ ]  <!--\n\t[^2]: amet <!-- c [^x] --> lv[^1]!\n       -->\n";
+    expect(format(md, "legacy")).toMatch(/^\* \[ \] {2}<!--/u);
+    expect(await invariantViolations(md, CONFIGS.legacy!)).toEqual([]);
+  });
+});
+
+describe("census seeds the source fallback hid (pool 79252, 841292; structure 15425)", () => {
+  // The full census on the removal found three `quartz-strict` seeds formatting changed the
+  // words of, each failing on `main` with the fallback off.
+  const tree = (md: string, config: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS[config]!);
+    const strip = (node: any): any => {
+      const { position, data, ...rest } = node;
+      if (rest.children) rest.children = rest.children.map(strip);
+      return rest;
+    };
+    return strip(processor.runSync(processor.parse(md), md)).children;
+  };
+  it("reads an escaped `[` before an inline footnote as text, as legacy does", () => {
+    const want = [
+      {
+        type: "paragraph",
+        children: [
+          { type: "text", value: "[" },
+          { type: "footnote", children: [{ type: "text", value: "x" }] },
+        ],
+      },
+    ];
+    for (const config of ["legacy", "strict", "quartz-strict"]) {
+      expect(tree("\\[^[x]", config), config).toEqual(want);
+    }
+    // Control: an escaped backslash leaves the `[` the opener.
+    expect(tree("\\\\[^[x]", "quartz-strict")[0].children[1].type).toBe(
+      "footnoteReference",
+    );
+  });
+  it.each([
+    "+@b.m>\no\\+@c.m>~[^[[^[x]",
+    ".>\n[^Ω]:\no\\+@r.e.>[[^[[]]",
+    "[^`]```\n    ```",
+    "[^`]``~~d~~```",
+    // A fence as long as a run in the label pairs with it (grammar seed 13955).
+    "[^``]`e`",
+  ])("formats %j keeping its words (quartz-strict)", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+  it("widens a code span after a label holding a backtick without the checked writer (quartz-strict)", () => {
+    const out = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, {
+          ...CONFIGS["quartz-strict"]!,
+          checkedWriting: false,
+        })
+        .use(remarkStringify)
+        .processSync("[^`] ``x``\n"),
+    );
+    expect(out).toContain("``x``");
   });
 });

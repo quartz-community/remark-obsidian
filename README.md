@@ -118,7 +118,6 @@ over the preset's value for it.
 | `escapedLineBreaks`       | off                                   | write a `break` back as a trailing backslash rather than a newline, for a chain without `remark-breaks`                                                                                                                                                                            |
 | `bomOffsets`              | off                                   | count a leading byte order mark in positions, so an offset indexes the parsed string; off, they match Obsidian's cache, which leaves it out                                                                                                                                        |
 | `checkedWriting`          | on                                    | when formatting, read the output back and respell a character or two where it would not read as the tree; output that already reads right is unchanged                                                                                                                             |
-| `sourceFallback`          | on                                    | with `checkedWriting`, where no respelling reads back as the tree and the note is formatted as read, write the blocks that differ as the note spelled them; off measures the writer alone                                                                                          |
 
 ## Reading without a processor
 

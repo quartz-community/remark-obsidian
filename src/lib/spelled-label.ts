@@ -60,3 +60,54 @@ function lastLabelBefore(source: string, end: number): string | undefined {
   }
   return undefined;
 }
+
+/** A shortcut or collapsed reference's label as written, with what it read as then. */
+export interface ReferenceForm {
+  readonly raw: string;
+  readonly label: string;
+  readonly content: string;
+}
+
+/**
+ * Each shortcut or collapsed reference's label as the source spelled it, for the writer, beside
+ * the tree as `spelledLabels` is. Upstream writes such a reference in full once its text,
+ * written, differs from its label: `![foo *bar*]` over `[foo *bar*]: train.jpg` came back
+ * `![foo bar][foo *bar*]` and `[Foo*bar\]]` `[Foo\*bar\]][Foo*bar\]]`, a full reference
+ * (spec examples `images/573`, `576`, `585`, `589` and `link-reference-definitions/194`, under
+ * both presets). Its text was read from the label, so the label as written is a spelling of
+ * both, for as long as neither changed.
+ */
+export const referenceForms = new WeakMap<Node, ReferenceForm>();
+
+/** What a reference's text reads as, positions and `data` aside: an image's alt, a link's children. */
+export function referenceContent(node: Node): string {
+  const reference = node as Node & { alt?: string | null; children?: Node[] };
+  if (node.type === "imageReference") return reference.alt ?? "";
+  return JSON.stringify(reference.children ?? [], (key, value: unknown) =>
+    key === "position" || key === "data" ? undefined : value,
+  );
+}
+
+export function recordReferenceForms(tree: Root, source: string): void {
+  visit(tree, (node: Node) => {
+    if (node.type !== "linkReference" && node.type !== "imageReference") {
+      return;
+    }
+    const reference = node as Node & {
+      label?: string | null;
+      referenceType?: string;
+    };
+    if (reference.referenceType === "full" || !reference.label) return;
+    const start = node.position?.start?.offset;
+    if (start === undefined) return;
+    const open = node.type === "imageReference" ? start + 1 : start;
+    if (node.type === "imageReference" && source[start] !== "!") return;
+    const raw = labelAt(source, open);
+    if (raw === undefined || /[\r\n]/u.test(raw)) return;
+    referenceForms.set(node, {
+      raw,
+      label: reference.label,
+      content: referenceContent(node),
+    });
+  });
+}

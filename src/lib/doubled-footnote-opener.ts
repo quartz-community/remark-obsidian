@@ -66,6 +66,12 @@ export function doubledFootnoteOpenerTransform(
 
       const openAt = prevEnd - 1;
       if (source[openAt] !== "[" || source[openAt + 1] !== "^") continue;
+      // An escaped `[` opens nothing: `\[^[x]` is a `[` and an inline footnote, as `legacy`
+      // reads it (and as `&#91;^[x]` already read). Taken as the opener, it dissolved the note
+      // into undefined text under `strict` and made a reference of `[x` with bare references on.
+      let slashes = 0;
+      while (source[openAt - 1 - slashes] === "\\") slashes++;
+      if (slashes % 2 === 1) continue;
 
       const labelFrom = openAt + 2;
       const closeAt = source.indexOf("]", labelFrom);

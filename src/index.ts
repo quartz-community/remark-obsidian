@@ -18,7 +18,10 @@ import { doubledFootnoteOpenerTransform } from "./lib/doubled-footnote-opener.js
 import { definitionNestedLabelTransform } from "./lib/definition-nested-label.js";
 import { definitionMathAbsorbTransform } from "./lib/definition-math-absorb.js";
 import { definitionEndBeforeLabelTransform } from "./lib/definition-end-before-label.js";
-import { spelledLabelTransform } from "./lib/spelled-label.js";
+import {
+  recordReferenceForms,
+  spelledLabelTransform,
+} from "./lib/spelled-label.js";
 import { tagAgainstTextTransform } from "./lib/tag-against-text.js";
 import { colourMarkerTagTransform } from "./lib/colour-marker.js";
 import { wikilinkAfterLabelTransform } from "./lib/wikilink-after-label.js";
@@ -306,16 +309,6 @@ export interface RemarkObsidianOptions {
    * plain writer's output.
    */
   checkedWriting?: boolean;
-  /**
-   * With `checkedWriting`, where no respelling reads back as the tree and the tree was read from a
-   * known text and left as read, write the blocks that differ as that text spelled them: what the
-   * reader made of them once, it makes again.
-   *
-   * On by default, so formatting an unchanged note never changes what it says. Off, the plain
-   * output stands there, which is what measures the writer itself (the census and forms tools
-   * can turn it off to see the spellings the writer still lacks).
-   */
-  sourceFallback?: boolean;
 }
 
 /**
@@ -371,7 +364,6 @@ const defaultOptions: RemarkObsidianFlags = {
   escapedLineBreaks: false,
   bomOffsets: false,
   checkedWriting: true,
-  sourceFallback: true,
 };
 
 /**
@@ -1036,7 +1028,6 @@ export default function remarkObsidian(
                   }
                 },
                 opts.comments && !opts.keepComments ? "%%%%" : undefined,
-                opts.sourceFallback ? source : undefined,
                 opts.positionedBreaks,
                 (written, nodes) => {
                   for (const node of nodes) spelledParagraphs.add(node);
@@ -1183,6 +1174,7 @@ export default function remarkObsidian(
     self.parser = (document: string) => {
       const tree = parseLegacy8(document, opts);
       if (opts.math) recordFormulaSpellings(tree, document);
+      recordReferenceForms(tree, document);
       sources.set(tree, document);
       return tree;
     };
@@ -1720,6 +1712,7 @@ export default function remarkObsidian(
     finishing = true;
     try {
       finish(tree, file);
+      recordReferenceForms(tree, String(file));
     } finally {
       finishing = false;
     }
