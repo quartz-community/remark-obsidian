@@ -2932,7 +2932,9 @@ describe("wikilink whitespace", () => {
   it("trims the inner text as a whole", () => {
     expect(parts("[[  Note  #^id  ]]\n")).toEqual(["Note  |^id|"]);
     expect(parts("[[a#  h  ]]\n")).toEqual(["a|  h|"]);
-    expect(parts("[[  a  |  b  ]]\n")).toEqual(["a  ||  b"]);
+    // Except the part an alias follows, whose end is trimmed too: `[[  a  |  b  ]]` links to
+    // `a` (recorded, 1.15.0).
+    expect(parts("[[  a  |  b  ]]\n")).toEqual(["a||  b"]);
   });
 
   /** A lone path is both first and last, so it is trimmed at both ends. */
@@ -7745,4 +7747,86 @@ describe("census seeds the source fallback hid (pool 79252, 841292; structure 15
     );
     expect(out).toContain("``x``");
   });
+});
+
+describe("a wikilink target before its alias, as Obsidian resolves it", () => {
+  // The nightly differential fuzz: Obsidian trims the whitespace ending the part an alias follows,
+  // and does not split a target of whitespace alone (recorded, 1.15.0).
+  const links = (md: string, preset: "legacy" | "strict") => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset });
+    const out: { path: string; heading: string; alias: string }[] = [];
+    visit(
+      processor.runSync(processor.parse(md), md),
+      "wikilink",
+      (node: any) => {
+        out.push({ path: node.path, heading: node.heading, alias: node.alias });
+      },
+    );
+    return out;
+  };
+
+  it.each(["legacy", "strict"] as const)(
+    "%s: trims the part the alias follows",
+    (preset) => {
+      expect(links("[[a | b]]", preset)).toEqual([
+        { path: "a", heading: "", alias: " b" },
+      ]);
+      expect(links("[[a#h | b]]", preset)).toEqual([
+        { path: "a", heading: "h", alias: " b" },
+      ]);
+      expect(links("[[a # h | b]]", preset)).toEqual([
+        { path: "a ", heading: " h", alias: " b" },
+      ]);
+      expect(links("[[a　|b]]", preset)).toEqual([
+        { path: "a", heading: "", alias: "b" },
+      ]);
+      expect(links("![[i.png | 100]]", preset)).toEqual([
+        { path: "i.png", heading: "", alias: " 100" },
+      ]);
+      // Controls: without an alias, and an alias's own whitespace.
+      expect(links("[[a|b ]]", preset)).toEqual([
+        { path: "a", heading: "", alias: "b" },
+      ]);
+    },
+  );
+
+  it.each(["legacy", "strict"] as const)(
+    "%s: a target of whitespace alone takes the body",
+    (preset) => {
+      expect(links("[[ |y]]", preset)).toEqual([
+        { path: "|y", heading: "", alias: "" },
+      ]);
+      expect(links("[[  | y]]", preset)).toEqual([
+        { path: "| y", heading: "", alias: "" },
+      ]);
+      expect(links("[[ |y]]", preset)).toEqual([
+        { path: "|y", heading: "", alias: "" },
+      ]);
+      // Controls: an empty target with a heading marker or an escaped pipe keeps the alias.
+      expect(links("[[#|a]]", preset)).toEqual([
+        { path: "", heading: "", alias: "a" },
+      ]);
+      expect(links("[[ #h|a]]", preset)).toEqual([
+        { path: "", heading: "h", alias: "a" },
+      ]);
+    },
+  );
+
+  it.each(Object.keys(CONFIGS))(
+    "%s: formats each to a fixed point that reads the same",
+    async (config) => {
+      for (const md of [
+        "[[a | b]]\n",
+        "[[a#h |b]]\n",
+        "[[ |y]]\n",
+        "![[i.png | 100]]\n",
+        "[[a |b]]\n",
+      ]) {
+        expect(await invariantViolations(md, CONFIGS[config]!)).toEqual([]);
+      }
+    },
+  );
 });

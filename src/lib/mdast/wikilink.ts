@@ -1,7 +1,9 @@
 import type { Extension } from "mdast-util-from-markdown";
 import {
+  beforeAlias,
   dropClosingBackslash,
   resolveTarget,
+  whitespaceTarget,
   spelledTarget,
 } from "../wikilink-target.js";
 
@@ -107,7 +109,13 @@ export function wikilinkFromMarkdown(): Extension {
     exit: {
       wikilink(token) {
         const node = this.stack[this.stack.length - 1] as any;
-        trimParts(node, partsOf(node));
+        const found = partsOf(node);
+        if (found.alias && whitespaceTarget(node.path, found.heading)) {
+          node.path = `${node.path}|${node.alias}`;
+          node.alias = "";
+          found.alias = false;
+        }
+        trimParts(node, found);
         const written = node.path;
         const writtenHeading = node.heading;
 
@@ -131,6 +139,10 @@ export function wikilinkFromMarkdown(): Extension {
         // (found by `fuzz/charclass-sweep.ts`). `value` keeps what the author typed.
         node.path = resolveTarget(node.path);
         node.heading = resolveTarget(node.heading);
+        if (found.alias) {
+          if (found.heading) node.heading = beforeAlias(node.heading);
+          else node.path = beforeAlias(node.path);
+        }
         const spelled = spelledTarget(written, writtenHeading, node);
         if (spelled) node.data = { ...node.data, ...spelled };
 
