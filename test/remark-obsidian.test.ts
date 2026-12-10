@@ -7257,9 +7257,9 @@ describe("callouts and comments inside each other (census)", () => {
 });
 
 describe("a formula over lines resting on layout the tree does not keep", () => {
-  // The reader keeps the source lines of a paragraph holding a formula over lines beside the tree,
-  // and the checked writer offers them where its own spelling does not read
-  // back, while the paragraph's content is the one read (`formula-spelling.ts`).
+  // These once read back only through the source lines the reader kept beside the tree (#131's
+  // `formula-spelling.ts`). The writer's own spellings hold them now, so that record is gone and
+  // these stay as pins.
   const processorFor = (options: RemarkObsidianOptions) =>
     unified()
       .use(remarkParse)
@@ -7270,39 +7270,21 @@ describe("a formula over lines resting on layout the tree does not keep", () => 
     expect(await invariantViolations(md, { ...options })).toEqual([]);
 
   it.each([
-    [
-      "strict",
-      "[^3]:\n[\n>[^3]$\n$$$ |$\n>     $$\n1.\n",
-      ">[^3]$\n$$$ |$\n>     $$\n",
-      false,
-    ],
-    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n", ">>2$$\na\n", false],
-    [
-      77200,
-      "1. a\n.\n10.  $$\n\t.  $$\nb\n\t$$\n",
-      "10.  $$\n\t.  $$\nb\n\t$$\n",
-      false,
-    ],
-    [
-      76891,
-      "1. arent\n10.  $$\n\t10  $$\n    `\n\t$$\n",
-      "10.  $$\n\t10  $$\n",
-      false,
-    ],
-  ] as const)("%s: %j keeps its lines", async (config, md, kept, mustKeep) => {
+    ["strict", "[^3]:\n[\n>[^3]$\n$$$ |$\n>     $$\n1.\n"],
+    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n"],
+    [77200, "1. a\n.\n10.  $$\n\t.  $$\nb\n\t$$\n"],
+    [76891, "1. arent\n10.  $$\n\t10  $$\n    `\n\t$$\n"],
+  ] as const)("%s: %j formats to what it reads", async (config, md) => {
     // Lazy lines, a tab's column, an ordered item's width and a last-line `$$` decide these
     // formulas (structure seeds 85297, 92504, 77200; pool seeds 77200, 76891).
     const options =
       typeof config === "number"
         ? drawnOptions(config)
         : ({ ...CONFIGS[config]! } as RemarkObsidianOptions);
-    // The two pool seeds also read back through a wider item, a line edit tried before the
-    // recorded lines (#132), and seed 85297 through a blank line and one more space after a
-    // `>`, once the region pre-check reads past the definition above it. Seed 92504 reads back
+    // The two pool seeds read back through a wider item (#132), and seed 85297 through a blank
+    // line and one more space after a `>`, once the region pre-check reads past the definition
+    // above it. Seed 92504 reads back
     // as the plain writer writes it since a last-line `$$` closes the display span it opened.
-    if (mustKeep) {
-      expect(String(processorFor(options).processSync(md))).toContain(kept);
-    }
     await holds(md, options);
   });
 
