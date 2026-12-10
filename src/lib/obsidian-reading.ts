@@ -547,9 +547,10 @@ function detect(
         if (lazy.length > 0) keepsLazyLines.add(node);
       }
     }
-    // After rule 7, whose lazy lines give the opener a line after it (`> $$` / `lazy`), and not
-    // for the `$$` closing a span a paragraph line opened (`> tail $$` / `> x` / `> $$`).
-    // And for a definition's last line inside a list item: `1. [^a]: $` / `········$$` holds
+    // After rule 7, whose lazy lines give the opener a line after it (`> $$` / `lazy`). A `$$`
+    // closing a span a paragraph line opened (`> tail $$` / `> x` / `> $$`) is a block only with
+    // a line after it in its container; on the container's last line it is that paragraph's
+    // text and closes the span as display math (`closing`). And for a definition's last line inside a list item: `1. [^a]: $` / `········$$` holds
     // `\n` and text `$`, as `legacy` reads it, where at root the definition's `$$` is a block
     // under both presets (11 `pool` census seeds).
     // Only a definition opening its item: one under a paragraph (`- a$$` / `  [^a]:$$`) is that
@@ -567,8 +568,7 @@ function detect(
         parent.type === "blockquote" ||
         parent.type === "listItem" ||
         itemDefinition) &&
-      !keepsLazyLines.has(node) &&
-      !closesSpanAbove(node, parent, index, source)
+      !keepsLazyLines.has(node)
     ) {
       edits.push(
         ...lastLineMathOpener(
@@ -579,6 +579,7 @@ function detect(
           index,
           parse,
           itemDefinition ? (item as Parent) : parent,
+          closesSpanAbove(node, parent, index, source),
         ),
       );
     }
@@ -919,9 +920,9 @@ function visitText(node: Node, onText: (value: string) => void): void {
  * (recorded on 1.15.0). A line inside the container after it, even an empty `>`, makes the block:
  * `> $$` / `>` and root `$$` / blank are math. remark-math 3 asks the opener for a line feed in
  * the container's own content, whose last line has none. micromark opens an empty block there,
- * so the `$$` is neutralized and the line read as text. Exactly two dollars: a longer run
- * (`> $$$$`) is unprobed, and read as text it joins the inline math above it
- * (`> $x^2` / `> $$$$`), which the writer cannot keep (2 seeds of the million-seed census).
+ * so the `$$` is neutralized and the line read as text. Two or three dollars: four (`> $$$$`)
+ * are unprobed, and read as text they join the inline math above them (`> $x^2` / `> $$$$`),
+ * which the writer could not keep (2 seeds of the million-seed census).
  */
 function lastLineMathOpener(
   node: Node,
@@ -932,6 +933,8 @@ function lastLineMathOpener(
   parse: (markdown: string) => Root,
   /** The container whose last line counts: the item holding a definition, else `parent`. */
   host: Parent = parent,
+  /** It closes a `$$` span the paragraph straight above opened (`closesSpanAbove`). */
+  closing = false,
 ): Edit[] {
   const position = node.position;
   if (!position || position.start.offset === undefined) return [];
@@ -945,10 +948,15 @@ function lastLineMathOpener(
   const start = position.start.offset - (lines.starts[line - 1] ?? 0);
   // Text after the `$$` too: `$` / `$$a` closes the formula on its first `$` and leaves `$a` as
   // text, as `legacy` reads it (1.15.0, live), where micromark opened a block holding `a`. Not
-  // with another `$` on the line, which is unprobed.
-  if (!/^\$\$[^$\r\n]*$/u.test((lines.text[line - 1] ?? "").slice(start))) {
-    return [];
-  }
+  // with another `$` on the line, which is unprobed. Three dollars with nothing after them are
+  // text too, closing what is open and leaving the rest: `> x$$` / `> a` / `> $$$` holds `\na\n`
+  // and then `$`, `> x$` / `> a` / `> $$$` `\na\n` and then `$$` (live, `legacy` agreeing). Not
+  // four, unprobed: `$$$$` is an empty formula, which a stand-in cannot open.
+  const rest = (lines.text[line - 1] ?? "").slice(start);
+  const run =
+    /^\$\$(?=[^$\r\n]*$)/u.exec(rest)?.[0] ??
+    /^\$\$\$(?=[ \t]*$)/u.exec(rest)?.[0];
+  if (run === undefined) return [];
   // The note's last line, past which no line ending stands, or the container's.
   let hostEnd =
     host.position === undefined
@@ -1031,8 +1039,36 @@ function lastLineMathOpener(
   }
   const openAbove = (region.join("\n").match(/\$\$/gu)?.length ?? 0) % 2 === 1;
   const following = (lines.text[line] ?? "").trim() !== "";
+  // Whether a `$$` above follows text on its line, its container markers aside: every probe's
+  // span opened so. One opened by a `$$` alone on its line (`+····$$` / `·····Prose` /
+  // `········$$`) is a block in `legacy`, which the stand-in made paragraph text
+  // (`fuzz-20261003.json#1753`), micromark having read its first lines as a paragraph.
+  const midline = region.some((text) =>
+    /\S[ \t]*\$\$/u.test(
+      text.replace(/^[ \t>]*(?:(?:[*+-]|\d{1,9}[.)])[ \t]+)?/u, ""),
+    ),
+  );
+  // Closing a span the paragraph above opened midline, the stand-in closes it as two dollars
+  // would, stepping over a `$` inside: `> x$$` / `> a$` / `> $$` holds `\na$\n` and
+  // `> x$$$` / `> a` / `> $$` `$\na\n` (1.15.0, live, `legacy` agreeing on 720 probes), where the
+  // block micromark opened left `x$` and a formula of `\na`. Unprobed with a lazy line above it
+  // or a line after it, which keep the block.
+  if (closing) {
+    if (lazyAbove || following || !midline) return [];
+    return [...run].map((_, at) => ({
+      kind: "neutralize" as const,
+      offset: position.start.offset! + at,
+      as: CLOSING_DOLLAR,
+    }));
+  }
+  // A `$$` left open above is closed by the stand-in too, now that it closes either width:
+  // `> > 2$$` / `> > ]` / `> > [^1]:2$·` / `> >    $$` holds `\n]\n[^1]:2$·\n···` (1.15.0, live),
+  // the label line being the paragraph's text only after a later round (rule 1). Not with a
+  // line following, where only the first `$` would be the stand-in, and only a span opened
+  // mid-line.
+  const openSpan = (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || openAbove;
   const as =
-    (above.match(/\$\$/gu)?.length ?? 0) % 2 === 1 || openAbove || lazyAbove
+    lazyAbove || (openSpan && (following || !midline))
       ? undefined
       : CLOSING_DOLLAR;
   // With a line following, only the first `$` closes: `>$` / `>$$` / `····a$` holds `\n` and
@@ -1065,11 +1101,11 @@ function lastLineMathOpener(
   const first = following && !endsLazyRun ? undefined : as;
   return [
     { kind: "neutralize", offset: position.start.offset, as: first },
-    {
-      kind: "neutralize",
-      offset: position.start.offset + 1,
+    ...[...run.slice(1)].map((_, at) => ({
+      kind: "neutralize" as const,
+      offset: position.start.offset! + 1 + at,
       as: following ? undefined : first,
-    },
+    })),
   ];
 }
 
@@ -1100,11 +1136,30 @@ function closesSpanAbove(
   // formula: `1. [ ] $$` / `···$` / `···$$` holds `$` and a formula of `\n` above the `$$`, no
   // `$$` in any text, and `legacy` reads one display formula of `$` (census examples, strict).
   // Runs of exactly two unescaped dollars, as the span's own fences are.
-  const { start, end } = before.position ?? {};
+  // A quote or list item ending in that paragraph too, where the `$$` line is lazy: Obsidian
+  // continues the paragraph over it when it is the note's last line, `> x$$` / `> a$` / `$$`
+  // holding `\na$` (1.15.0, live, `legacy` agreeing), and micromark ended the container there.
+  let last: Node | undefined = before;
+  while (
+    last &&
+    (last.type === "blockquote" ||
+      last.type === "list" ||
+      last.type === "listItem")
+  ) {
+    last = (last as Parent).children.at(-1);
+  }
+  if (
+    last?.type !== "paragraph" ||
+    !last.position ||
+    endLine(last.position.end) !== endLine(before.position!.end)
+  ) {
+    return false;
+  }
+  const { start, end } = last.position ?? {};
   if (start?.offset === undefined || end?.offset === undefined) return false;
   const raw = source.slice(start.offset, end.offset);
   const fences = raw.match(/(?<![\\$])\$\$(?!\$)/gu)?.length ?? 0;
-  return before.type === "paragraph" && fences % 2 === 1;
+  return fences % 2 === 1;
 }
 
 const FLOW_PARENTS = new Set([

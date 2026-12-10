@@ -751,7 +751,11 @@ describe("remark-obsidian", () => {
       expect(findNodes(quoted, "emphasis").length).toBe(1);
       expect(findNodes(quoted, "wikilink").length).toBe(1);
       expect(findNodes(quoted, "tag").length).toBe(1);
-      expect(findNodes(quoted, "math").map((n) => n.value)).toEqual(["x"]);
+      // On the quote's last line the closing `$$` is the paragraph's text, so the formula is
+      // display math inside it, as `legacy` and Obsidian read it.
+      expect(findNodes(quoted, "inlineMath").map((n) => n.value)).toEqual([
+        "x",
+      ]);
     });
 
     it("renders the formula it opens, under both presets", async () => {
@@ -5410,7 +5414,6 @@ describe("checked writing (checkedWriting)", () => {
   it.each([
     ["quartz-strict", "**~*a*_*\n"],
     ["quartz-strict", "[^`]*``*\n"],
-    ["quartz-strict", "*\t ^$$\n\t$$`\n"],
     ["all-off", "-\n - `\n  \n >\n"],
   ] as const)(
     "%s %j: keeps it, and only with the check",
@@ -7330,7 +7333,7 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
       ">[^3]$\n$$$ |$\n>     $$\n",
       false,
     ],
-    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n", ">>2$$\na\n", true],
+    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n", ">>2$$\na\n", false],
     [
       77200,
       "1. a\n.\n10.  $$\n\t.  $$\nb\n\t$$\n",
@@ -7352,23 +7355,24 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
         : ({ ...CONFIGS[config]! } as RemarkObsidianOptions);
     // The two pool seeds also read back through a wider item, a line edit tried before the
     // recorded lines (#132), and seed 85297 through a blank line and one more space after a
-    // `>`, once the region pre-check reads past the definition above it; only seed 92504 must
-    // keep the source's own.
+    // `>`, once the region pre-check reads past the definition above it. Seed 92504 reads back
+    // as the plain writer writes it since a last-line `$$` closes the display span it opened.
     if (mustKeep) {
       expect(String(processorFor(options).processSync(md))).toContain(kept);
     }
     await holds(md, options);
   });
 
-  it("writes the lines only while the paragraph is unchanged", () => {
+  it("writes seed 92504's formula as the plain writer does, edited or not", () => {
     const processor = processorFor({ preset: "strict" });
     const md = ">>2$$\na\n        x2$  em wo\n    $$\n";
     const tree = processor.runSync(processor.parse(md), md) as any;
-    // Written as spelled where the plain spelling does not read back: the source's lines.
+    // The source's lines were the only spelling that read back while a last-line `$$` closed a
+    // `$$` span as one `$`; it closes the span whole now, so the writer's own spelling does.
     expect(String(processor.stringify(tree))).toBe(
-      md.replace(/\n$/u, "") + "\n",
+      "> > 2$$a\n> >         x2$  em wo\n> >    $$\n",
     );
-    // An edit to the formula leaves the record stale, and the writer's own spelling stands.
+    // An edit to the formula is written by the same rules.
     visit(tree, "inlineMath", (node: any) => {
       node.value = "a";
     });
@@ -7602,6 +7606,54 @@ describe("escape pairs nearest the first difference first (sourceFallback off)",
         ...CONFIGS.strict!,
         sourceFallback: false,
       }),
+    ).toEqual([]);
+  });
+});
+
+describe("a last-line `$$` closing a `$$` span opened midline (strict)", () => {
+  // On its container's last line a bare `$$` holds no block, so it is the paragraph's text and
+  // closes what the paragraph left open, as two dollars there would: a `$$` span as display
+  // math, stepping over a `$` inside. Asked of 1.15.0 over 720 probes (openers `x$`, `x$$`,
+  // `x$$$`, `x $$`, `$$x`; closers `$$`, `  $$`, `$$$`; root, quoted and lazy; last line or
+  // not; with and without a final line ending), where `legacy` agreed on all 720 and `strict`
+  // on 578. Formula values are compared trimmed: their edge line endings are a separate gap.
+  const formulas = (md: string, preset: "legacy" | "strict") => {
+    const found: string[] = [];
+    visit(processWithGfm(md, { preset }) as any, (node: any) => {
+      if (node.type === "math" || node.type === "inlineMath") {
+        found.push(`${node.type}:${String(node.value).trim()}`);
+      }
+    });
+    return found;
+  };
+
+  it.each([
+    "> x$$\n> a$\n> $$\n",
+    "> x$$$\n> a\n> $$\n",
+    "> x$$\n> a\n> $$$\n",
+    "> x$\n> a\n> $$$\n",
+    "> x$$\n> a$$b\n> $$$\n",
+    "x$$\na$\n$$",
+    "> x$$\n> a$\n$$",
+    " > > [!wng]\n> > 2$$\n> > ]\n> > [^1]:2$ \n> >    $$\n",
+  ])("reads %j as legacy and Obsidian do", (md) => {
+    expect(formulas(md, "strict")).toEqual(formulas(md, "legacy"));
+  });
+
+  it.each(["> x$$\n> a$\n> $$\n> b\n", "x$$\na$\n$$\n", "> x$\n> a$\n> $$\n"])(
+    "leaves %j as it was (controls)",
+    (md) => {
+      expect(formulas(md, "strict")).toEqual(formulas(md, "legacy"));
+    },
+  );
+
+  it("needs no checked writing for a form it repaired before", async () => {
+    // `*⇥ ^$$` / `⇥$$` and a backtick: the writer's own spelling now reads back.
+    const md = "*\t ^$$\n\t$$`\n";
+    const options = CONFIGS["quartz-strict"]!;
+    expect(await invariantViolations(md, options)).toEqual([]);
+    expect(
+      await invariantViolations(md, { ...options, checkedWriting: false }),
     ).toEqual([]);
   });
 });
