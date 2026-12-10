@@ -7686,3 +7686,18 @@ describe("a `$$` formula's closer kept off a fence line (sourceFallback off)", (
     }
   });
 });
+
+describe("an item widened over only its first following lines (sourceFallback off)", () => {
+  it("keeps the outer item's HTML below a quote of the inner item", async () => {
+    // The quote's closing fence moves with the inner item, the HTML stays the outer item's
+    // (structure seed 69173).
+    for (const config of ["strict", "quartz-strict"]) {
+      expect(
+        await invariantViolations("-\n\t- >1. ~~~\n\t<a>\n", {
+          ...CONFIGS[config]!,
+          sourceFallback: false,
+        }),
+      ).toEqual([]);
+    }
+  });
+});

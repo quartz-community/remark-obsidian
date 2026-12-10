@@ -1148,28 +1148,40 @@ function lineEdits(
       for (const column of columns) {
         const insertAt = at + column;
         const lineEnd = text.indexOf("\n", insertAt);
+        const widened = new Set<string>();
         for (const extra of ["  ", " "]) {
-          for (const inclusive of [true, false]) {
+          // Or only the first few of those lines: a block of the inner item over lines at the
+          // column, then one of the outer item at the same column (`-` / `⇥- >1. ~~~` / `⇥<a>`,
+          // `strict`: the quote's closing fence moves with the inner item, the HTML stays the
+          // outer's; structure seed 69173).
+          for (const [inclusive, limit] of [
+            [true, Infinity],
+            [false, Infinity],
+            [true, 1],
+            [true, 2],
+            [true, 3],
+          ] as const) {
             let rest = lineEnd === -1 ? "" : text.slice(lineEnd);
             let moving = true;
+            let moved = 0;
             rest = rest.replace(/\n([^\n]*)/gu, (whole, line: string) => {
               const lead = /^ */u.exec(line)![0].length;
               if (
                 moving &&
+                moved < limit &&
                 line !== "" &&
                 (inclusive ? lead >= column : lead > column)
               ) {
+                moved += 1;
                 return `\n${extra}${line}`;
               }
               if (line !== "") moving = false;
               return whole;
             });
-            out.push({
-              at: insertAt,
-              character,
-              text: `${text.slice(0, insertAt)}${extra}${text.slice(insertAt, lineEnd === -1 ? text.length : lineEnd)}${rest}`,
-              late: true,
-            });
+            const edited = `${text.slice(0, insertAt)}${extra}${text.slice(insertAt, lineEnd === -1 ? text.length : lineEnd)}${rest}`;
+            if (widened.has(edited)) continue;
+            widened.add(edited);
+            out.push({ at: insertAt, character, text: edited, late: true });
           }
         }
       }
