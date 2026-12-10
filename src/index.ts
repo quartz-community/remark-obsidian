@@ -490,6 +490,22 @@ function displayAwareMathToMarkdown(
     ) {
       return `$$ ${value} $$`;
     }
+    // Padded where its last line holds one to three columns of whitespace, as one holding no `$`
+    // is below, for a `strict` formula holding a `$` but no `$$`, which a single `$` cannot
+    // close: unpadded, `2$$]` / `[^2]: $ c` / `   $$` / `.` put the closer three columns in with
+    // a line after it, a block fence in Obsidian and `strict` alike (1.15.0, live; the source's
+    // closer was a lazy line four columns in, paragraph text). Structure seed 92504.
+    if (
+      strict &&
+      fence === "$$" &&
+      /[\r\n]/u.test(value) &&
+      value.includes("$") &&
+      !value.includes("$$") &&
+      value.trim() !== "" &&
+      /(?:\r\n?|\n)[ \t]{1,3}$/u.test(value)
+    ) {
+      return `$$ ${value} $$`;
+    }
     if (escapedFenceOnly(value, fence)) return fence + value + fence;
     // A formula ending in a backslash would escape its own closer: `$$ \ $$` holds `\`, and
     // written `$$\$$` it read back as `$` and text (about 60 seeds of the million-seed

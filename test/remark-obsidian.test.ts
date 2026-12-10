@@ -7368,9 +7368,10 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
     const md = ">>2$$\na\n        x2$  em wo\n    $$\n";
     const tree = processor.runSync(processor.parse(md), md) as any;
     // The source's lines were the only spelling that read back while a last-line `$$` closed a
-    // `$$` span as one `$`; it closes the span whole now, so the writer's own spelling does.
+    // `$$` span as one `$`; it closes the span whole now, so the writer's own spelling does,
+    // padded so its closer sits four columns in.
     expect(String(processor.stringify(tree))).toBe(
-      "> > 2$$a\n> >         x2$  em wo\n> >    $$\n",
+      "> > 2$$ a\n> >         x2$  em wo\n> >     $$\n",
     );
     // An edit to the formula is written by the same rules.
     visit(tree, "inlineMath", (node: any) => {
@@ -7655,5 +7656,23 @@ describe("a last-line `$$` closing a `$$` span opened midline (strict)", () => {
     expect(
       await invariantViolations(md, { ...options, checkedWriting: false }),
     ).toEqual([]);
+  });
+});
+
+describe("a `$$` formula's closer kept off a fence line (sourceFallback off)", () => {
+  it("pads a strict formula holding a `$` whose last line is short whitespace", async () => {
+    // Its closer, three columns in with a line after it, opened a math block; padded, it sits
+    // four columns in, paragraph text in Obsidian and `strict` (structure seed 92504).
+    for (const config of ["strict", "quartz-strict"]) {
+      expect(
+        await invariantViolations(
+          " > > [!w]\n2$$\n>]\n  > [^2]: $ c \n    $$\n.",
+          {
+            ...CONFIGS[config]!,
+            sourceFallback: false,
+          },
+        ),
+      ).toEqual([]);
+    }
   });
 });
