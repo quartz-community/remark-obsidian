@@ -111,6 +111,12 @@ export function balanceBrackets(content: string, countCode = false): string {
   // unescaped backtick left the content as it was (`^[[[\]]]`a`]`, a wikilink before code:
   // mutant census seeds). An escaped backtick opens no code span (`[[[[]]]\`](u)`).
   const inCode = codeUnits(units);
+  // A wikilink's target is written as spelled: its brackets count, but rewriting one changes
+  // the target (`^[[[[[]]]][[\] ]]]` lost the backslash of target `\]`, structure seed 34013).
+  // So is a comment's body, written verbatim (`^[[[]] %%[\]%%]` lost the comment's backslash,
+  // structure seed 34013).
+  const inLink = linkUnits(units);
+  for (const index of commentUnits(units)) inLink.add(index);
   let open = 0;
   /** Escaped `[` not yet given a partner, earliest first. */
   const escapedOpeners: number[] = [];
@@ -122,23 +128,56 @@ export function balanceBrackets(content: string, countCode = false): string {
     // target's backslash counts for nothing (`[[\]]` opens two and closes one).
     if (unit === WIKILINK_CLOSE && units[index - 1] === "\\") continue;
     if (unit === "[" || unit === WIKILINK_OPEN) open++;
-    else if (unit === "\\[" && !fixed) escapedOpeners.push(index);
+    else if (unit === "\\[" && !fixed && !inLink.has(index))
+      escapedOpeners.push(index);
     else if (unit === "]" || unit === WIKILINK_CLOSE) {
       if (open > 0) open--;
       // An escaped `[` before it is its partner, as the source wrote it: `[![[]]]` holds text
       // `[` and an embed of `]`, written `\\[![[]]]`.
       else if (escapedOpeners.length > 0) units[escapedOpeners.shift()!] = "[";
       // A wikilink's own bracket is never escaped.
-      else if (!fixed && unit === "]") units[index] = "\\]";
+      else if (!fixed && !inLink.has(index) && unit === "]")
+        units[index] = "\\]";
     }
   }
   for (let index = units.length - 1; index >= 0 && open > 0; index--) {
-    if (units[index] === "\\]" && !inCode.has(index)) {
+    if (units[index] === "\\]" && !inCode.has(index) && !inLink.has(index)) {
       units[index] = "]";
       open--;
     }
   }
   return units.join("");
+}
+
+/** The indices of `units` between a wikilink's opening and closing placeholders. */
+function linkUnits(units: readonly string[]): Set<number> {
+  const inside = new Set<number>();
+  let depth = 0;
+  for (let index = 0; index < units.length; index++) {
+    if (units[index] === WIKILINK_OPEN) depth++;
+    else if (units[index] === WIKILINK_CLOSE) depth = Math.max(0, depth - 1);
+    else if (depth > 0) inside.add(index);
+  }
+  return inside;
+}
+
+/** The indices of `units` inside a `%%` comment, its markers included. A `%` the writer
+ * escaped is a unit of its own (`\%`), so an unescaped pair is a comment's. */
+function commentUnits(units: readonly string[]): Set<number> {
+  const inside = new Set<number>();
+  let start = -1;
+  for (let index = 0; index + 1 < units.length; index++) {
+    if (units[index] !== "%" || units[index + 1] !== "%") continue;
+    if (start < 0) {
+      start = index;
+      index++;
+    } else {
+      for (let at = start; at <= index + 1; at++) inside.add(at);
+      start = -1;
+      index++;
+    }
+  }
+  return inside;
 }
 
 /** The indices of `units` inside code spans, backtick runs included, as CommonMark pairs them. */

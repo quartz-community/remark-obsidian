@@ -7511,3 +7511,34 @@ describe("brackets and labels paired by their neighbours (sourceFallback off)", 
     await holds(md, options);
   });
 });
+
+describe("an inline note's brackets around wikilinks and comments (sourceFallback off)", () => {
+  const holds = async (md: string, options: RemarkObsidianOptions) =>
+    expect(
+      await invariantViolations(md, { ...options, sourceFallback: false }),
+    ).toEqual([]);
+
+  it.each(["legacy", "strict"] as const)(
+    "a target opening with `]` and ending in `\\` keeps the closer's step (%s)",
+    async (preset) => {
+      // The space before the closer left the note one `]` short (mutant seed 119066).
+      await holds("^[[[]\\]]]\n", CONFIGS[preset]!);
+    },
+  );
+
+  it.each(["legacy", "strict"] as const)(
+    "a wikilink target's escaped bracket is never rewritten (%s)",
+    async (preset) => {
+      // The balancer turned target `\]` into `]` (structure seed 34013).
+      await holds("^[[[[[]]]][[\\] ]]]\n", CONFIGS[preset]!);
+    },
+  );
+
+  it.each(["legacy", "strict"] as const)(
+    "a comment's escaped bracket is never rewritten (%s)",
+    async (preset) => {
+      // The balancer turned the comment's `\]` into `]` (structure seed 34013).
+      await holds("^[[[[[]]]][[]] %%[\\]%%[[]]]]\n", CONFIGS[preset]!);
+    },
+  );
+});
