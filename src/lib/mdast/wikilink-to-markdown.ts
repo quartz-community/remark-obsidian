@@ -12,6 +12,26 @@ import {
   WIKILINK_OPEN,
 } from "./inline-footnote-to-markdown.js";
 
+/** Whether an inline note's bracket scan, stepping over a `\` and the character after it,
+ * steps over the first `]` of a closer written straight after `body`: an odd run of `\`. */
+function closerStepped(body: string): boolean {
+  let run = 0;
+  while (body[body.length - 1 - run] === "\\") run += 1;
+  return run % 2 === 1;
+}
+
+/** Opening brackets less closing ones in `body`, as an inline note's scan counts them. */
+function noteBalance(body: string): number {
+  let balance = 0;
+  for (let index = 0; index < body.length; index += 1) {
+    const character = body[index];
+    if (character === "\\") index += 1;
+    else if (character === "[") balance += 1;
+    else if (character === "]") balance -= 1;
+  }
+  return balance;
+}
+
 export function wikilinkToMarkdown(
   options: { readonly legacy?: boolean } = {},
 ): Options {
@@ -95,9 +115,12 @@ export function wikilinkToMarkdown(
         // And inside a note, one ending in a backslash: the note's bracket scan steps over `\]`,
         // so `^[[[\]]]` never closed its note. `[[\·]]` links to `\` too, trailing whitespace
         // trimmed (structure seed 34013, both presets).
+        // Only where the body's own brackets balance as that scan counts them: `^[[[]\]]]`
+        // (target `]\`, written `[[ ]\]]`) needs the step, its `]` taking the place of the
+        // closer's first (mutant seed 119066).
         const tail =
           (body.length > 1 && body.endsWith("]")) ||
-          (inNote && body.endsWith("\\"))
+          (inNote && closerStepped(body) && noteBalance(body) === 0)
             ? " "
             : "";
         const written = `${prefix}${open}${lead}${body}${tail}${close}`;
