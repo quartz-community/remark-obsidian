@@ -7636,6 +7636,10 @@ describe("a last-line `$$` closing a `$$` span opened midline (strict)", () => {
     "x$$\na$\n$$",
     "> x$$\n> a$\n$$",
     " > > [!wng]\n> > 2$$\n> > ]\n> > [^1]:2$ \n> >    $$\n",
+    // A blank `>` line above the inner quote ends no span inside it: census seed 83044 wrote
+    // `>a` / `>>2) ]$$ x` / `>  $$` so, and read it back as a paragraph and a block.
+    "> a\n>\n> > 2\\) ]$$ x\n> > $$\n",
+    ">a\n>>2) ]$$  x\n>  $$",
   ])("reads %j as legacy and Obsidian do", (md) => {
     expect(formulas(md, "strict")).toEqual(formulas(md, "legacy"));
   });
@@ -7646,6 +7650,12 @@ describe("a last-line `$$` closing a `$$` span opened midline (strict)", () => {
       expect(formulas(md, "strict")).toEqual(formulas(md, "legacy"));
     },
   );
+
+  it("formats census seed 83044's form without the source fallback", async () => {
+    const md = ">a\n>>2) ]$$  rk word\n>  $$";
+    const options = { ...CONFIGS.strict!, sourceFallback: false };
+    expect(await invariantViolations(md, options)).toEqual([]);
+  });
 
   it("needs no checked writing for a form it repaired before", async () => {
     // `*⇥ ^$$` / `⇥$$` and a backtick: the writer's own spelling now reads back.

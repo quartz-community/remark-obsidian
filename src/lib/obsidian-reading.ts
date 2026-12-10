@@ -1016,8 +1016,21 @@ function lastLineMathOpener(
     // A blank line, or a quote line holding nothing at the `$$` line's own depth. One at
     // another depth is lazy (`>>>>$` / `····>` / `>>>>]` / `>>>>$$` / `$$`, a block in
     // Obsidian: a census seed of round 6).
+    // A quote line holding only markers, fewer than this line's, is blank in the outer quote
+    // and ends the inner one, so it bounds the region too: the writer's `> a` / `>` /
+    // `> > 2\) ]$$ x` / `> > $$` reads as `>a` / `>>2) ]$$ x` / `>  $$` does (census seed
+    // 83044, sourceFallback off). `····>` holds no marker, so it stays lazy.
     if (text.trim() === "") break;
     if (/^[ \t>]*$/u.test(text) && lead(text) === ownLead) break;
+    const blankLead = lead(text);
+    if (
+      blankLead !== "" &&
+      /^[ \t>]*$/u.test(text) &&
+      text.replace(/^(?: {0,3}> ?)+/u, "").trim() === "" &&
+      ownLead.startsWith(blankLead)
+    ) {
+      break;
+    }
     region.push(text);
     // A deeper line above is not lazy: the `$$` line is the inner quote's lazy line, and
     // Obsidian closes on its first `$` (`>>$` / `>$$`, `>>>$` / `>$$`, `>>a $x` / `>$$`, live).
