@@ -7512,6 +7512,27 @@ describe("brackets and labels paired by their neighbours (sourceFallback off)", 
   });
 });
 
+describe("what a removed comment leaves, written back (sourceFallback off)", () => {
+  const holds = async (md: string, seed: number) =>
+    expect(
+      await invariantViolations(md, {
+        ...drawnOptions(seed),
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+
+  it("tries a separator near the difference even where code fences fill the region", async () => {
+    // The fences' backticks took every turn before the `~` (structure seed 83120).
+    await holds(">[!a] %%%%~~~~~\n>>```\n>```\n    [[#`\n", 83120);
+  });
+
+  it("writes a backslash before a space as read when more text follows", async () => {
+    // `\·` and `a` side by side read back as one text, written without the escape (structure
+    // seed 36134).
+    await holds("\\ %%%%a%%%%#a\n", 36134);
+  });
+});
+
 describe("an inline note's brackets around wikilinks and comments (sourceFallback off)", () => {
   const holds = async (md: string, options: RemarkObsidianOptions) =>
     expect(
