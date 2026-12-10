@@ -24,6 +24,24 @@ import { flippedAttention } from "./attention-to-markdown.js";
  */
 export const widenedOnly = new Set<Node>();
 
+/**
+ * The lengths of the backtick runs in the labels of footnote references before `node` in
+ * `parent`: a code span's fence as long as one of them pairs with it (`[^``]` then `` `e` ``
+ * written with a fence of two).
+ */
+function labelRuns(node: InlineCode, parent: Parents | undefined): Set<number> {
+  const runs = new Set<number>();
+  const siblings = (parent as { children?: Node[] } | undefined)?.children;
+  if (!siblings) return runs;
+  for (const sibling of siblings) {
+    if (sibling === node) break;
+    if (sibling.type !== "footnoteReference") continue;
+    const label = String((sibling as { label?: unknown }).label ?? "");
+    for (const run of label.match(/`+/gu) ?? []) runs.add(run.length);
+  }
+  return runs;
+}
+
 export function respelledToMarkdown(options: {
   readonly strict: boolean;
 }): Options {
@@ -72,6 +90,7 @@ export function respelledToMarkdown(options: {
     state: State,
   ) => {
     let written = defaultHandlers.inlineCode(node, parent, state);
+    const runs = options.strict ? labelRuns(node, parent) : new Set<number>();
     const overLines = /[\r\n]/u.test(node.value);
     if (flippedAttention.has(node) && overLines && !widenedOnly.has(node)) {
       // A code span over lines, written on one: CommonMark renders its line endings as spaces
@@ -83,11 +102,17 @@ export function respelledToMarkdown(options: {
         parent,
         state,
       );
-    } else if (flippedAttention.has(node)) {
+    } else if (flippedAttention.has(node) || runs.size > 0) {
+      // Also unflipped after a footnote label holding a backtick, under `strict`: a fence of one
+      // pairs with the label's (`[^\`code`]` then `` `x` ``, structure seed 15425, where the
+      // checked writer's flip found it only past its read budget in a long note).
       const fence = /^`+/u.exec(written)?.[0].length ?? 1;
       const inner = written.slice(fence, written.length - fence);
       let sequence = "`".repeat(fence + 1);
-      while (new RegExp(`(^|[^\`])${sequence}([^\`]|$)`, "u").test(inner)) {
+      while (
+        runs.has(sequence.length) ||
+        new RegExp(`(^|[^\`])${sequence}([^\`]|$)`, "u").test(inner)
+      ) {
         sequence += "`";
       }
       written = `${sequence}${inner}${sequence}`;

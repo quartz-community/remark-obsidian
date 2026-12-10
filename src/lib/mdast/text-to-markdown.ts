@@ -234,10 +234,19 @@ export function textToMarkdown(
         // A character reference closes nothing.
         if (!legacy && bareRefs && written.includes("\\`")) {
           let back = siblingsOf.indexOf(node as never) - 1;
-          // Back over breaks and text, which the parse may split anywhere (`]` / `` `] ``).
+          // Back over breaks and text, which the parse may split anywhere (`]` / `` `] ``), and
+          // over anything else holding no backtick that is not code (`[^`]``~~d~~```, structure
+          // seed 15425: the strikethrough stopped the walk, and the later text's escaped
+          // backticks closed the label's code span).
+          const holds = (sibling: unknown) =>
+            JSON.stringify(sibling).includes("`");
           while (
             siblingsOf[back]?.type === "break" ||
-            siblingsOf[back]?.type === "text"
+            siblingsOf[back]?.type === "text" ||
+            (siblingsOf[back] !== undefined &&
+              siblingsOf[back]!.type !== "footnoteReference" &&
+              siblingsOf[back]!.type !== "inlineCode" &&
+              !holds(siblingsOf[back]))
           ) {
             back -= 1;
           }
@@ -246,7 +255,8 @@ export function textToMarkdown(
           // Only where no backtick follows in the paragraph: `[^`[]\`[^`[]` closes the label's
           // code span at the escaped one, which the reference pass rebuilds, while
           // `&#x60;` let it pair with the next label's backtick (round 13's first census, about
-          // 400 `pool` seeds). Any node after it that holds one, in any field, or code, counts.
+          // 400 `pool` seeds). Any node after it that holds one, in any field, or code, counts --
+          // but a later text's escaped backticks are written as references by this same rule.
           const own = siblingsOf.indexOf(node as never);
           if (
             before?.type === "footnoteReference" &&
@@ -255,8 +265,10 @@ export function textToMarkdown(
               .slice(own + 1)
               .some(
                 (sibling) =>
-                  JSON.stringify(sibling).includes("`") ||
-                  JSON.stringify(sibling).includes('"inlineCode"'),
+                  sibling.type !== "text" &&
+                  sibling.type !== "break" &&
+                  (holds(sibling) ||
+                    JSON.stringify(sibling).includes('"inlineCode"')),
               )
           ) {
             written = written.replace(/(?<!\\)((?:\\\\)*)\\`/gu, "$1&#x60;");

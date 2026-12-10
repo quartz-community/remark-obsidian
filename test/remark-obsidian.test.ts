@@ -7723,9 +7723,26 @@ describe("census seeds the source fallback hid (pool 79252, 841292; structure 15
     "+@b.m>\no\\+@c.m>~[^[[^[x]",
     ".>\n[^Ω]:\no\\+@r.e.>[[^[[]]",
     "[^`]```\n    ```",
+    "[^`]``~~d~~```",
+    // A fence as long as a run in the label pairs with it (grammar seed 13955).
+    "[^``]`e`",
   ])("formats %j keeping its words (quartz-strict)", async (md) => {
     expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
       [],
     );
+  });
+  it("widens a code span after a label holding a backtick without the checked writer (quartz-strict)", () => {
+    const out = String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, {
+          ...CONFIGS["quartz-strict"]!,
+          checkedWriting: false,
+        })
+        .use(remarkStringify)
+        .processSync("[^`] ``x``\n"),
+    );
+    expect(out).toContain("``x``");
   });
 });
