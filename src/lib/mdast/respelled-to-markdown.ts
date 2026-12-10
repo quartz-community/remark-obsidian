@@ -1,5 +1,6 @@
 import type { Delete, InlineCode, Parents } from "mdast";
 import type { Handle, Info, Options, State } from "mdast-util-to-markdown";
+import type { Node } from "unist";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import { flippedAttention } from "./attention-to-markdown.js";
 
@@ -15,6 +16,14 @@ import { flippedAttention } from "./attention-to-markdown.js";
  *   reference then the code ` `, was written with a fence of one, which pairs with the label's
  *   backticks.
  */
+/**
+ * Code spans over lines the checked writer asks for widened but NOT joined: its flip writes such
+ * a span on one line, and this is the other spelling. After a bare label holding a backtick
+ * (``[^`]`` / `····```), the joined span's fence of one pairs with the label's; widened over
+ * lines it reads back. Widening the joined one instead broke the join's own cases.
+ */
+export const widenedOnly = new Set<Node>();
+
 export function respelledToMarkdown(options: {
   readonly strict: boolean;
 }): Options {
@@ -63,7 +72,8 @@ export function respelledToMarkdown(options: {
     state: State,
   ) => {
     let written = defaultHandlers.inlineCode(node, parent, state);
-    if (flippedAttention.has(node) && /[\r\n]/u.test(node.value)) {
+    const overLines = /[\r\n]/u.test(node.value);
+    if (flippedAttention.has(node) && overLines && !widenedOnly.has(node)) {
       // A code span over lines, written on one: CommonMark renders its line endings as spaces
       // (6.1), and both presets read them so. Written over lines, the next line loses the
       // indent the source kept, and ``` there opens a fence: `>>>:```` / `~`a``` /

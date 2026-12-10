@@ -2,6 +2,7 @@ import type { Node, Parent } from "unist";
 
 import { shapeOf, wordsOf } from "./shape.js";
 import { hasSpelling } from "./formula-spelling.js";
+import { widenedOnly } from "./respelled-to-markdown.js";
 
 /**
  * The writer's output held to the tree it wrote: re-read it, and where it does not read back as
@@ -562,6 +563,20 @@ function search(
       const text = rewrite([node]);
       if (text !== undefined && text !== written && accepts(text)) return text;
       if (text !== undefined && text !== written) flipped.push(text);
+      if (
+        node.type === "inlineCode" &&
+        /[\r\n]/u.test(String((node as { value?: unknown }).value))
+      ) {
+        // A code span over lines also widened in place, not joined (`respelled-to-markdown.ts`).
+        widenedOnly.add(node);
+        try {
+          const wide = rewrite([node]);
+          if (wide !== undefined && wide !== written && accepts(wide))
+            return wide;
+        } finally {
+          widenedOnly.delete(node);
+        }
+      }
     }
     // A flip and a lazy line together: a formula spelled over lines inside a quote reads as the
     // source did only where some of its lines go without their markers (`>$` / `>$$` / `$`, the

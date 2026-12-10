@@ -7685,3 +7685,47 @@ describe("writer gaps the source fallback hid on spec examples and the referee",
     expect(await invariantViolations(md, CONFIGS.legacy!)).toEqual([]);
   });
 });
+
+describe("census seeds the source fallback hid (pool 79252, 841292; structure 15425)", () => {
+  // The full census on the removal found three `quartz-strict` seeds formatting changed the
+  // words of, each failing on `main` with the fallback off.
+  const tree = (md: string, config: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, CONFIGS[config]!);
+    const strip = (node: any): any => {
+      const { position, data, ...rest } = node;
+      if (rest.children) rest.children = rest.children.map(strip);
+      return rest;
+    };
+    return strip(processor.runSync(processor.parse(md), md)).children;
+  };
+  it("reads an escaped `[` before an inline footnote as text, as legacy does", () => {
+    const want = [
+      {
+        type: "paragraph",
+        children: [
+          { type: "text", value: "[" },
+          { type: "footnote", children: [{ type: "text", value: "x" }] },
+        ],
+      },
+    ];
+    for (const config of ["legacy", "strict", "quartz-strict"]) {
+      expect(tree("\\[^[x]", config), config).toEqual(want);
+    }
+    // Control: an escaped backslash leaves the `[` the opener.
+    expect(tree("\\\\[^[x]", "quartz-strict")[0].children[1].type).toBe(
+      "footnoteReference",
+    );
+  });
+  it.each([
+    "+@b.m>\no\\+@c.m>~[^[[^[x]",
+    ".>\n[^Ω]:\no\\+@r.e.>[[^[[]]",
+    "[^`]```\n    ```",
+  ])("formats %j keeping its words (quartz-strict)", async (md) => {
+    expect(await invariantViolations(md, CONFIGS["quartz-strict"]!)).toEqual(
+      [],
+    );
+  });
+});
