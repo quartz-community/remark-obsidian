@@ -38,6 +38,8 @@ const SINGLES = 32;
 const FIRST_OF_PAIR = 12;
 const PAIRS = 64;
 const LINE_EDITS = 48;
+/** Line edits that rarely repair, tried after the rest: an item's content split or widened. */
+const LATE_EDITS = 48;
 const ESCAPE_PAIRS = 32;
 const ESCAPE_RUNS = 24;
 const HARD_BREAKS = 16;
@@ -62,6 +64,8 @@ interface Respelling {
   at: number;
   character: string;
   text: string;
+  /** Tried only after the other line edits, under a budget of its own (`LATE_EDITS`). */
+  late?: true;
 }
 
 /**
@@ -226,6 +230,20 @@ function regionOf(want: Node, got: Node, length: number): [number, number] {
   return [from, Math.min(length, to + 1)];
 }
 
+/** Whether `tree` holds a link or footnote definition starting outside `[from, to)`. */
+function definesOutsideOf(tree: Node, from: number, to: number): boolean {
+  const stack: Node[] = [tree];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.type === "definition" || node.type === "footnoteDefinition") {
+      const start = node.position?.start.offset;
+      if (start === undefined || start < from || start >= to) return true;
+    }
+    stack.push(...((node as Parent).children ?? []));
+  }
+  return false;
+}
+
 /** Nearest `point` first, ties in source order. */
 function byDistance(list: Respelling[], point: number): Respelling[] {
   return [...list].sort(
@@ -383,7 +401,13 @@ function search(
   // 1,280-character `strict` note); measured over the forms corpus and 70,000 `structure` seeds
   // with the fallback off, no repair was lost, and two the budget had cut off were found.
   const wantedBlocks = merged((tree as Parent).children ?? []).map(shapeKey);
+  // Read alone, the region loses what the blocks outside it define, so where the text defines
+  // anything there it decides nothing: under `strict` a `[^3]` the region holds is text without
+  // its `[^3]:` (`[^3]:` / `+ >` / `>` / `··>[^3]$` / `$$$·|$` / `>·····$$` / `1.`, structure seed
+  // 85297, turned away the one more space after a `>` that repairs it).
+  const definesOutside = definesOutsideOf(got, from, to);
   const regionPasses = (text: string): boolean => {
+    if (definesOutside) return true;
     const end = to + text.length - written.length;
     // Only a change inside the region, and only where the region is not the whole text.
     if (end < from || (from === 0 && end >= text.length)) return true;
@@ -504,11 +528,17 @@ function search(
       if (accepts(text)) return text;
     }
   }
-  for (const edit of byDistance(
-    lineEdits(written, from, to, direct?.breaks),
-    point,
-  ).slice(0, LINE_EDITS)) {
-    if (accepts(edit.text)) return edit.text;
+  // The late ones on their own budget: sorted with the rest, an item's splits and widenings at
+  // its marker took the turns of the quote edits on the same lines (`+` / `··>=··` / `$` /
+  // `$$$·|$` / `··>·····$$`, `strict`, structure seed 85297, needs one more space after a `>`).
+  const edits = lineEdits(written, from, to, direct?.breaks);
+  for (const late of [false, true]) {
+    for (const edit of byDistance(
+      edits.filter((edit) => (edit.late ?? false) === late),
+      point,
+    ).slice(0, late ? LATE_EDITS : LINE_EDITS)) {
+      if (accepts(edit.text)) return edit.text;
+    }
   }
   // A line ending spelled as a hard break, two spaces before it, where every line ending reads
   // as a break anyway (`positionedBreaks`), so the reading is the same node: a hard break ends
@@ -625,15 +655,19 @@ function search(
     // Straight before a character that opens something first: that is where two nodes join
     // (`note%%%%#a`), and far from the first difference a paragraph's start gives
     // (`>[^1]:>$` / `%%%%note%%%%#a`, structure seed 36134, never reached its `#`).
-    const opens = (index: number) =>
-      /[#`<[!]/u.test(written[index] ?? "") ? 0 : 1;
-    at.sort(
-      (a, b) =>
-        opens(a) - opens(b) ||
-        Math.abs(a - point) - Math.abs(b - point) ||
-        a - b,
-    );
-    for (const index of at.slice(0, SEPARATORS)) {
+    // Taken in turn with the nearest positions, so a region full of such characters cannot spend
+    // the budget: a callout whose removed comment left `~~~~~` on its title line over code fences
+    // needs it before the `~`, and the fences' backticks took every turn (structure seed 83120).
+    const opens = (index: number) => /[#`<[!]/u.test(written[index] ?? "");
+    at.sort((a, b) => Math.abs(a - point) - Math.abs(b - point) || a - b);
+    const openers = at.filter(opens);
+    const rest = at.filter((index) => !opens(index));
+    const order: number[] = [];
+    for (let turn = 0; turn < Math.max(openers.length, rest.length); turn++) {
+      if (turn < openers.length) order.push(openers[turn]!);
+      if (turn < rest.length) order.push(rest[turn]!);
+    }
+    for (const index of order.slice(0, SEPARATORS)) {
       const text = written.slice(0, index) + separator + written.slice(index);
       if (accepts(text)) return text;
     }
@@ -1076,7 +1110,14 @@ function lineEdits(
             const edited = `${text.slice(0, at)}${marker[1]}\n${" ".repeat(indent)}${lead}${first}${rest}`;
             if (seen.has(edited)) continue;
             seen.add(edited);
-            out.push({ at, character, text: edited });
+            // The split at the written column, under the marker or one past it, came first.
+            const late = column !== written || indent === width;
+            out.push({
+              at,
+              character,
+              text: edited,
+              ...(late ? { late } : {}),
+            });
           }
         }
       }
@@ -1127,6 +1168,7 @@ function lineEdits(
               at: insertAt,
               character,
               text: `${text.slice(0, insertAt)}${extra}${text.slice(insertAt, lineEnd === -1 ? text.length : lineEnd)}${rest}`,
+              late: true,
             });
           }
         }

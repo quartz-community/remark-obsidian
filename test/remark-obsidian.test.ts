@@ -7328,19 +7328,22 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
       "strict",
       "[^3]:\n[\n>[^3]$\n$$$ |$\n>     $$\n1.\n",
       ">[^3]$\n$$$ |$\n>     $$\n",
+      false,
     ],
-    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n", ">>2$$\na\n"],
+    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n", ">>2$$\na\n", true],
     [
       77200,
       "1. a\n.\n10.  $$\n\t.  $$\nb\n\t$$\n",
       "10.  $$\n\t.  $$\nb\n\t$$\n",
+      false,
     ],
     [
       76891,
       "1. arent\n10.  $$\n\t10  $$\n    `\n\t$$\n",
       "10.  $$\n\t10  $$\n",
+      false,
     ],
-  ] as const)("%s: %j keeps its lines", async (config, md, kept) => {
+  ] as const)("%s: %j keeps its lines", async (config, md, kept, mustKeep) => {
     // Lazy lines, a tab's column, an ordered item's width and a last-line `$$` decide these
     // formulas (structure seeds 85297, 92504, 77200; pool seeds 77200, 76891).
     const options =
@@ -7348,8 +7351,10 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
         ? drawnOptions(config)
         : ({ ...CONFIGS[config]! } as RemarkObsidianOptions);
     // The two pool seeds also read back through a wider item, a line edit tried before the
-    // recorded lines (#132), so only the structure seeds must keep the source's own.
-    if (typeof config !== "number") {
+    // recorded lines (#132), and seed 85297 through a blank line and one more space after a
+    // `>`, once the region pre-check reads past the definition above it; only seed 92504 must
+    // keep the source's own.
+    if (mustKeep) {
       expect(String(processorFor(options).processSync(md))).toContain(kept);
     }
     await holds(md, options);
@@ -7510,6 +7515,83 @@ describe("brackets and labels paired by their neighbours (sourceFallback off)", 
     expect(format(md, options)).toContain("\\$\\$\\$\\$\\]");
     await holds(md, options);
   });
+});
+
+describe("the region pre-check and definitions outside the region (sourceFallback off)", () => {
+  it("reads a candidate whole where the text defines a label outside the region", async () => {
+    // Read alone, the region's `[^3]` was text, and the repair was turned away (structure seed
+    // 85297).
+    expect(
+      await invariantViolations(
+        "[^3]:\n+ >\n>\n  >[^3]$\n$$$ |$\n>     $$\n1.\n",
+        { ...CONFIGS.strict!, sourceFallback: false },
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("an item's split and widened spellings come after the other line edits", () => {
+  it("still reaches one more space after a quote marker (sourceFallback off)", async () => {
+    // The item's own edits took the turns of the quote's (structure seed 85297).
+    expect(
+      await invariantViolations("+\n  >=  \n$\n$$$ |$\n  >     $$\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("what a removed comment leaves, written back (sourceFallback off)", () => {
+  const holds = async (md: string, seed: number) =>
+    expect(
+      await invariantViolations(md, {
+        ...drawnOptions(seed),
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+
+  it("tries a separator near the difference even where code fences fill the region", async () => {
+    // The fences' backticks took every turn before the `~` (structure seed 83120).
+    await holds(">[!a] %%%%~~~~~\n>>```\n>```\n    [[#`\n", 83120);
+  });
+
+  it("writes a backslash before a space as read when more text follows", async () => {
+    // `\·` and `a` side by side read back as one text, written without the escape (structure
+    // seed 36134).
+    await holds("\\ %%%%a%%%%#a\n", 36134);
+  });
+});
+
+describe("an inline note's brackets around wikilinks and comments (sourceFallback off)", () => {
+  const holds = async (md: string, options: RemarkObsidianOptions) =>
+    expect(
+      await invariantViolations(md, { ...options, sourceFallback: false }),
+    ).toEqual([]);
+
+  it.each(["legacy", "strict"] as const)(
+    "a target opening with `]` and ending in `\\` keeps the closer's step (%s)",
+    async (preset) => {
+      // The space before the closer left the note one `]` short (mutant seed 119066).
+      await holds("^[[[]\\]]]\n", CONFIGS[preset]!);
+    },
+  );
+
+  it.each(["legacy", "strict"] as const)(
+    "a wikilink target's escaped bracket is never rewritten (%s)",
+    async (preset) => {
+      // The balancer turned target `\]` into `]` (structure seed 34013).
+      await holds("^[[[[[]]]][[\\] ]]]\n", CONFIGS[preset]!);
+    },
+  );
+
+  it.each(["legacy", "strict"] as const)(
+    "a comment's escaped bracket is never rewritten (%s)",
+    async (preset) => {
+      // The balancer turned the comment's `\]` into `]` (structure seed 34013).
+      await holds("^[[[[[]]]][[]] %%[\\]%%[[]]]]\n", CONFIGS[preset]!);
+    },
+  );
 });
 
 describe("escape pairs nearest the first difference first (sourceFallback off)", () => {
