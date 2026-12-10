@@ -7328,19 +7328,22 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
       "strict",
       "[^3]:\n[\n>[^3]$\n$$$ |$\n>     $$\n1.\n",
       ">[^3]$\n$$$ |$\n>     $$\n",
+      false,
     ],
-    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n", ">>2$$\na\n"],
+    ["strict", ">>2$$\na\n        x2$  em wo\n    $$\n", ">>2$$\na\n", true],
     [
       77200,
       "1. a\n.\n10.  $$\n\t.  $$\nb\n\t$$\n",
       "10.  $$\n\t.  $$\nb\n\t$$\n",
+      false,
     ],
     [
       76891,
       "1. arent\n10.  $$\n\t10  $$\n    `\n\t$$\n",
       "10.  $$\n\t10  $$\n",
+      false,
     ],
-  ] as const)("%s: %j keeps its lines", async (config, md, kept) => {
+  ] as const)("%s: %j keeps its lines", async (config, md, kept, mustKeep) => {
     // Lazy lines, a tab's column, an ordered item's width and a last-line `$$` decide these
     // formulas (structure seeds 85297, 92504, 77200; pool seeds 77200, 76891).
     const options =
@@ -7348,8 +7351,10 @@ describe("a formula over lines resting on layout the tree does not keep (sourceF
         ? drawnOptions(config)
         : ({ ...CONFIGS[config]! } as RemarkObsidianOptions);
     // The two pool seeds also read back through a wider item, a line edit tried before the
-    // recorded lines (#132), so only the structure seeds must keep the source's own.
-    if (typeof config !== "number") {
+    // recorded lines (#132), and seed 85297 through a blank line and one more space after a
+    // `>`, once the region pre-check reads past the definition above it; only seed 92504 must
+    // keep the source's own.
+    if (mustKeep) {
       expect(String(processorFor(options).processSync(md))).toContain(kept);
     }
     await holds(md, options);
@@ -7509,6 +7514,19 @@ describe("brackets and labels paired by their neighbours (sourceFallback off)", 
     const options = drawnOptions(45116);
     expect(format(md, options)).toContain("\\$\\$\\$\\$\\]");
     await holds(md, options);
+  });
+});
+
+describe("the region pre-check and definitions outside the region (sourceFallback off)", () => {
+  it("reads a candidate whole where the text defines a label outside the region", async () => {
+    // Read alone, the region's `[^3]` was text, and the repair was turned away (structure seed
+    // 85297).
+    expect(
+      await invariantViolations(
+        "[^3]:\n+ >\n>\n  >[^3]$\n$$$ |$\n>     $$\n1.\n",
+        { ...CONFIGS.strict!, sourceFallback: false },
+      ),
+    ).toEqual([]);
   });
 });
 
