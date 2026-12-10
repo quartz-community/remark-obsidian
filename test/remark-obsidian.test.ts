@@ -7512,6 +7512,18 @@ describe("brackets and labels paired by their neighbours (sourceFallback off)", 
   });
 });
 
+describe("an item's split and widened spellings come after the other line edits", () => {
+  it("still reaches one more space after a quote marker (sourceFallback off)", async () => {
+    // The item's own edits took the turns of the quote's (structure seed 85297).
+    expect(
+      await invariantViolations("+\n  >=  \n$\n$$$ |$\n  >     $$\n", {
+        ...CONFIGS.strict!,
+        sourceFallback: false,
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe("what a removed comment leaves, written back (sourceFallback off)", () => {
   const holds = async (md: string, seed: number) =>
     expect(
