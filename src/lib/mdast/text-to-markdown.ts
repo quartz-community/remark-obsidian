@@ -32,11 +32,17 @@ export function textToMarkdown(
         let written = escapeHashRuns(
           defaultHandlers.text(node, parent, state, info),
           tags,
-        )
-          // A literal backslash ending the text before whitespace: the writer may encode that
-          // whitespace at an emphasis edge as `&#x20;`, and the backslash would then escape its
-          // `&` (`*em**\\n \\ *` came back holding `#x20` as a tag). Escaped, it reads the same.
-          .replace(/(?<!\\)((?:\\\\)*)\\(\s+)$/u, "$1\\\\$2");
+        );
+        // A literal backslash ending the text before whitespace: the writer may encode that
+        // whitespace at an emphasis edge as `&#x20;`, and the backslash would then escape its
+        // `&` (`*em**\\n \\ *` came back holding `#x20` as a tag). Escaped, it reads the same.
+        // Not before more text, where the whitespace is at no edge: a removed comment leaves
+        // `\·` and `a` side by side, whose reading is one text written without the escape, so
+        // no repair of `\·%%%%a%%%%#a` was stable (structure seed 36134, `keepComments: false`).
+        const nextSibling = parent?.children[parent.children.indexOf(node) + 1];
+        if (nextSibling?.type !== "text" || !/\S/u.test(nextSibling.value)) {
+          written = written.replace(/(?<!\\)((?:\\\\)*)\\(\s+)$/u, "$1\\\\$2");
+        }
         // The same encoder spends itself on the text's LAST character before an emphasis,
         // strong or strikethrough marker that would not flank otherwise (`\a*#*` wrote
         // `\&#x61;*#*`, gaining the text `&x61;` and a tag; about 3,000 of the bounded
