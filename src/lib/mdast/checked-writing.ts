@@ -268,8 +268,6 @@ export function checkWritten(
   flip?: (tree: Node, nodes: readonly Node[]) => string,
   /** Text the reader removes again, inserted between two nodes it would otherwise join. */
   separator?: string,
-  /** The text `tree` was read from, where it is known: its blocks are spellings of their own. */
-  source?: string,
   /** Whether every line ending reads as a break (`positionedBreaks`), so one may be spelled hard. */
   breaks?: boolean,
   /** A tree written with these paragraphs as their source spelled them (`formula-spelling.ts`). */
@@ -291,9 +289,7 @@ export function checkWritten(
     return first(text);
   };
   read = budgeted;
-  // The source fallback reads past the budget (one or two reads), and proves itself stable the
-  // cheap way where it can (`search`).
-  const direct = { read: first, write, breaks, spell };
+  const extra = { breaks, spell };
   // A repair is kept only if writing its own reading (plainly, then checked) gives it back. It
   // is part of accepting a candidate, so an unstable one is passed over and the search goes on:
   // checked once the search had stopped, a quoted blank line that reads right but loosens a list
@@ -322,9 +318,7 @@ export function checkWritten(
               flip,
               inner,
               separator,
-              source,
-              tree,
-              direct,
+              extra,
             ),
           ) === ended(repaired)
         );
@@ -334,18 +328,7 @@ export function checkWritten(
       }
     };
   const stable = stableAt(1, new Set());
-  return search(
-    tree,
-    written,
-    read,
-    readings,
-    flip,
-    stable,
-    separator,
-    source,
-    tree,
-    direct,
-  );
+  return search(tree, written, read, readings, flip, stable, separator, extra);
 }
 
 /** `written`, or the first respelling found that reads back as `tree`. */
@@ -358,13 +341,8 @@ function search(
   /** Whether a candidate that reads right is also stable; one that is not is passed over. */
   stable?: (text: string, reading: Node) => boolean,
   separator?: string,
-  source?: string,
-  /** The tree `source` was read into, whose positions point into it. */
-  sourceTree?: Node,
-  /** An unbudgeted reader and the writer, for the source fallback; whether line endings break. */
-  direct?: {
-    read: Reader;
-    write: (tree: Node) => string;
+  /** Whether line endings break, and the paragraph speller. */
+  extra?: {
     breaks?: boolean;
     spell?: (tree: Node, nodes: readonly Node[]) => string;
   },
@@ -399,7 +377,7 @@ function search(
   // the last (the cut can truncate it), must be a run of the tree's. Only a candidate that passes
   // is read whole. A failing note tried every candidate in full, ~300 whole reads (2.3 s for a
   // 1,280-character `strict` note); measured over the forms corpus and 70,000 `structure` seeds
-  // with the fallback off, no repair was lost, and two the budget had cut off were found.
+  // with no source fallback, no repair was lost, and two the budget had cut off were found.
   const wantedBlocks = merged((tree as Parent).children ?? []).map(shapeKey);
   // Read alone, the region loses what the blocks outside it define, so where the text defines
   // anything there it decides nothing: under `strict` a `[^3]` the region holds is text without
@@ -531,7 +509,7 @@ function search(
   // The late ones on their own budget: sorted with the rest, an item's splits and widenings at
   // its marker took the turns of the quote edits on the same lines (`+` / `··>=··` / `$` /
   // `$$$·|$` / `··>·····$$`, `strict`, structure seed 85297, needs one more space after a `>`).
-  const edits = lineEdits(written, from, to, direct?.breaks);
+  const edits = lineEdits(written, from, to, extra?.breaks);
   for (const late of [false, true]) {
     for (const edit of byDistance(
       edits.filter((edit) => (edit.late ?? false) === late),
@@ -546,7 +524,7 @@ function search(
   // read the second line's label against the first line's `[^` when written with a bare line
   // ending. Not otherwise: the tree's check passes over a break against a line ending, and the
   // spaces would turn a soft line ending into a hard one.
-  if (direct?.breaks) {
+  if (extra?.breaks) {
     // Every break's backslash in the region dropped together, which the line edits offer one at
     // a time: two references whose labels hold a backtick, each before a break, read back only
     // with both line endings bare (`` `` `` / `[^`[]` / `[^`[]`, structure seed 872128).
@@ -627,7 +605,7 @@ function search(
   // spelled them, all together and then one at a time: a formula whose reading rests on layout
   // the tree does not keep (lazy lines, a tab's column, an item's width, a last-line `$$` closing
   // it with one `$`) reads back only so.
-  const spell = direct?.spell;
+  const spell = extra?.spell;
   if (spell) {
     const formulas = nodesAround(tree, got, hasSpelling);
     const sets = [
@@ -672,143 +650,7 @@ function search(
       if (accepts(text)) return text;
     }
   }
-  // Last of all, the source's own spelling of the blocks that differ, where the tree was read
-  // from a known text: what the reader made of it once, it makes again. The blocks the reading
-  // agrees on before and after keep their written form; failing that, the whole source. A tree
-  // a consumer changed reads differently from its source, and the check refuses it.
-  if (source !== undefined && sourceTree !== undefined) {
-    // Past the read budget, which the search above can spend before getting here; and stable
-    // where its reading writes back to `written`: a second format then runs this same search,
-    // rejecting the same candidates, and comes here again with that reading's own source, which
-    // is this text. Otherwise the full stability check, as for any candidate. A shrinker's
-    // reductions that only the fallback reads right cost the nested search each without this.
-    // And only blocks the consumer left as read: the key passes over `data`, list looseness,
-    // table alignment and whitespace runs, so a linter's edit to one of those, in a block the
-    // writer cannot spell, would come back as the old source. The replaced blocks must read
-    // back the same in everything but their positions.
-    const acceptsSource = (text: string, blocks: [number, number]): boolean => {
-      if (tried.has(text)) return false;
-      tried.add(text);
-      let reading: Node;
-      try {
-        reading = (direct?.read ?? read)(ended(text));
-      } catch {
-        return false;
-      }
-      if (keyOf(reading) !== want) return false;
-      const mine = (tree as Parent).children ?? [];
-      const theirs = (reading as Parent).children ?? [];
-      for (let index = blocks[0]; index < blocks[1]; index++) {
-        if (
-          !mine[index] ||
-          !theirs[index] ||
-          unplaced(mine[index]!) !== unplaced(theirs[index]!)
-        ) {
-          return false;
-        }
-      }
-      if (!direct) return stable === undefined || stable(text, reading);
-      try {
-        if (ended(direct.write(reading)) === ended(written)) return true;
-      } catch {
-        return false;
-      }
-      return stable === undefined || stable(text, reading);
-    };
-    const spliced = sourceBlocks(sourceTree, got, written, source);
-    if (
-      spliced !== undefined &&
-      spliced.text !== written &&
-      acceptsSource(spliced.text, spliced.blocks)
-    ) {
-      return spliced.text;
-    }
-    const whole = source.replace(/(?:\r\n|\r|\n)$/u, "");
-    const all = ((tree as Parent).children ?? []).length;
-    if (whole !== written && acceptsSource(whole, [0, all])) return whole;
-  }
   return written;
-}
-
-/**
- * `written` with the top-level blocks its reading gets wrong replaced by the source's spelling of
- * the tree's blocks there: the leading and trailing blocks whose shapes agree stay as written.
- * `undefined` where positions are missing.
- */
-function sourceBlocks(
-  tree: Node,
-  got: Node,
-  written: string,
-  source: string,
-): { text: string; blocks: [number, number] } | undefined {
-  const want = (tree as Parent).children ?? [];
-  const have = (got as Parent).children ?? [];
-  let head = 0;
-  while (
-    head < want.length &&
-    head < have.length &&
-    shapeKey(want[head]!) === shapeKey(have[head]!)
-  ) {
-    head += 1;
-  }
-  let tail = 0;
-  while (
-    tail < want.length - head &&
-    tail < have.length - head &&
-    shapeKey(want[want.length - 1 - tail]!) ===
-      shapeKey(have[have.length - 1 - tail]!)
-  ) {
-    tail += 1;
-  }
-  const firstWant = want[head];
-  const lastWant = want[want.length - 1 - tail];
-  if (!firstWant || !lastWant || head > want.length - 1 - tail)
-    return undefined;
-  const from = firstWant.position?.start.offset;
-  const to = lastWant.position?.end.offset;
-  // Where the written blocks being replaced start and end: after the last agreeing block, before
-  // the first agreeing one after them, or the text's ends.
-  const writtenFrom = head === 0 ? 0 : have[head]?.position?.start.offset;
-  const writtenTo =
-    tail === 0
-      ? written.length
-      : have[have.length - 1 - tail]?.position?.end.offset;
-  if (
-    from === undefined ||
-    to === undefined ||
-    writtenFrom === undefined ||
-    writtenTo === undefined ||
-    writtenFrom > writtenTo
-  ) {
-    return undefined;
-  }
-  // From the start of the source line, so a container's markers come along; and in `written`
-  // likewise.
-  const lineStart = (text: string, at: number) =>
-    Math.max(text.lastIndexOf("\n", at - 1), text.lastIndexOf("\r", at - 1)) +
-    1;
-  const sourceFrom = head === 0 ? 0 : lineStart(source, from);
-  const cutFrom = head === 0 ? 0 : lineStart(written, writtenFrom);
-  const sourceTo =
-    tail === 0 ? source.replace(/(?:\r\n|\r|\n)$/u, "").length : to;
-  return {
-    text:
-      written.slice(0, cutFrom) +
-      source.slice(sourceFrom, sourceTo) +
-      written.slice(writtenTo),
-    blocks: [head, want.length - tail],
-  };
-}
-
-/** A node as JSON with every position left out, `data` and all else kept, keys sorted. */
-function unplaced(node: Node): string | undefined {
-  return canonical(
-    JSON.parse(
-      JSON.stringify(node, (key, value: unknown) =>
-        key === "position" ? undefined : value,
-      ),
-    ),
-  );
 }
 
 /**

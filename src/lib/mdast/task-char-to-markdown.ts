@@ -426,9 +426,22 @@ export function taskCharToMarkdown(
           // Inject checkbox after the bullet marker on the first line. `N)` too: the writer
           // alternates to it for an ordered list straight after another, and `1.` / `2) [a] a`
           // lost its box (a `structure` census family, both presets).
+          // An HTML block keeps the spaces opening its value (remark-parse 8 reads `- [ ]··<!--`
+          // as ` <!--`), and they follow the box, not the marker: written `*··[ ] <!--`, the
+          // item's content column moved one to the right and a block written below it at the
+          // item's width fell out of the item (`broad-20261004.json#297`, `legacy`).
+          const htmlLead =
+            head.type === "html"
+              ? (/^ */u.exec(head.value)?.[0].length ?? 0)
+              : 0;
           value = value.replace(
             /^([*+-]|\d+[.)])([\r\n]| {1,3})/,
-            (match: string) => match + checkbox,
+            (match: string, marker: string, after: string) => {
+              const own = after.length - htmlLead;
+              return own >= 1 && after.trim() === ""
+                ? marker + after.slice(0, own) + checkbox + after.slice(own)
+                : match + checkbox;
+            },
           );
 
           // `strict`: math after the box is a display span opened mid-line, which `$$` alone

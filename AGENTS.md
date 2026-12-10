@@ -2795,6 +2795,45 @@ what the writer alone leaves. Six families:
 - a comment body line of `%` in a quoted definition (21972, 45200; round 12's narrowing);
 - `legacy`, an HTML block's column in a list item (69173, 308409).
 
+**The source fallback is gone** (2026-12-10). #130-#143 closed those six families and the
+regressions the fallback-off census found along the way:
+
+- one PR per family (#130-#135);
+- escape pairs nearest the difference (#136-#140);
+- an item widened over its first lines only (#141, 69173);
+- two `strict` parse defects:
+  - a last-line `$$` closes a `$$` span opened mid-line as display math, as Obsidian and
+    `legacy` read it, settled on 720 live probes, `strict` 578 -> 720 agreeing (#142);
+  - a blank quote line above an inner quote bounds that scan (census seed 83044, #142);
+- the writer padding a `$$` formula holding a `$` (#143).
+
+With all of it, the full census with the fallback off (run 48488323988) failed **0 seeds** in all
+four spaces, so the writer alone formats every census seed and every forms pair. No release
+carried the option (2.2.6 has neither it nor checked writing), so it was removed outright, with
+its code: checked writing's last candidate, `sourceBlocks` and the unbudgeted reader. A writer gap
+now leaves the plain output, which the census sees. The tests that passed `sourceFallback: false`
+pass with the defaults.
+
+**The census was not enough; the fingerprints caught what it misses.** Removed outright, 31
+fingerprint pairs newly failed "format: changes the tree", all of them the night batch's pairs
+that only the fallback had fixed. They were five spec examples under three configurations and one
+referee document, none of them reachable by a census generator. Two writer gaps:
+
+- **A shortcut or collapsed reference whose text holds markup or escapes** (`images/573`, `576`,
+  `585`, `589`, `link-reference-definitions/194`, both presets). Upstream writes it in full once
+  its written text differs from its label (`![foo bar][foo *bar*]`), another `referenceType`.
+  Each such reference's raw label is now recorded at parse time with its text's content
+  (`referenceForms` in `spelled-label.ts`, a `WeakMap`). Where upstream gave up the form and
+  label and content are unchanged, it is written as spelled; an edited text keeps the full form.
+- **A `legacy` task over an HTML block opening with spaces** (`broad-20261004.json#297`):
+  `- [ ]··<!--` holds ` <!--`, and the box went after both spaces (`*··[ ] <!--`), moving the
+  content column so that a code block written below fell out of the item.
+
+After them, against main: 1 fingerprint moved (#297's output, now the writer's own spelling), 0
+failing; strict-measure unchanged; forms 0; `census:quick` 0 new. **Check fingerprints, not only
+the census, before removing a safety net:** the census generators never write a CommonMark spec
+example.
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a

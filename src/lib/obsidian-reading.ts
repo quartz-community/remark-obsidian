@@ -1019,7 +1019,7 @@ function lastLineMathOpener(
     // A quote line holding only markers, fewer than this line's, is blank in the outer quote
     // and ends the inner one, so it bounds the region too: the writer's `> a` / `>` /
     // `> > 2\) ]$$ x` / `> > $$` reads as `>a` / `>>2) ]$$ x` / `>  $$` does (census seed
-    // 83044, sourceFallback off). `····>` holds no marker, so it stays lazy.
+    // 83044). `····>` holds no marker, so it stays lazy.
     if (text.trim() === "") break;
     if (/^[ \t>]*$/u.test(text) && lead(text) === ownLead) break;
     const blankLead = lead(text);

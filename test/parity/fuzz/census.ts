@@ -121,7 +121,7 @@ interface Shrunk extends Job {
 /**
  * Seconds one (seed, kind) may shrink for. A form whose checks each take seconds (checked
  * writing searching to its budget on every reduction that still fails) shrank for hours:
- * `structure` seed 44660 with `sourceFallback: false` took a census shard past 150 minutes,
+ * `structure` seed 44660, without the source fallback (since removed), took a shard past 150 minutes,
  * at about 6 s a check and 13 characters a round.
  */
 const SHRINK_SECONDS = Number(process.env.CENSUS_SHRINK_SECONDS ?? 600);

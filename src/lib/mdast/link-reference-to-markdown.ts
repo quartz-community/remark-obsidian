@@ -10,7 +10,11 @@ import type {
 } from "mdast";
 import { withEscapedAngle } from "./opening-angle.js";
 import { decodeString } from "micromark-util-decode-string";
-import { spelledLabels } from "../spelled-label.js";
+import {
+  referenceContent,
+  referenceForms,
+  spelledLabels,
+} from "../spelled-label.js";
 import { guardAmpersands } from "./text-to-markdown.js";
 
 /** A label that is whitespace and nothing else. */
@@ -52,6 +56,49 @@ const LABEL = "\uE00F";
  * (`[ref\[]`), so upstream writes a placeholder and the spelling replaces it.
  */
 function withSpelledLabel<T extends LinkReference | ImageReference>(
+  node: T,
+  write: (node: T) => string,
+  legacy: boolean,
+): string {
+  const written = withSpelledLabelOnly(node, write, legacy);
+  return node.referenceType === "full" ? written : asSpelled(node, written);
+}
+
+/**
+ * A shortcut or collapsed reference that upstream wrote in full, written in its own form with the
+ * label as the source spelled it (`referenceForms`), where its label and text are what that
+ * spelling read as. An edited text or label keeps upstream's full form.
+ */
+function asSpelled(
+  node: LinkReference | ImageReference,
+  written: string,
+): string {
+  const form = referenceForms.get(node);
+  if (
+    form === undefined ||
+    form.label !== node.label ||
+    form.content !== referenceContent(node)
+  ) {
+    return written;
+  }
+  const opening = node.type === "imageReference" ? "![" : "[";
+  const own = `${opening}${form.raw}]${node.referenceType === "collapsed" ? "[]" : ""}`;
+  // Only where upstream gave up the form for the full one: a reference it kept is left as it
+  // wrote it. Its label there is one of the spellings recorded for it (it may hold `\]`).
+  const labels = [
+    form.raw,
+    node.label,
+    spelledLabels.get(node),
+    node.data?.spelledLabel,
+  ];
+  const full = labels.some(
+    (label) => typeof label === "string" && written.endsWith(`][${label}]`),
+  );
+  const kept = !full || written === own;
+  return kept ? written : own;
+}
+
+function withSpelledLabelOnly<T extends LinkReference | ImageReference>(
   node: T,
   write: (node: T) => string,
   legacy: boolean,

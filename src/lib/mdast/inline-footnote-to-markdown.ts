@@ -92,8 +92,7 @@ const ESCAPED_CLOSE = "\uE01D";
  * The encoder decides by the character after a closing marker, which here is the placeholder, a
  * private-use character, where the bracket it stands for is punctuation and would have stayed
  * bare: `^[*_*[[^]]]` came back `^[*\_*&#xE01A;[^]]]`, the placeholder in the text and the
- * wikilink gone (`structure` seed 17956, both presets; with `sourceFallback: false` only the
- * source could format it).
+ * wikilink gone (`structure` seed 17956, both presets).
  */
 function unencodePlaceholders(content: string): string {
   return content.replace(/&#x(E01[A-D]);/gu, (_, hex: string) =>
