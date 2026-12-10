@@ -39,18 +39,18 @@ const DOLLAR = codes.dollarSign;
 /**
  * The reading pass's stand-in for a last-line `$$`'s dollars (`CLOSING_DOLLAR` in
  * `obsidian-reading.ts`): no block, but it closes a formula opened above as a `$` does (`$` /
- * `··$$` holds `\n··$` in Obsidian 1.15.0, live). It never opens one, and closes only a
- * single-dollar formula.
+ * `··$$` holds `\n··$` in Obsidian 1.15.0, live). It never opens one.
  */
 const CLOSING_DOLLAR = 0xe006;
 
 /**
- * Whether `code` can close a formula opened with `size` dollars: a `$`, or the reading pass's
- * closing stand-in for a single-dollar one. A `$$` span it closed was display math in Obsidian
- * (`>2) ]$$` / `$` / `>     $$`), which `mathMidlineTransform` territory reads otherwise.
+ * Whether `code` can close a formula: a `$`, or the reading pass's
+ * closing stand-in, for a formula of either width. A `$$` opened midline closes on a last-line
+ * `$$` as display math, stepping over a `$` inside: `> x$$` / `> a$` / `> $$` holds `\na$\n`
+ * (1.15.0, live; `legacy` agrees on 720 probes), as two plain dollars there would close it.
  */
-function closes(code: Code, size: number): boolean {
-  return code === DOLLAR || (code === CLOSING_DOLLAR && size === 1);
+function closes(code: Code): boolean {
+  return code === DOLLAR || code === CLOSING_DOLLAR;
 }
 const BACKSLASH = codes.backslash;
 
@@ -205,7 +205,7 @@ function tokenizeMathText(
       return nok(code);
     }
 
-    if (closes(code, sizeOpen)) {
+    if (closes(code)) {
       // A single-dollar span may not close straight after a space or tab -- and a
       // dollar that cannot close is *content*, not the end of the attempt. The scan
       // goes on to look for a closer that can: `$$$], $x^2$` is one span holding
@@ -278,7 +278,7 @@ function tokenizeMathText(
       code === codes.space ||
       code === codes.horizontalTab ||
       code === codes.virtualSpace ||
-      closes(code, sizeOpen) ||
+      closes(code) ||
       isLineEnding(code)
     ) {
       effects.exit("mathTextData");
@@ -299,7 +299,7 @@ function tokenizeMathText(
   }
 
   function sequenceClose(code: Code): State | undefined {
-    if (closes(code, sizeOpen) && sizeClose < sizeOpen) {
+    if (closes(code) && sizeClose < sizeOpen) {
       effects.consume(code);
       sizeClose++;
       return sequenceClose;
