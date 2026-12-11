@@ -492,6 +492,15 @@ function decodeHtml(text: string): string {
   );
 }
 
+/** The texts below `node` joined, line breaks as `\n`, for bracket counting. */
+function plainText(node: Node): string {
+  if (node.type === "text") return (node as ValueNode).value;
+  if (node.type === "break") return "\n";
+  return ((node as { children?: Node[] }).children ?? [])
+    .map(plainText)
+    .join("");
+}
+
 export function definedReferences(tree: Node): Set<string> {
   const defined = new Set<string>();
   visit(tree, "definition", (node: Node) => {
@@ -675,9 +684,31 @@ function bracketStillOpen(
 function dropLabelOpeners(
   value: string,
   escaped: readonly boolean[] = [],
+  /**
+   * The texts before this one in its paragraph, joined across line breaks, with their escapes: a
+   * bracket opened on the line above still counts (`[!` / `\[^a][` renders `[! []`; recorded,
+   * 1.15.0; the nightly `pool` sweep, 2026-12-11). Nothing in it is dropped.
+   */
+  before: { readonly text: string; readonly escaped: readonly boolean[] } = {
+    text: "",
+    escaped: [],
+  },
 ): string {
-  let out = value;
-  for (let at = out.length - 1; at >= 1; at--) {
+  const offset = before.text.length;
+  if (offset > 0) {
+    escaped = [
+      ...Array.from(
+        { length: offset },
+        (_, index) => before.escaped[index] ?? false,
+      ),
+      ...Array.from(
+        { length: value.length },
+        (_, index) => escaped[index] ?? false,
+      ),
+    ];
+  }
+  let out = before.text + value;
+  for (let at = out.length - 1; at >= Math.max(1, offset); at--) {
     if (out[at] !== "[" || out[at - 1] !== "]") continue;
     // A `]` the source escaped closes nothing: `a ^[i\][b` renders `a ^[i][b` (recorded,
     // 1.15.0; the differential fuzz, 2026-10-29). The value is decoded, so the source says.
@@ -741,7 +772,7 @@ function dropLabelOpeners(
     if (end !== -1 && (inner === -1 || inner > end)) continue;
     out = out.slice(0, at) + out.slice(at + 1);
   }
-  return out;
+  return out.slice(offset);
 }
 
 /**
@@ -767,6 +798,14 @@ function escapedCharacters(
     } else if (slice[at] === value[index]) {
       at += 1;
     } else {
+      // A block identifier the projection stripped from the value is still in the source:
+      // `[[! \[^a][` holds `[[! [][` once `^a` is gone (the nightly `pool` sweep, 2026-12-11).
+      const id = /^\^[A-Za-z0-9-]+/u.exec(slice.slice(at));
+      if (id && slice[at + id[0].length] === value[index]) {
+        at += id[0].length;
+        index -= 1;
+        continue;
+      }
       return [];
     }
   }
@@ -1003,6 +1042,48 @@ export function mdastText(
     source === undefined
       ? undefined
       : (noteReferences ?? definedReferences(tree));
+  /** Each text's earlier texts in its paragraph, joined across line breaks (`dropLabelOpeners`). */
+  const earlier = new WeakMap<Node, { text: string; escaped: boolean[] }>();
+  visit(tree, (host: Node) => {
+    const children = (host as { children?: Node[] }).children;
+    if (!children) return;
+    let text = "";
+    let escaped: boolean[] = [];
+    for (const child of children) {
+      if (child.type === "text") {
+        if (text !== "") earlier.set(child, { text, escaped: [...escaped] });
+        const value = (child as ValueNode).value;
+        const from = child.position?.start?.offset;
+        const to = child.position?.end?.offset;
+        const flags = escapedCharacters(
+          value,
+          from === undefined || to === undefined
+            ? undefined
+            : source?.slice(from, to),
+        );
+        text += value;
+        for (let index = 0; index < value.length; index++)
+          escaped.push(flags[index] ?? false);
+      } else if (child.type === "break") {
+        text += "\n";
+        escaped.push(false);
+      } else if (
+        child.type === "emphasis" ||
+        child.type === "strong" ||
+        child.type === "delete" ||
+        child.type === "highlight"
+      ) {
+        // Their text counts, their markers do not: `[*a*` / `][b` renders `[a ]b` (recorded,
+        // 1.15.0; the nightly `pool` sweep, 2026-12-11).
+        const inner = plainText(child);
+        text += inner;
+        for (let index = 0; index < inner.length; index++) escaped.push(false);
+      } else {
+        text = "";
+        escaped = [];
+      }
+    }
+  });
 
   const strip = (value: string): string => value.replace(/\u0000/gu, "");
 
@@ -1060,6 +1141,7 @@ export function mdastText(
                       ? undefined
                       : source?.slice(from, to),
                   ),
+                  earlier.get(node),
                 ),
           );
         }
@@ -2627,39 +2709,58 @@ function stripLabelBlockIds(tree: Root, source: string): void {
     const stripped = slice.replace(LABEL_BLOCK_ID, "[$1]");
     if (stripped !== slice) text.value = decodeEscapes(stripped);
   });
-  // Across a line ending, which splits the text at a `break`: `[x` / `^blk] y` renders `[x ] y`,
-  // while `[x` / `^blk z] y`, `![x` / `^blk] y` and `[x` / `\^blk] y` keep it (recorded, 1.15.0;
-  // the differential fuzz, 2026-12-11). Read as one text, the line ending as a space.
-  visit(tree, "break", (_node: Node, index, parent) => {
-    const siblings = (parent as { children?: Node[] } | undefined)?.children;
-    if (index === undefined || !siblings) return;
-    const before = siblings[index - 1] as ValueNode | undefined;
-    const after = siblings[index + 1] as ValueNode | undefined;
-    if (before?.type !== "text" || after?.type !== "text") return;
-    if (!/^\^[A-Za-z0-9-]+\]/u.test(after.value)) return;
-    const slices = [before, after].map((text) => {
-      const from = text.position?.start?.offset;
-      const to = text.position?.end?.offset;
-      return from === undefined || to === undefined
-        ? undefined
-        : source.slice(from, to);
-    });
-    if (
-      slices.some(
-        (slice, at) =>
-          slice === undefined ||
-          decodeEscapes(slice) !== [before, after][at]!.value,
-      )
-    )
-      return;
-    const joined = `${slices[0]} ${slices[1]}`;
-    const caret = slices[0]!.length + 1;
-    for (const match of joined.matchAll(LABEL_BLOCK_ID)) {
-      const idAt = match.index + 1 + match[1]!.length;
-      if (idAt !== caret) continue;
-      after.value = after.value.slice(after.value.indexOf("]"));
-      return;
+  // Across line endings, which split the text at each `break`: `[x` / `^blk] y` renders
+  // `[x ] y`, `[!` / `\[^a]x` renders `[! []x` and `[a` / `b` / `^x] y` renders `[a b ] y`, while
+  // `[x` / `^blk z] y`, `![x` / `^blk] y` and `[x` / `\^blk] y` keep it (recorded, 1.15.0; the
+  // differential fuzz and the nightly sweeps, 2026-12-11). A run of texts and breaks is read as
+  // one text, each line ending as a space.
+  visit(tree, (host: Node) => {
+    const siblings = (host as { children?: Node[] }).children;
+    if (!siblings) return;
+    let run: { node: ValueNode; slice: string; at: number }[] = [];
+    let joined = "";
+    const flush = (): void => {
+      if (run.length > 1) {
+        for (const match of joined.matchAll(LABEL_BLOCK_ID)) {
+          const idAt = match.index + 1 + match[1]!.length;
+          const owner = run.filter((part) => part.at <= idAt).at(-1);
+          if (!owner || owner.at <= match.index) continue;
+          const valueAt = decodeEscapes(
+            owner.slice.slice(0, idAt - owner.at),
+          ).length;
+          const id = /^\^[A-Za-z0-9-]+/u.exec(owner.node.value.slice(valueAt));
+          if (!id) continue;
+          owner.node.value =
+            owner.node.value.slice(0, valueAt) +
+            owner.node.value.slice(valueAt + id[0].length);
+        }
+      }
+      run = [];
+      joined = "";
+    };
+    for (const child of siblings) {
+      if (child.type === "break") {
+        if (run.length > 0) joined += " ";
+        continue;
+      }
+      const from = child.position?.start?.offset;
+      const to = child.position?.end?.offset;
+      const slice =
+        from === undefined || to === undefined
+          ? undefined
+          : source.slice(from, to);
+      if (
+        child.type !== "text" ||
+        slice === undefined ||
+        decodeEscapes(slice) !== (child as ValueNode).value
+      ) {
+        flush();
+        continue;
+      }
+      run.push({ node: child as ValueNode, slice, at: joined.length });
+      joined += slice;
     }
+    flush();
   });
 }
 
@@ -2766,16 +2867,21 @@ function stripBlockIds(tree: Root, source: string): Root {
       // the `wide` differential trial, 2026-12-11). Read off the source, so an escaped bracket
       // is no pair.
       if (!match) {
-        const start = pointOf(last, "start");
+        // From the block's start, so a pair spanning lines counts: `[a` / `b]^x` renders `[a b]`
+        // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-11).
+        const start = pointOf(child, "start") ?? pointOf(last, "start");
         const stop = pointOf(last, "end");
+        // Texts a reverted reference left unplaced are read as the block's text instead.
         const spelled =
           start === undefined || stop === undefined
-            ? undefined
+            ? plainText(child)
             : source.slice(start, stop);
+        // The closer may be escaped, and a collapsed or full label may follow: `[a\]^x` renders
+        // `[a]`, `[\\]^x` renders `[]` and `[a b][]^x` renders `[a b][]` (recorded, 1.15.0; the nightly sweeps).
         const pair =
-          spelled === undefined
-            ? null
-            : /(?<!\\)!?\[(?!\^)[^[\]\\]+\](\^[A-Za-z0-9-]+)$/u.exec(spelled);
+          /(?<!\\)!?\[(?!\^)(?:[^[\]\\]+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u.exec(
+            spelled,
+          );
         if (pair && value.endsWith(pair[1]!)) {
           (last as ValueNode).value = value.slice(0, -pair[1]!.length);
           continue;
