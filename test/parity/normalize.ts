@@ -597,6 +597,9 @@ function dropLabelOpeners(
     // wikilink rule already exempts.
     const pair = out.slice(opener + 1, at - 1);
     if (pair.startsWith("^") || /[[\]]/u.test(pair)) continue;
+    // Nor the second pair of a reference: `[x][][[a` and `[x][][a` render as written, where
+    // `[x][a` renders `[x]a` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
+    if (opener > 0 && out[opener - 1] === "]" && !escaped[opener - 1]) continue;
     // Only a label that is not one: a WELL-FORMED label after the closer is a full reference
     // nothing defines, and renders whole -- `a [text][^9] b` shows `[text][^9]`. A tree from
     // remark-parse 8 never holds that as text, since its reader makes a reference node of

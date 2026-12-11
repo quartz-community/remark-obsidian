@@ -92,6 +92,7 @@ import type { GoldenCase } from "./types.js";
  * 17 more from the first nightly run with the wider spaces: Prism lower-cases a language it names
  * (`A` is `a`), and behind a byte order mark the rendered heading names are set aside (Obsidian's
  * `data-heading` loses characters there; the cache does not).
+ * 8 more from the next run (seed 9327344): a reference's second pair opens no label (`[x][][[a`).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -103,7 +104,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(918);
+    expect(Object.keys(golden.cases)).toHaveLength(926);
   });
 
   it("matches every recorded document", () => {
