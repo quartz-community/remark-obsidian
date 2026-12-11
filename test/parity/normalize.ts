@@ -371,7 +371,13 @@ function indexLineOpeners(tree: Node, source: string): void {
     while (at > 0 && /[ \t>]/u.test(source[at - 1]!)) at -= 1;
     if (
       at > blockStart &&
-      (source[at - 1] === "\n" || source[at - 1] === "\r")
+      (source[at - 1] === "\n" || source[at - 1] === "\r") &&
+      // A formula only where nothing but its containers' prefixes stands before it: `a` /
+      // `··$\u00a0x$` and `- a` / `···$\u00a0x$` keep `&nbsp;x`, where `a` / `$\u00a0x$` and
+      // `1. a` / `····$\u00a0x$` render `x` (recorded, 1.15.0; the differential fuzz,
+      // 2026-12-11). Text drops it either way (`==a` / `··\u00a0b==` reads `a\nb`).
+      (node.type === "text" ||
+        indentPastContainers(source, at, ancestors) === "")
     ) {
       LINE_OPENERS.add(node);
     }
@@ -2376,58 +2382,73 @@ function stripBlockIds(tree: Root, source: string): Root {
  */
 const BREAK_INDENT = new WeakMap<Node, string>();
 
+/**
+ * The whitespace opening the line that starts at `lineStart`, past what its containers strip: a
+ * quote's `>` and one space, a list item's content width (four for a one-digit `N.` item).
+ */
+function indentPastContainers(
+  source: string,
+  lineStart: number,
+  ancestors: readonly Node[],
+): string {
+  let cursor = lineStart;
+  let column = 0;
+  const skipColumns = (width: number): void => {
+    let taken = 0;
+    while (taken < width) {
+      const char = source[cursor];
+      if (char === " ") {
+        taken += 1;
+        column += 1;
+      } else if (char === "\t") {
+        const stop = 4 - (column % 4);
+        taken += stop;
+        column += stop;
+      } else break;
+      cursor += 1;
+    }
+  };
+  for (const container of ancestors) {
+    if (container.type === "blockquote" || container.type === "callout") {
+      let spaces = 0;
+      while (source[cursor] === " " && spaces < 3) {
+        cursor += 1;
+        column += 1;
+        spaces += 1;
+      }
+      if (source[cursor] !== ">") break;
+      cursor += 1;
+      column += 1;
+      if (source[cursor] === " ") {
+        cursor += 1;
+        column += 1;
+      }
+    } else if (container.type === "listItem") {
+      const start = container.position?.start?.offset;
+      const first = (container as { children?: Node[] }).children?.[0]?.position
+        ?.start?.offset;
+      if (start === undefined || first === undefined) continue;
+      let width = first - start;
+      if (width === 3 && /^\d\./u.test(source.slice(start, start + 2)))
+        width = 4;
+      skipColumns(width);
+    }
+  }
+  let end = cursor;
+  while (source[end] === " " || source[end] === "\t") end += 1;
+  return source.slice(cursor, end);
+}
+
 function indexBreakIndents(tree: Node, source: string): void {
   visitParents(tree, "break", (node: Node, ancestors: Node[]) => {
     const at = node.position?.start?.offset;
     if (at === undefined) return;
     const lineEnd = source.indexOf("\n", at);
     if (lineEnd === -1) return;
-    let cursor = lineEnd + 1;
-    let column = 0;
-    const skipColumns = (width: number): void => {
-      let taken = 0;
-      while (taken < width) {
-        const char = source[cursor];
-        if (char === " ") {
-          taken += 1;
-          column += 1;
-        } else if (char === "\t") {
-          const stop = 4 - (column % 4);
-          taken += stop;
-          column += stop;
-        } else break;
-        cursor += 1;
-      }
-    };
-    for (const container of ancestors) {
-      if (container.type === "blockquote" || container.type === "callout") {
-        let spaces = 0;
-        while (source[cursor] === " " && spaces < 3) {
-          cursor += 1;
-          column += 1;
-          spaces += 1;
-        }
-        if (source[cursor] !== ">") break;
-        cursor += 1;
-        column += 1;
-        if (source[cursor] === " ") {
-          cursor += 1;
-          column += 1;
-        }
-      } else if (container.type === "listItem") {
-        const start = container.position?.start?.offset;
-        const first = (container as { children?: Node[] }).children?.[0]
-          ?.position?.start?.offset;
-        if (start === undefined || first === undefined) continue;
-        let width = first - start;
-        if (width === 3 && /^\d\./u.test(source.slice(start, start + 2)))
-          width = 4;
-        skipColumns(width);
-      }
-    }
-    let end = cursor;
-    while (source[end] === " " || source[end] === "\t") end += 1;
-    BREAK_INDENT.set(node, source.slice(cursor, end));
+    BREAK_INDENT.set(
+      node,
+      indentPastContainers(source, lineEnd + 1, ancestors),
+    );
   });
 }
 

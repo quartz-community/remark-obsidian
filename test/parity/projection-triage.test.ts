@@ -50,6 +50,9 @@ import type { GoldenCase } from "./types.js";
  * 21 more from seed 31848763 of the same night: a `[^1]` inside a `%%` comment inside an inline
  * note renders no definition, and a comment's `[^1]` inside an inline note is not indexed (an
  * escaped `]` balancing nothing there).
+ * 32 more from seed 71446686: a formula opening a continuation line loses a leading no-break
+ * space only where nothing but its containers' prefixes stands before it (`a` / `··$⍽x$` keeps
+ * `&nbsp;x`); text loses it either way.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -61,7 +64,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(551);
+    expect(Object.keys(golden.cases)).toHaveLength(583);
   });
 
   it("matches every recorded document", () => {
