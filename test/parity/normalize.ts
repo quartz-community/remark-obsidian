@@ -2033,6 +2033,10 @@ export function projectMdast(
         const rank = note.position?.start?.offset ?? Number.POSITIVE_INFINITY;
         visit(note, (inner: Node) => {
           footnoteRank.set(inner, rank);
+          // A note inside a definition rendered twice renders once, as its own item: under
+          // `[^1]: > [!warning]+` / `> # ^[[[a#h]]]`, referenced from the text and from a note,
+          // the link reports once (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-11).
+          secondRank.delete(inner);
         });
       });
     }
