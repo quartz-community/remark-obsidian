@@ -2834,6 +2834,15 @@ failing; strict-measure unchanged; forms 0; `census:quick` 0 new. **Check finger
 the census, before removing a safety net:** the census generators never write a CommonMark spec
 example.
 
+**Refused: removing #131's source-lines candidate** (`formula-spelling.ts`, 2026-12-11). With the
+fallback gone it looked unused: the forms corpus and #131's own seeds passed without it, and 0
+fingerprints moved. The full census on the removal (#145, run 48663709346) found 6 new `pool`
+seeds under `strict` (106799, 167471, 182639, 396887, 459455, 853823): a `$$` formula over lazy
+lines under a quoted footnote definition (`>[^1]:a` / `1` / `a$$` / `>$$`). The stage writes those
+lines back as the source spelled them; without it the writer re-indents them under the
+definition and the formula reads differently. **Run the full census, not only the forms, before
+removing a candidate.**
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
