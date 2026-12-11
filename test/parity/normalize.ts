@@ -293,7 +293,7 @@ function textOf(
           for (const grandchild of children) walk(grandchild);
           out += source.slice(last, to);
         } else {
-          out += source.slice(from, to);
+          out += imageReferenceSpelling(child, source, from, to);
         }
         return;
       }
@@ -376,6 +376,31 @@ const DISPLAY_INLINE_MATH = "\u27e8math\u27e9\u0000";
 const BLOCK_GAP = "\u0001";
 
 /** Labels the document defines, so a dangling reference can be told from a live one. */
+/**
+ * How an undefined reference with no placed children renders: an image reference shows its alt
+ * text decoded and its label as written (`![a\\!b][nope]` reads `![a!b][nope]`; recorded, 1.15.0;
+ * the nightly `pool` sweep, 2026-12-11), anything else its source.
+ */
+function imageReferenceSpelling(
+  node: Node,
+  source: string,
+  from: number,
+  to: number,
+): string {
+  const spelled = source.slice(from, to);
+  if (node.type !== "imageReference") return spelled;
+  const { alt, referenceType } = node as unknown as {
+    alt?: string | null;
+    referenceType?: string;
+  };
+  if (alt == null) return spelled;
+  const tail =
+    referenceType === "shortcut"
+      ? "]"
+      : spelled.slice(spelled.lastIndexOf("[", spelled.length - 2) - 1);
+  return `![${alt}${tail}`;
+}
+
 export function definedReferences(tree: Node): Set<string> {
   const defined = new Set<string>();
   visit(tree, "definition", (node: Node) => {
@@ -590,13 +615,24 @@ function dropLabelOpeners(
         }
       }
     }
-    if (depth > 0 || !closed) continue;
+    if (!closed) continue;
+    // An outer `[` still open does not matter once the `]` closed a pair with text in it:
+    // `[a[b\]][c` renders `[a[b]]c`, the label being `[b\]]` (recorded, 1.15.0; the nightly
+    // `pool` sweep, 2026-12-11). An empty pair closes itself and opens nothing, which is what
+    // `[ref[][]` measured.
+    if (depth > 0 && opener === at - 2) continue;
     // A pair that is no label opens none after it: a footnote's `[^]` and a pair holding a
     // bracket. `[^][a`, `[^][[a]`, `[[]][[a` and `[[]][a` render as written, where `[x][a`
     // renders `[x]a` (recorded, 1.15.0; the differential fuzz, 2026-11-07) -- the pairs the
     // wikilink rule already exempts.
     const pair = out.slice(opener + 1, at - 1);
-    if (pair.startsWith("^") || /[[\]]/u.test(pair)) continue;
+    // Only an unescaped bracket counts: `[a\]][c` renders `[a]]c` (the nightly `pool` sweep).
+    let bracketed = false;
+    for (let index = opener + 1; index < at - 1; index++) {
+      if ((out[index] === "[" || out[index] === "]") && !escaped[index])
+        bracketed = true;
+    }
+    if (pair.startsWith("^") || bracketed) continue;
     // Nor the second pair of a reference: `[x][][[a` and `[x][][a` render as written, where
     // `[x][a` renders `[x]a` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
     if (opener > 0 && out[opener - 1] === "]" && !escaped[opener - 1]) continue;
@@ -1114,7 +1150,7 @@ export function mdastText(
           parts.push(source.slice(last, to));
           return;
         }
-        parts.push(source.slice(from, to));
+        parts.push(imageReferenceSpelling(node, source, from, to));
         return;
       }
       case "break":
@@ -1881,7 +1917,9 @@ export function projectMdast(
         path: node.path,
         heading: node.heading,
         embedded: node.embedded,
-        ...(writtenTargets && node.heading === "" && written.endsWith("#")
+        // A heading of backslashes or whitespace resolves empty and keeps its `#` too: `[[a#\]]`
+        // and `[[a#\ ]]` are recorded as `a#` (1.15.0; the nightly `pool` sweep, 2026-12-11).
+        ...(writtenTargets && node.heading === "" && /#[\\\s]*$/u.test(written)
           ? { emptyFragment: true }
           : {}),
       });
