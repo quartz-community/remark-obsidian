@@ -169,13 +169,14 @@ export function calloutToMarkdown(
         // `strict` reads the type from decoded text, so a character that opens a construct is
         // written escaped, as it was read: `>[!\_a_]` (type `_a_`) came back emphasis, no
         // callout (census examples). `legacy` takes the type raw.
+        const spelled =
+          node.calloutMetadata === undefined
+            ? node.calloutType
+            : `${node.calloutType}|${node.calloutMetadata}`;
         const type =
           options.strict === true
-            ? node.calloutType.replace(
-                /\\(?=[!-/:-@[-`{-~])|[`*_~=$%[<&]/gu,
-                "\\$&",
-              )
-            : node.calloutType;
+            ? spelled.replace(/\\(?=[!-/:-@[-`{-~])|[`*_~=$%[<&]/gu, "\\$&")
+            : spelled;
         const head = `[!${type}]${fold}${
           title ? ` ${title}` : onTitleLine ? " " : empty ? " &#x20;" : ""
         }`;

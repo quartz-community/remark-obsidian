@@ -7842,6 +7842,7 @@ describe("a wikilink target before its alias, as Obsidian resolves it", () => {
   );
 });
 
+<<<<<<< HEAD
 describe("strict: a tag before attention opening with a literal web address", () => {
   // The nightly invariants (seed 11495568): `](` after the closers sent the address into angles,
   // and the flanking character the writer then encoded was the tag's own, `#ta&#x67;`.
@@ -7862,10 +7863,31 @@ describe("strict: a tag before attention opening with a literal web address", ()
     const out: string[] = [];
     visit(processor.runSync(processor.parse(md), md), "tag", (node: any) => {
       out.push(node.value);
+=======
+describe("callout metadata after a `|` in the type, as Obsidian splits it", () => {
+  // The nightly `pool` sweep: `[!not|e]` is a `not` callout with metadata `e`
+  // (`data-callout="not" data-callout-metadata="e"`, title `Not`; recorded, 1.15.0).
+  const processor = (preset: "legacy" | "strict") =>
+    unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset })
+      .use(remarkStringify);
+  const callouts = (md: string, preset: "legacy" | "strict") => {
+    const run = processor(preset);
+    const out: { type: string; metadata?: string }[] = [];
+    visit(run.runSync(run.parse(md), md), "callout", (node: any) => {
+      out.push(
+        node.calloutMetadata === undefined
+          ? { type: node.calloutType }
+          : { type: node.calloutType, metadata: node.calloutMetadata },
+      );
+>>>>>>> origin/main
     });
     return out;
   };
 
+<<<<<<< HEAD
   it("keeps the tag when `](` follows the closers", () => {
     for (const md of [
       "#t**https://e.test/p**](**#t**]\n",
@@ -7876,4 +7898,42 @@ describe("strict: a tag before attention opening with a literal web address", ()
       expect(format(written)).toBe(written);
     }
   });
+=======
+  it.each(["legacy", "strict"] as const)(
+    "%s: splits the type at the first `|`",
+    (preset) => {
+      expect(callouts("> [!not|e]\n", preset)).toEqual([
+        { type: "not", metadata: "e" },
+      ]);
+      expect(callouts("> [!note|a|b]\n", preset)).toEqual([
+        { type: "note", metadata: "a|b" },
+      ]);
+      expect(callouts("> [!tip| wide ]- T\n> x\n", preset)).toEqual([
+        { type: "tip", metadata: "wide" },
+      ]);
+      expect(callouts("> [!|e]\n", preset)).toEqual([
+        { type: "", metadata: "e" },
+      ]);
+    },
+  );
+
+  it.each(["legacy", "strict"] as const)(
+    "%s: leaves a type without `|` alone",
+    (preset) => {
+      expect(callouts("> [!note]\n", preset)).toEqual([{ type: "note" }]);
+      expect(callouts("> [!a-b] T\n", preset)).toEqual([{ type: "a-b" }]);
+    },
+  );
+
+  it.each(["legacy", "strict"] as const)(
+    "%s: writes the metadata back",
+    (preset) => {
+      for (const md of ["> [!not|e]\n", "> [!tip|wide]- T\n> x\n"]) {
+        const written = String(processor(preset).processSync(md));
+        expect(written).toContain(md.slice(2, md.indexOf("]") + 1));
+        expect(callouts(written, preset)).toEqual(callouts(md, preset));
+      }
+    },
+  );
+>>>>>>> origin/main
 });

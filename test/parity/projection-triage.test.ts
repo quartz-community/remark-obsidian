@@ -103,6 +103,12 @@ import type { GoldenCase } from "./types.js";
  * 23 more from nightly run 48783815571: a highlight opening a continuation line loses the space
  * after its colour marker, and a comment's `[[` straight after a bracket pair shields nothing. Left:
  * an unclosed inline `<script>`, after which the browser shows nothing of the note.
+ * 9 more from seed 13003499 (`pool`): a callout type ends at its first `|`, the rest its metadata
+ * (`src`, the parse change).
+ * 41 more from the cross-line bracket audit (2026-12-11): a pair opened on an earlier line counts
+ * for a label opener and a label's block id, over any number of lines and through emphasis; a
+ * reference-like pair before `^id` may close with an escaped `]`, be collapsed (`[a][]`), or
+ * span lines.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -114,7 +120,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(1018);
+    expect(Object.keys(golden.cases)).toHaveLength(1073);
   });
 
   it("matches every recorded document", () => {

@@ -50,9 +50,24 @@ process.stderr.write(
   `recording ${generatorName} seeds ${from}..${from + count - 1}\n`,
 );
 
-const { cases, mathTex } = recordBatch(
-  seeds.map((seed) => ({ id: `${prefix}/${seed}`, markdown: generator(seed) })),
+/**
+ * A lone UTF-16 surrogate, which no note file can hold: notes are UTF-8, so Obsidian would write
+ * U+FFFD in its place. Character-level mutations make them (`pool` splits an emoji's pair), and one
+ * in a batch made chromedriver refuse the whole recording ("missing command parameters"), failing
+ * the nightly `pool` sweep twice. Such a document is skipped, as a self-embed is.
+ */
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+
+const documents = seeds.map((seed) => ({
+  id: `${prefix}/${seed}`,
+  markdown: generator(seed),
+}));
+const recordable = documents.filter(
+  (document) => !LONE_SURROGATE.test(document.markdown),
 );
+const unwritable = documents.length - recordable.length;
+const { cases, mathTex } = recordBatch(recordable);
 
 /**
  * An embed with no target -- `![[ ]]`, `![[#heading]]` -- embeds the note into itself, and
@@ -79,14 +94,15 @@ for (const seed of seeds) {
 }
 
 process.stderr.write(
-  `${seeds.length - selfEmbeds - failures.size}/${seeds.length - selfEmbeds} agree` +
+  `${recordable.length - selfEmbeds - failures.size}/${recordable.length - selfEmbeds} agree` +
     (crashes > 0 ? `, ${crashes} CRASHED` : "") +
     (selfEmbeds > 0 ? `, ${selfEmbeds} self-embedding skipped` : "") +
+    (unwritable > 0 ? `, ${unwritable} with a lone surrogate skipped` : "") +
     `\n`,
 );
 
 if (failures.size === 0) {
-  console.log(`fuzz: all ${seeds.length} seeds agree with Obsidian`);
+  console.log(`fuzz: all ${recordable.length} seeds agree with Obsidian`);
   process.exit(0);
 }
 

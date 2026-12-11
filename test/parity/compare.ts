@@ -237,9 +237,13 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
     if (node.type === "html") {
       const value = String((node as { value?: string }).value ?? "");
       const end = node.position?.end?.offset ?? source.length;
+      // An anchor left open nests what follows in it, so a later task's box reads unchecked
+      // (`: <a b>` over `* [>] x`; recorded, 1.15.0) -- closed nowhere later in the note.
       const open =
         /<!--(?![\s\S]*-->)/u.test(value) ||
-        /<(script|style|textarea|title)\b(?![\s\S]*<\/\1\s*>)/iu.test(value);
+        /<(script|style|textarea|title)\b(?![\s\S]*<\/\1\s*>)/iu.test(value) ||
+        (/<a\b[^>]*>/iu.test(value) &&
+          !/<\/a\s*>/iu.test(value + source.slice(end)));
       if (open && source.slice(end).trim() !== "") found = true;
     }
     for (const child of (node as { children?: Node[] }).children ?? [])
