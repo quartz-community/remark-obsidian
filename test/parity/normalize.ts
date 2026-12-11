@@ -96,38 +96,6 @@ function stripColourMarker(content: string): string {
 }
 
 /**
- * Resolve character references the way a browser does when it parses raw HTML.
- *
- * An `html` node holds its source verbatim, so `<div>` over `&amp;` still carries
- * the four characters `&amp;`. Obsidian hands that string to the DOM, which decodes
- * it, and the `textContent` the recorder reads is therefore `&`.
- *
- * `decodeNamedCharacterReference` is micromark's own table, so the names resolve
- * exactly as the parser resolves them elsewhere. An out-of-range code point becomes
- * U+FFFD, which is what Obsidian reports for `&#87654321;`.
- */
-function decodeEntities(value: string): string {
-  return value.replace(
-    /&(?:#(\d{1,7})|#[Xx]([\dA-Fa-f]{1,6})|([A-Za-z][\dA-Za-z]{1,31}));/gu,
-    (whole: string, decimal?: string, hex?: string, name?: string): string => {
-      // An unknown name gives `false`, not `undefined`, so `??` would keep it.
-      if (name !== undefined) {
-        const named = decodeNamedCharacterReference(name);
-        return named === false ? whole : named;
-      }
-      const code = Number.parseInt(
-        (decimal ?? hex)!,
-        decimal === undefined ? 16 : 10,
-      );
-      if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
-        return "\uFFFD";
-      }
-      return String.fromCodePoint(code);
-    },
-  );
-}
-
-/**
  * An embed's display: its `src`, the path and the fragment with its `#` even when that is empty
  * (`![[a#]]`, `![[a# ]]` and `![[a#|b]]` show `a#`; recorded, 1.15.0). Whether a `#` was written
  * is read off the source, since an empty heading and none both leave `heading` empty.
@@ -532,10 +500,46 @@ function decodeHtml(text: string): string {
         (code >= 0xd800 && code <= 0xdfff)
       )
         return "\uFFFD";
-      return String.fromCodePoint(code);
+      return WINDOWS_1252.get(code) ?? String.fromCodePoint(code);
     },
   );
 }
+
+/**
+ * HTML's table for a numeric reference in 0x80-0x9F, which reads it as windows-1252: `&#128;`
+ * shows `€` (recorded, 1.15.0; the probe sweep, 2026-12-12). The five it leaves undefined stay.
+ */
+const WINDOWS_1252 = new Map<number, string>(
+  [
+    [0x80, 0x20ac],
+    [0x82, 0x201a],
+    [0x83, 0x0192],
+    [0x84, 0x201e],
+    [0x85, 0x2026],
+    [0x86, 0x2020],
+    [0x87, 0x2021],
+    [0x88, 0x02c6],
+    [0x89, 0x2030],
+    [0x8a, 0x0160],
+    [0x8b, 0x2039],
+    [0x8c, 0x0152],
+    [0x8e, 0x017d],
+    [0x91, 0x2018],
+    [0x92, 0x2019],
+    [0x93, 0x201c],
+    [0x94, 0x201d],
+    [0x95, 0x2022],
+    [0x96, 0x2013],
+    [0x97, 0x2014],
+    [0x98, 0x02dc],
+    [0x99, 0x2122],
+    [0x9a, 0x0161],
+    [0x9b, 0x203a],
+    [0x9c, 0x0153],
+    [0x9e, 0x017e],
+    [0x9f, 0x0178],
+  ].map(([from, to]) => [from!, String.fromCodePoint(to!)]),
+);
 
 /** The texts below `node` joined, line breaks as `\n`, for bracket counting. */
 function plainText(node: Node): string {
@@ -1399,7 +1403,9 @@ export function mdastText(
         // the rest, `&<]]>`, as text. Note that none of this is a parse question --
         // micromark takes the whole CDATA span as one html node and the arbiter
         // agrees, so the drop is downstream by construction.
-        parts.push(`${decodeEntities(stripTags(raw))}${phrasing ? "" : " "}`);
+        // Decoded as the browser decodes, a numeric reference without its `;` too: `<br>` / `&#1x`
+        // shows U+0001 then `x` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+        parts.push(`${decodeHtml(stripTags(raw))}${phrasing ? "" : " "}`);
         return;
       }
       // A reference whose label nothing defines renders as its own source, brackets
@@ -2875,16 +2881,18 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
     }
     if (!match) return;
     // A link's text too, after whitespace or a line ending: `[x ^blk](u)` and `[x` / `^blk](u)`
-    // render `x` (recorded, 1.15.0; the differential fuzz, 2026-12-11). Unmeasured after another
-    // construct, so a caret opening the text needs a line ending before it there.
-    // A reference's text too: `[\^1]` under `[\^1]: def` reads `^1` (the nightly `pool` sweep).
+    // render `x` (recorded, 1.15.0; the differential fuzz, 2026-12-11), and straight after any
+    // construct: `[*e*^blk](u)`, `[<br>^blk](u)` and `[^[n]^blk](u)` render without it (the probe
+    // sweep, 2026-12-12). Only a caret opening the link's text keeps it, `[\^1]` under `[\^1]: def`
+    // reading `^1` (the nightly `pool` sweep).
     if (
       (host === "link" || host === "linkReference") &&
       match.index === 0 &&
       value[0] === "^" &&
-      siblings[siblings.length - 2]?.type !== "break"
+      siblings.length === 1
     )
       return;
+    if (!spelledFree(node, match, sourceText)) return;
     // The whitespace before the `^` stays: `==a ^blk==` renders `a `.
     (node as ValueNode).value = value.slice(0, value.lastIndexOf("^"));
     if (marker > 0 && (node as ValueNode).value.length < marker)
@@ -2892,6 +2900,25 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
     taken.add(node);
   });
   return taken;
+}
+
+/**
+ * Whether the whitespace a block identifier's match opens with is written as whitespace. Spelled
+ * as a reference it frees nothing: `a &nbsp;^blk`, `a &#32;^blk` and `a &#9;^blk` keep `^blk`,
+ * where a literal no-break space strips it (recorded, 1.15.0; the probe sweep, 2026-12-12).
+ * Without the source, as before.
+ */
+function spelledFree(
+  node: Node,
+  match: RegExpExecArray,
+  source: string | undefined,
+): boolean {
+  if (match[0][0] === "^") return true;
+  const from = node.position?.start?.offset;
+  const to = node.position?.end?.offset;
+  if (source === undefined || from === undefined || to === undefined)
+    return true;
+  return source.slice(from, to).endsWith(match[0]);
 }
 
 /**
@@ -3089,7 +3116,9 @@ function stripBlockIds(tree: Root, source: string): Root {
       ) {
         continue;
       }
-      const match = TRAILING_BLOCK_ID.exec(value);
+      const trailing = TRAILING_BLOCK_ID.exec(value);
+      const match =
+        trailing && spelledFree(last, trailing, source) ? trailing : null;
       // After an escaped character the caret is free too, read off the source as for a link's
       // text: ` \}^x` renders `}` and `*] \[^ch2*]` an emphasis of `] [` (recorded, 1.15.0; the
       // nightly sweeps, 2026-12-11).
