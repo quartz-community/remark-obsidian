@@ -1532,7 +1532,11 @@ export function mdastText(
  * a divergence for a heading both sides had parsed identically.
  */
 function lineStartOf(source: string, offset: number): number {
-  const newline = source.lastIndexOf("\n", offset - 1);
+  // After any line ending: a `\r` line holds no section (`\r[^1]:-` is named `[^1]:-`).
+  const newline = Math.max(
+    source.lastIndexOf("\n", offset - 1),
+    source.lastIndexOf("\r", offset - 1),
+  );
   const start = newline + 1;
   return source.slice(start, offset).trim() === "" ? start : offset;
 }
@@ -2640,12 +2644,17 @@ function trailingIdHost(inner: Node[]):
  * so `**^blk**, ![[i.png]]` and every table kept the text. Each node is stripped once, as there:
  * the nodes taken here are returned so the trailing walk does not strip them a second time.
  */
-function stripWrappedBlockIds(tree: Root): WeakSet<Node> {
+function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
   const taken = new WeakSet<Node>();
   visit(tree, (node: Node, _index, parent) => {
     const host = (parent as Node | undefined)?.type;
     if (node.type !== "text" || host === undefined) return;
-    if (!ID_WRAPPERS.has(host) && host !== "tableCell" && host !== "link")
+    if (
+      !ID_WRAPPERS.has(host) &&
+      host !== "tableCell" &&
+      host !== "link" &&
+      host !== "linkReference"
+    )
       return;
     // Only the host's last child: `| ^blk[[w]] |`, `| x ^blk *y* |` and `==a ^blk [[w]]==`
     // keep their `^blk`, while `==a ^blk== b` strips it (recorded, 1.15.0; the differential
@@ -2659,7 +2668,20 @@ function stripWrappedBlockIds(tree: Root): WeakSet<Node> {
       host === "highlight" && siblings[0] === node
         ? value.length - stripColourMarker(value).length
         : 0;
-    const match = TRAILING_BLOCK_ID.exec(value.slice(marker));
+    let match = TRAILING_BLOCK_ID.exec(value.slice(marker));
+    // A link's or a reference's text frees the caret after an escaped character too, read off
+    // the source: `[a \[^b][c]` renders `[a [][c]`, `[a \[^b](u)` displays `a [` (recorded,
+    // 1.15.0; the nightly `pool` sweep, 2026-12-11).
+    if (!match && (host === "link" || host === "linkReference")) {
+      const from = node.position?.start?.offset;
+      const to = node.position?.end?.offset;
+      const spelled =
+        from === undefined || to === undefined || sourceText === undefined
+          ? ""
+          : sourceText.slice(from, to);
+      if (/\\[!-/:-@[-`{-~]\^[A-Za-z0-9-]+$/u.test(spelled))
+        match = /\^[A-Za-z0-9-]+$/u.exec(value);
+    }
     if (!match) return;
     // A link's text too, after whitespace or a line ending: `[x ^blk](u)` and `[x` / `^blk](u)`
     // render `x` (recorded, 1.15.0; the differential fuzz, 2026-12-11). Unmeasured after another
@@ -2689,7 +2711,7 @@ function stripWrappedBlockIds(tree: Root): WeakSet<Node> {
  * Not an image's `![x ^blk]`, nor `[x^blk]` or `[x ^blk z]`, which keep theirs.
  */
 const LABEL_BLOCK_ID =
-  /(?<![!\\])\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~])*?(?:[ \t]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
+  /(?<![!\\])\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[ \t]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
 
 /** A source slice with its backslash escapes decoded, as the reader decodes them. */
 const decodeEscapes = (value: string): string =>
@@ -2749,6 +2771,20 @@ function stripLabelBlockIds(tree: Root, source: string): void {
         from === undefined || to === undefined
           ? undefined
           : source.slice(from, to);
+      // An emphasis-like wrapper keeps the run going, its spelling counted but nothing in it
+      // stripped: `[[ta` / `==mark== \[^1]]` renders `[[ta mark []]` (recorded, 1.15.0; the
+      // nightly `structure` sweep, 2026-12-11).
+      if (
+        run.length > 0 &&
+        slice !== undefined &&
+        (child.type === "emphasis" ||
+          child.type === "strong" ||
+          child.type === "delete" ||
+          child.type === "highlight")
+      ) {
+        joined += slice;
+        continue;
+      }
       if (
         child.type !== "text" ||
         slice === undefined ||
@@ -2766,7 +2802,7 @@ function stripLabelBlockIds(tree: Root, source: string): void {
 
 function stripBlockIds(tree: Root, source: string): Root {
   stripLabelBlockIds(tree, source);
-  const taken = stripWrappedBlockIds(tree);
+  const taken = stripWrappedBlockIds(tree, source);
   visit(tree, (node: Node) => {
     const parent = node as Partial<{ children: Node[] }>;
     if (!Array.isArray(parent.children)) return;
