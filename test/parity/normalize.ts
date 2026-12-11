@@ -1473,7 +1473,12 @@ export function projectMdast(
   const noteReferences = new Map<string, number>();
   for (const root of roots) {
     visit(root, "footnote", (note: Node) => {
-      visit(note, "text", (text: Node) => {
+      visit(note, (text: Node) => {
+        // A `%%` comment inside the note renders nothing, so a `[^1]` there references nothing:
+        // `[^1]: - [ ] x` / blank / `^[%%[^1]%%]` renders no task (recorded, 1.15.0; the
+        // differential fuzz, 2026-12-11).
+        if (text.type === "comment") return SKIP;
+        if (text.type !== "text") return;
         const value = (text as ValueNode).value;
         const from = text.position?.start?.offset;
         const to = text.position?.end?.offset;
@@ -1887,6 +1892,42 @@ function alignTableCells(tree: Root): Root {
  * cache, and so is an inline `^[...]`, which the cache does not treat as a
  * reference.
  */
+/**
+ * The closed inline notes in a comment's text, as `[start, end)` ranges: `^[` to the `]` that
+ * balances it, a backslash stepping over the character after it, as the inline note reader does.
+ * Nested notes fall inside their outer note's range.
+ */
+function inlineNoteSpans(value: string): [number, number][] {
+  const spans: [number, number][] = [];
+  let at = 0;
+  while ((at = value.indexOf("^[", at)) !== -1) {
+    let slashes = 0;
+    while (value[at - 1 - slashes] === "\\") slashes += 1;
+    if (slashes % 2 === 1) {
+      at += 2;
+      continue;
+    }
+    let depth = 0;
+    let end = -1;
+    for (let index = at + 1; index < value.length; index += 1) {
+      const character = value[index];
+      if (character === "\\") index += 1;
+      else if (character === "[") depth += 1;
+      else if (character === "]" && --depth === 0) {
+        end = index + 1;
+        break;
+      }
+    }
+    if (end === -1) {
+      at += 2;
+      continue;
+    }
+    spans.push([at, end]);
+    at = end;
+  }
+  return spans;
+}
+
 export function metaOurs(tree: Root, source: string): MetaProjections {
   // The cache indexes the source, so a definition nothing references is still
   // indexed -- unlike the rendered text, where it never appears.
@@ -1936,9 +1977,18 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // it rather than walked.
     if (node.type !== "comment") return;
     const value = String((node as unknown as { value: string }).value);
+    const notes = inlineNoteSpans(value);
     // An empty inline note too, in order with them: `%%[^1] ^[]%%` over `[^1]: d` reports
     // `1` then `""` (recorded, 1.15.0; the differential fuzz, 2026-11-07).
     for (const match of value.matchAll(/\[\^([^[\]\s]+)\]|\^\[\]/gu)) {
+      // Nothing inside an inline note is indexed, in a comment as outside one:
+      // `%%^[b [^1]]%%` and `%%^[a \] [^1]]%%` report no `1`, `%%^[a] [^1]%%` and an unclosed
+      // `%%^[a [^1]%%` do (recorded, 1.15.0; the differential fuzz, 2026-12-11).
+      if (
+        match[1] !== undefined &&
+        notes.some(([from, to]) => from < match.index && match.index < to)
+      )
+        continue;
       // An escaped bracket opens nothing: `[^1]: %%\[^1]%%` indexes no reference (recorded,
       // 1.15.0; the differential fuzz, 2026-11-15).
       let slashes = 0;

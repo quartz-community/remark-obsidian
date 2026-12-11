@@ -47,6 +47,9 @@ import type { GoldenCase } from "./types.js";
  * 14 more came from the 2026-12-11 night runs (seed 76845253) and its probes (1.15.0):
  * whitespace that makes no hard break -- a tab, a no-break space -- between display math and
  * a line ending goes with that line ending (`x $$u$$⇥` / `w` reads `x ⟨math⟩w`).
+ * 21 more from seed 31848763 of the same night: a `[^1]` inside a `%%` comment inside an inline
+ * note renders no definition, and a comment's `[^1]` inside an inline note is not indexed (an
+ * escaped `]` balancing nothing there).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -58,7 +61,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(530);
+    expect(Object.keys(golden.cases)).toHaveLength(551);
   });
 
   it("matches every recorded document", () => {
