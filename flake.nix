@@ -143,6 +143,10 @@
                 trap cleanup EXIT INT TERM
 
                 export DISPLAY=":''${DISPLAY_NUM}"
+                # A Wayland session in the environment makes Electron open on the real desktop
+                # instead of Xvfb, as `obsidian-live` found: every recording popped up a window.
+                unset WAYLAND_DISPLAY NIXOS_OZONE_WL
+                export ELECTRON_OZONE_PLATFORM_HINT=x11
                 echo "parity-record: using ''${DISPLAY}"
                 ${pkgs.xorg.xvfb}/bin/Xvfb "''${DISPLAY}" \
                   -screen 0 1280x1024x24 +extension GLX -noreset >/dev/null 2>&1 &

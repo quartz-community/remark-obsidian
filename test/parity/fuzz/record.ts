@@ -27,7 +27,18 @@ export function recordBatch(
   const output = path.join(dir, "golden.json");
   fs.writeFileSync(input, JSON.stringify(entries));
 
-  execFileSync("npm", ["run", "parity:record"], {
+  // Through the flake's `parity-record` where it is on PATH (inside `nix develop`): it records
+  // on a private Xvfb display with the Wayland session cleared, where `npm run parity:record`
+  // opened Obsidian on the desktop for every batch. CI starts its own display and has no wrapper.
+  const wrapped = (process.env.PATH ?? "")
+    .split(path.delimiter)
+    .some(
+      (dir) => dir !== "" && fs.existsSync(path.join(dir, "parity-record")),
+    );
+  const [command, args] = wrapped
+    ? ["parity-record", []]
+    : ["npm", ["run", "parity:record"]];
+  execFileSync(command, args, {
     env: {
       ...process.env,
       PARITY_FUZZ_FILE: input,
