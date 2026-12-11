@@ -110,10 +110,39 @@ export function wikilinkFromMarkdown(): Extension {
       wikilink(token) {
         const node = this.stack[this.stack.length - 1] as any;
         const found = partsOf(node);
+        // A target of whitespace alone: the trimmed body reads as the whole wikilink, its
+        // leading `|` part of the path, as `syntax/wikilink.ts` splits one (`[[ |a#b]]` links
+        // to `|a`, heading `b`).
         if (found.alias && whitespaceTarget(node.path, found.heading)) {
-          node.path = `${node.path}|${node.alias}`;
+          const body = `${node.path}|${node.alias}`.trim();
+          let split = -1;
+          for (let i = 0; i < body.length; i++) {
+            if (body[i] === "#" || (body[i] === "|" && i > 0)) {
+              split = i;
+              break;
+            }
+          }
+          node.path = split === -1 ? body : body.slice(0, split);
+          node.heading = "";
           node.alias = "";
           found.alias = false;
+          if (split !== -1 && body[split] === "#") {
+            found.heading = true;
+            const pipe = body.indexOf("|", split + 1);
+            node.heading = body.slice(
+              split + 1,
+              pipe === -1 ? undefined : pipe,
+            );
+            if (pipe !== -1) {
+              found.alias = true;
+              node.alias = body.slice(pipe + 1);
+            }
+          } else if (split !== -1) {
+            found.alias = true;
+            node.alias = body.slice(split + 1);
+          }
+          node.path = node.path.replace(UNESCAPE, "$1");
+          node.heading = node.heading.replace(UNESCAPE, "$1");
         }
         trimParts(node, found);
         const written = node.path;

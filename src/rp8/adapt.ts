@@ -187,10 +187,10 @@ function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
       node.alias = inner.slice(split + 1);
     }
   }
+  // A target of whitespace alone: the trimmed body reads as the whole wikilink, its leading `|`
+  // part of the path (`[[ |a#b]]` links to `|a`, heading `b`).
   if (parts.alias && whitespaceTarget(node.path, parts.heading)) {
-    node.path = inner;
-    node.alias = "";
-    parts.alias = false;
+    return wikilink(`${embedded ? "!" : ""}[[${inner.trim()}]]`);
   }
   node.path = node.path.replace(UNESCAPE, "$1");
   node.heading = node.heading.replace(UNESCAPE, "$1");

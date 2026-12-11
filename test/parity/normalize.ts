@@ -127,6 +127,27 @@ function decodeEntities(value: string): string {
 }
 
 /**
+ * An embed's display: its `src`, the path and the fragment with its `#` even when that is empty
+ * (`![[a#]]`, `![[a# ]]` and `![[a#|b]]` show `a#`; recorded, 1.15.0). Whether a `#` was written
+ * is read off the source, since an empty heading and none both leave `heading` empty.
+ */
+function embedDisplay(link: WikilinkNode, source?: string): string {
+  if (link.heading) return `${link.path}#${link.heading}`;
+  const from = link.position?.start?.offset;
+  const to = link.position?.end?.offset;
+  if (source === undefined || from === undefined || to === undefined) {
+    return link.path;
+  }
+  const inner = source
+    .slice(from, to)
+    .replace(/^!?\[\[/u, "")
+    .replace(/\]\]$/u, "");
+  const pipe = inner.indexOf("|", 1);
+  const target = (pipe === -1 ? inner : inner.slice(0, pipe)).trim();
+  return target.includes("#") ? `${link.path}#` : link.path;
+}
+
+/**
  * Display text with whitespace kept exactly as written.
  *
  * `mdastText` ends in `.replace(/\s+/g, " ").trim()`, which is right for comparing
@@ -181,9 +202,7 @@ function textOf(
       case "wikilink": {
         const link = child as WikilinkNode;
         out += link.embedded
-          ? link.heading
-            ? `${link.path}#${link.heading}`
-            : link.path
+          ? embedDisplay(link, source)
           : link.value ||
             link.alias ||
             [link.path, link.heading].filter(Boolean).join(" > ");
@@ -841,9 +860,7 @@ export function mdastText(
             ? // An unresolved embed shows the target as written, fragment and
               // all: `![[Document.pdf#page=3]]` reads `Document.pdf#page=3`,
               // where a plain link would read only its path.
-              link.heading
-              ? `${link.path}#${link.heading}`
-              : link.path
+              embedDisplay(link, source)
             : // `??`, not `||`: an empty `value` is a written empty alias and
               // renders as nothing, so falling through to the path would show
               // a target Obsidian hides.
@@ -1658,15 +1675,17 @@ export function projectMdast(
       // leave `heading` empty. Only the target matters here, so the alias is cut
       // at the first `|` and the inner text is trimmed as a whole, exactly as the
       // parser splits it.
-      const written =
+      // A leading `|` is the path's (`[[|#]]` is recorded as `|#`, 1.15.0).
+      const inner =
         from === undefined || to === undefined
           ? ""
           : source
               .slice(from, to)
               .replace(/^!?\[\[/, "")
               .replace(/\]\]$/, "")
-              .trim()
-              .split("|")[0]!;
+              .trim();
+      const pipe = inner.indexOf("|", 1);
+      const written = pipe === -1 ? inner : inner.slice(0, pipe);
       place(node, "links", {
         path: node.path,
         heading: node.heading,

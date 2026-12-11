@@ -7805,6 +7805,14 @@ describe("a wikilink target before its alias, as Obsidian resolves it", () => {
       expect(links("[[ |y]]", preset)).toEqual([
         { path: "|y", heading: "", alias: "" },
       ]);
+      // The body reads as the whole wikilink, its leading `|` the path's: `[[ |a#b]]` links to
+      // `|a`, heading `b`, and `[[ |#]]` to `|` (recorded, 1.15.0; pool seeds 610707, 661899).
+      expect(links("[[ |a#b]]", preset)).toEqual([
+        { path: "|a", heading: "b", alias: "" },
+      ]);
+      expect(links("[[ |#]]", preset)).toEqual([
+        { path: "|", heading: "", alias: "" },
+      ]);
       // Controls: an empty target with a heading marker or an escaped pipe keeps the alias.
       expect(links("[[#|a]]", preset)).toEqual([
         { path: "", heading: "", alias: "a" },
@@ -7822,6 +7830,9 @@ describe("a wikilink target before its alias, as Obsidian resolves it", () => {
         "[[a | b]]\n",
         "[[a#h |b]]\n",
         "[[ |y]]\n",
+        "[[ |#]]\n",
+        "[[\u00a0|#]]\n",
+        "[[ |a#b]]\n",
         "![[i.png | 100]]\n",
         "[[a |b]]\n",
       ]) {
