@@ -1453,13 +1453,18 @@ export function projectMdast(
       });
     });
   }
-  /** The last definition for each label, which is the one Obsidian renders. */
+  /** The last definition for each label, which is the one a reference in the text renders. */
   const lastDefinition = new Map<string, Node>();
+  /**
+   * The first, which is the one a reference inside an inline note's body renders: `^[[^1]]` over
+   * `[^1]: [[x]]` and `[^1]: [[y]]` reports `x`, `a[^1] ^[[^1]]` over them `y x` (recorded,
+   * 1.15.0; the differential fuzz, 2026-12-11).
+   */
+  const firstDefinition = new Map<string, Node>();
   visit(tree, "footnoteDefinition", (node: Node) => {
-    lastDefinition.set(
-      String((node as unknown as { identifier: string }).identifier),
-      node,
-    );
+    const id = String((node as unknown as { identifier: string }).identifier);
+    lastDefinition.set(id, node);
+    if (!firstDefinition.has(id)) firstDefinition.set(id, node);
   });
   const referenced = new Set<string>();
   for (const root of roots) {
@@ -1554,12 +1559,20 @@ export function projectMdast(
         firstReference.set(id, at);
     });
   }
-  /** Definitions an inline note references as well as the text: rendered a second time. */
-  const againAt = new Map<string, number>();
-  for (const [id, at] of noteReferences) {
-    if (!firstReference.has(id)) firstReference.set(id, at);
-    else againAt.set(id, at);
-  }
+  /** Where a definition renders for a reference in the text, and for one in a note's body. */
+  const renderedAt = (definition: Node): number[] => {
+    const id = String(
+      (definition as unknown as { identifier: string }).identifier,
+    );
+    const ranks: number[] = [];
+    const text = firstReference.get(id);
+    const note = noteReferences.get(id);
+    if (text !== undefined && lastDefinition.get(id) === definition)
+      ranks.push(text);
+    if (note !== undefined && firstDefinition.get(id) === definition)
+      ranks.push(note);
+    return ranks;
+  };
   const footnoteRank = new Map<Node, number>();
   /**
    * Where a definition renders again: referenced from the text and from an inline note's body,
@@ -1574,13 +1587,8 @@ export function projectMdast(
   if (skipUnreferenced) {
     for (const root of roots) {
       visit(root, "footnoteDefinition", (definition: Node) => {
-        const rank = firstReference.get(
-          String((definition as unknown as { identifier: string }).identifier),
-        );
+        const [rank, again] = renderedAt(definition);
         if (rank === undefined) return;
-        const again = againAt.get(
-          String((definition as unknown as { identifier: string }).identifier),
-        );
         visit(definition, (inner: Node) => {
           footnoteRank.set(inner, rank);
           if (again !== undefined) secondRank.set(inner, again);
@@ -1672,7 +1680,8 @@ export function projectMdast(
       // `[^1]: - [^1]` renders `<li data-footnote-id="fn-1">` holding the *second*
       // definition's list, so the first one's embed never appears and Obsidian
       // indexes no link. We collected from both and reported the discarded one.
-      if (skipUnreferenced && lastDefinition.get(id) !== node) {
+      // A reference inside an inline note's body renders the FIRST definition instead.
+      if (skipUnreferenced && renderedAt(node).length === 0) {
         skipped.push(node);
         return SKIP;
       }
