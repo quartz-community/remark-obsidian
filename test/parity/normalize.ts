@@ -1139,7 +1139,11 @@ export function mdastText(
           // Closed but invalid only. An *unclosed* comment still hides everything
           // it swallowed -- `html/unclosed-comment-plain` and seven others measure
           // that -- so it must keep going through the strips below.
+          // Inline only: an HTML block goes to the browser whole, which reads each comment in it
+          // (`<!-- c --> word⇥<!-- c -->` shows `word`; recorded, 1.15.0; the nightly `wide`
+          // sweep, 2026-12-11).
           if (
+            phrasing &&
             raw.startsWith("<!--") &&
             raw.endsWith("-->") &&
             !isRealComment(raw)
