@@ -440,12 +440,27 @@ function renderReferences(tree: Root, source: string): Root {
       { type: "text", value: rendersAs("", spelled) || spelled } as Node,
     ];
   });
-  visit(tree, "text", (node: Node) => {
+  visit(tree, "text", (node: Node, _index, parent) => {
     const from = node.position?.start?.offset;
     const to = node.position?.end?.offset;
     if (from === undefined || to === undefined) return;
     const text = node as ValueNode;
-    text.value = rendersAs(text.value, source.slice(from, to));
+    const spelled = source.slice(from, to);
+    // A bare web address is literal text, where a backslash escapes nothing but a reference still
+    // decodes: `https://e.test/p&amp;\[x` shows `https://e.test/p&\[x` (recorded, 1.15.0; the
+    // nightly grammar sweep, 2026-12-11). Its text starts where the link does, or one past an
+    // autolink's `<` (`<https://e.test/a&amp;\[b>` too).
+    const linkFrom = (parent as Node | undefined)?.position?.start?.offset;
+    const literal =
+      (parent as Node | undefined)?.type === "link" &&
+      linkFrom !== undefined &&
+      (linkFrom === from ||
+        (linkFrom === from - 1 && source[linkFrom] === "<"));
+    text.value = literal
+      ? spelled.includes("&") && !/[\r\n]/u.test(spelled)
+        ? decodeHtml(spelled)
+        : text.value
+      : rendersAs(text.value, spelled);
   });
   return tree;
 }
