@@ -45809,6 +45809,673 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/545": {
+   "id": "triage/nightly-2026-12/545",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "> > $#a/b$ | *em\\* \\ ![[img.png]]\n~~del~~\n> > [[[[a|b]], ^[inline]. $$y^2$$\n> > word[^1]\n*em\nem*\n---\n\n- [ ] ![[__]]\n\n<https://e.test>\n\n$$y^2$$\t![[![[d.pdf#page=3]]\n- [ ] [[a|b]]. $$y^2$$\n- [ ] ![[%%note]]\n",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<p><span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"#a/b\" class=\"TEX-N\"><mjx-merror data-mjx-error=\"You can't use 'macro parameter character #' in math mode\" title=\"You can't use 'macro parameter character #' in math mode\"><mjx-mtext style=\"font-family: MJX-TEX-ZERO, serif;\"><mjx-utext variant=\"-explicitFont\" style=\"width: 1.75em;\">#a/b</mjx-utext></mjx-mtext></mjx-merror></mjx-math></mjx-container></span> | <em>em* \\ <span class=\"internal-embed is-loaded file-embed mod-empty-attachment\" src=\"img.png\" alt=\"img.png\">“img.png” could not be found.</span><br>\n<del>del</del><br>\n[<a class=\"internal-link\" href=\"[a\" data-href=\"[a\" aria-label=\"[a\" data-tooltip-position=\"top\" target=\"_blank\" rel=\"noopener nofollow\">b</a>, <sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup>. <span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y^2\" display=\"true\" class=\"TEX-N\"><mjx-msup data-latex=\"y^2\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi><mjx-script style=\"vertical-align: 0.413em; margin-left: 0.05em;\"><mjx-mn size=\"s\" data-latex=\"2\"><mjx-c class=\"mjx-c32\">2</mjx-c></mjx-mn></mjx-script></mjx-msup></mjx-math></mjx-container></span>word1<br>\n</em>em</p>\n</blockquote>\n</blockquote>\n<h2 data-heading=\"em*\" dir=\"auto\">em*</h2>\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item\" data-task=\"\" dir=\"auto\"><input class=\"task-list-item-checkbox\" type=\"checkbox\"><span class=\"internal-embed is-loaded file-embed mod-empty\" src=\"__\" alt=\"__\">“__” is not created yet. Click to create.</span></li>\n</ul>\n<p dir=\"auto\"><a href=\"https://e.test\" class=\"external-link\" rel=\"noopener nofollow\" target=\"_blank\">https://e.test</a></p>\n<p dir=\"auto\"><span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y^2\" display=\"true\" class=\"TEX-N\"><mjx-msup data-latex=\"y^2\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi><mjx-script style=\"vertical-align: 0.413em; margin-left: 0.05em;\"><mjx-mn size=\"s\" data-latex=\"2\"><mjx-c class=\"mjx-c32\">2</mjx-c></mjx-mn></mjx-script></mjx-msup></mjx-math></mjx-container></span>\t![[<span class=\"internal-embed is-loaded file-embed mod-empty-attachment\" src=\"d.pdf#page=3\" alt=\"d.pdf &gt; page=3\">“d.pdf#page=3” could not be found.</span></p>\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item\" data-task=\"\" dir=\"auto\"><input class=\"task-list-item-checkbox\" type=\"checkbox\"><a class=\"internal-link\" href=\"a\" data-href=\"a\" aria-label=\"a\" data-tooltip-position=\"top\" target=\"_blank\" rel=\"noopener nofollow\">b</a>. <span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y^2\" display=\"true\" class=\"TEX-N\"><mjx-msup data-latex=\"y^2\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi><mjx-script style=\"vertical-align: 0.413em; margin-left: 0.05em;\"><mjx-mn size=\"s\" data-latex=\"2\"><mjx-c class=\"mjx-c32\">2</mjx-c></mjx-mn></mjx-script></mjx-msup></mjx-math></mjx-container></span></li>\n<li class=\"task-list-item\" data-task=\"\" dir=\"auto\"><input class=\"task-list-item-checkbox\" type=\"checkbox\"><span class=\"internal-embed is-loaded file-embed mod-empty\" src=\"%%note\" alt=\"%%note\">“%%note” is not created yet. Click to create.</span></li>\n</ul>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\">inline<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>",
+    "projections": {
+     "text": "⟨math⟩ | em* \\ img.png del [b, ⟨fn⟩. ⟨math⟩word1 em em* __ https://e.test ⟨math⟩ ![[d.pdf#page=3 b. ⟨math⟩ %%note",
+     "math": [
+      {
+       "display": false,
+       "tex": "#a/b"
+      },
+      {
+       "display": true,
+       "tex": "y^2"
+      },
+      {
+       "display": true,
+       "tex": "y^2"
+      },
+      {
+       "display": true,
+       "tex": "y^2"
+      }
+     ],
+     "links": [
+      {
+       "path": "img.png",
+       "heading": "",
+       "embedded": true
+      },
+      {
+       "path": "[a",
+       "heading": "",
+       "embedded": false
+      },
+      {
+       "path": "__",
+       "heading": "",
+       "embedded": true
+      },
+      {
+       "path": "d.pdf",
+       "heading": "page=3",
+       "embedded": true
+      },
+      {
+       "path": "a",
+       "heading": "",
+       "embedded": false
+      },
+      {
+       "path": "%%note",
+       "heading": "",
+       "embedded": true
+      }
+     ],
+     "tags": [],
+     "headings": [
+      "2:em*"
+     ],
+     "tasks": [
+      {
+       "char": " ",
+       "checked": false
+      },
+      {
+       "char": " ",
+       "checked": false
+      },
+      {
+       "char": " ",
+       "checked": false
+      }
+     ],
+     "highlights": [],
+     "emphasis": [
+      "em:em* \\ img.png del [b, ⟨fn⟩. ⟨math⟩word1"
+     ],
+     "sections": [
+      {
+       "type": "blockquote",
+       "text": "> > $#a/b$ | *em\\* \\ ![[img.png]]\n~~del~~\n> > [[[[a|b]], ^[inline]. $$y^2$$\n> > word[^1]\n*em"
+      },
+      {
+       "type": "heading",
+       "text": "em*\n---"
+      },
+      {
+       "type": "list",
+       "text": "- [ ] ![[__]]"
+      },
+      {
+       "type": "paragraph",
+       "text": "<https://e.test>"
+      },
+      {
+       "type": "paragraph",
+       "text": "$$y^2$$\t![[![[d.pdf#page=3]]"
+      },
+      {
+       "type": "list",
+       "text": "- [ ] [[a|b]]. $$y^2$$\n- [ ] ![[%%note]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [
+      "2:em*"
+     ],
+     "links": [
+      "[a",
+      "a"
+     ],
+     "embeds": [
+      "img.png",
+      "__",
+      "d.pdf#page=3",
+      "%%note"
+     ],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@2:17-2:23"
+     ],
+     "footnoteRefs": [],
+     "headings": [
+      "2:em*@5:0"
+     ],
+     "sections": [
+      "blockquote@0:0-4:3",
+      "heading@5:0-6:3",
+      "list@8:0-8:13",
+      "paragraph@10:0-10:16",
+      "paragraph@12:0-12:28",
+      "list@13:0-14:17",
+      "text@15:0-15:0",
+      "element@15:0-15:0"
+     ],
+     "links": [
+      "[[[a|b]]=>[a|b@2:5-2:13",
+      "[[a|b]]=>a|b@13:6-13:13"
+     ],
+     "embeds": [
+      "![[img.png]]=>img.png|img.png@0:21-0:33",
+      "![[__]]=>__|__@8:6-8:13",
+      "![[d.pdf#page=3]]=>d.pdf#page=3|d.pdf > page=3@12:11-12:28",
+      "![[%%note]]=>%%note|%%note@14:6-14:17"
+     ],
+     "tags": [],
+     "listItems": [
+      "\" \"|parent:-8@8:0-8:13",
+      "\" \"|parent:-13@13:0-13:22",
+      "\" \"|parent:-13@14:0-14:17"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/546": {
+   "id": "triage/nightly-2026-12/546",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "b$ | *em\n. $$y^2$$\nem*\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">b$ | <em>em<br>\n. <span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y^2\" display=\"true\" class=\"TEX-N\"><mjx-msup data-latex=\"y^2\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi><mjx-script style=\"vertical-align: 0.413em; margin-left: 0.05em;\"><mjx-mn size=\"s\" data-latex=\"2\"><mjx-c class=\"mjx-c32\">2</mjx-c></mjx-mn></mjx-script></mjx-msup></mjx-math></mjx-container></span>em</em></p>",
+    "projections": {
+     "text": "b$ | em . ⟨math⟩em",
+     "math": [
+      {
+       "display": true,
+       "tex": "y^2"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [
+      "em:em . ⟨math⟩em"
+     ],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "b$ | *em\n. $$y^2$$\nem*"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/547": {
+   "id": "triage/nightly-2026-12/547",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "*em\n. $$y$$\nem*\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><em>em<br>\n. <span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y\" display=\"true\" class=\"TEX-N\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi></mjx-math></mjx-container></span>em</em></p>",
+    "projections": {
+     "text": "em . ⟨math⟩em",
+     "math": [
+      {
+       "display": true,
+       "tex": "y"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [
+      "em:em . ⟨math⟩em"
+     ],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "*em\n. $$y$$\nem*"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/548": {
+   "id": "triage/nightly-2026-12/548",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "*em\n$$y$$\nem*\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><em>em<br>\n<span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y\" display=\"true\" class=\"TEX-N\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi></mjx-math></mjx-container></span>em</em></p>",
+    "projections": {
+     "text": "em ⟨math⟩em",
+     "math": [
+      {
+       "display": true,
+       "tex": "y"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [
+      "em:em ⟨math⟩em"
+     ],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "*em\n$$y$$\nem*"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/549": {
+   "id": "triage/nightly-2026-12/549",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "a\n. $$y$$\nb\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">a<br>\n. <span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y\" display=\"true\" class=\"TEX-N\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi></mjx-math></mjx-container></span>b</p>",
+    "projections": {
+     "text": "a . ⟨math⟩b",
+     "math": [
+      {
+       "display": true,
+       "tex": "y"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "a\n. $$y$$\nb"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-2:1"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/550": {
+   "id": "triage/nightly-2026-12/550",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "*em\n$$y$$\n em*\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><em>em<br>\n<span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y\" display=\"true\" class=\"TEX-N\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi></mjx-math></mjx-container></span> em</em></p>",
+    "projections": {
+     "text": "em ⟨math⟩ em",
+     "math": [
+      {
+       "display": true,
+       "tex": "y"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [
+      "em:em ⟨math⟩ em"
+     ],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "*em\n$$y$$\n em*"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-2:4"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/551": {
+   "id": "triage/nightly-2026-12/551",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "**a $$y$$\nb**\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><strong>a <span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y\" display=\"true\" class=\"TEX-N\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi></mjx-math></mjx-container></span>b</strong></p>",
+    "projections": {
+     "text": "a ⟨math⟩b",
+     "math": [
+      {
+       "display": true,
+       "tex": "y"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [
+      "strong:a ⟨math⟩b"
+     ],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "**a $$y$$\nb**"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-1:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/552": {
+   "id": "triage/nightly-2026-12/552",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "*em\n$y$\nem*\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><em>em<br>\n<span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"y\" class=\"TEX-N\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi></mjx-math></mjx-container></span><br>\nem</em></p>",
+    "projections": {
+     "text": "em ⟨math⟩ em",
+     "math": [
+      {
+       "display": false,
+       "tex": "y"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [
+      "em:em ⟨math⟩ em"
+     ],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "*em\n$y$\nem*"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/553": {
+   "id": "triage/nightly-2026-12/553",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "> *em\n> $$y$$\n> em*\n",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n<p><em>em<br>\n<span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y\" display=\"true\" class=\"TEX-N\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi></mjx-math></mjx-container></span>em</em></p>\n</blockquote>",
+    "projections": {
+     "text": "em ⟨math⟩em",
+     "math": [
+      {
+       "display": true,
+       "tex": "y"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [
+      "em:em ⟨math⟩em"
+     ],
+     "sections": [
+      {
+       "type": "blockquote",
+       "text": "> *em\n> $$y$$\n> em*"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "blockquote@0:0-2:5"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/554": {
+   "id": "triage/nightly-2026-12/554",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "==a $$y$$\nb==\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><mark data-highlight=\"\">a <span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y\" display=\"true\" class=\"TEX-N\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi></mjx-math></mjx-container></span>b</mark></p>",
+    "projections": {
+     "text": "a ⟨math⟩b",
+     "math": [
+      {
+       "display": true,
+       "tex": "y"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [
+      "a ⟨math⟩b"
+     ],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "==a $$y$$\nb=="
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-1:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }

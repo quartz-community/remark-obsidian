@@ -1061,8 +1061,13 @@ export function mdastText(
           while (at >= 0 && parts[at] !== "" && /^[\t  ]+$/u.test(parts[at]!))
             at -= 1;
           if (parts[at] === DISPLAY_INLINE_MATH) {
+            // Without the source (an emphasis is read so), the indent indexed for this break:
+            // `*em` / `$$y$$` / `em*` reports `em:em ⟨math⟩em` (recorded, 1.15.0; the
+            // differential fuzz, 2026-12-11).
             const indent =
-              source === undefined ? undefined : breakIndent(node, source);
+              source === undefined
+                ? BREAK_INDENT.get(node)
+                : breakIndent(node, source);
             if (indent !== undefined && indent === "") {
               parts.length = at + 1;
               return;
