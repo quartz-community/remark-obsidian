@@ -37689,6 +37689,1178 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/417": {
+   "id": "triage/nightly-2026-12/417",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "---\ntitle: x\n---\n\n- [[a|b]]\n- [^] \\ [link](u)\n\n- ==[[[[a#^blk]]==\n- [[a#^blk](\\_under_. [[a|b]]\n- $[[[[target]]$\n===\n\n[^1]: > > ``. <https://e.test> | [[]]\n    [[[^1\n    1]]]\n",
+   "obsidian": {
+    "html": "<pre class=\"frontmatter language-yaml\" style=\"display: none;\"><code class=\"language-yaml is-loaded\"><span class=\"token key atrule\">title</span><span class=\"token punctuation\">:</span> x</code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n<ul class=\"contains-task-list\">\n<li dir=\"auto\">\n<p><a class=\"internal-link\" href=\"a\" data-href=\"a\" aria-label=\"a\" data-tooltip-position=\"top\" target=\"_blank\" rel=\"noopener nofollow\">b</a></p>\n</li>\n<li class=\"task-list-item is-checked\" data-task=\"^\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">\\ <a href=\"u\" data-href=\"u\" class=\"internal-link\" target=\"_blank\" rel=\"noopener nofollow\">link</a></p>\n</li>\n<li dir=\"auto\">\n<p><mark data-highlight=\"\">[<a class=\"internal-link\" href=\"[a#^blk\" data-href=\"[a#^blk\" target=\"_blank\" rel=\"noopener nofollow\">[a &gt; ^blk</a></mark></p>\n</li>\n<li dir=\"auto\">\n<p>[[a#^blk](_under_. <a class=\"internal-link\" href=\"a\" data-href=\"a\" aria-label=\"a\" data-tooltip-position=\"top\" target=\"_blank\" rel=\"noopener nofollow\">b</a></p>\n</li>\n<li dir=\"auto\">\n<h1 data-heading=\"$[[[[target]]$\" dir=\"auto\"><span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"[[[[target]]\" class=\"TEX-N\"><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mi data-latex=\"t\"><mjx-c class=\"mjx-c1D461\">𝑡</mjx-c></mjx-mi><mjx-mi data-latex=\"a\"><mjx-c class=\"mjx-c1D44E\">𝑎</mjx-c></mjx-mi><mjx-mi data-latex=\"r\"><mjx-c class=\"mjx-c1D45F\">𝑟</mjx-c></mjx-mi><mjx-mi data-latex=\"g\"><mjx-c class=\"mjx-c1D454\">𝑔</mjx-c></mjx-mi><mjx-mi data-latex=\"e\"><mjx-c class=\"mjx-c1D452\">𝑒</mjx-c></mjx-mi><mjx-mi data-latex=\"t\"><mjx-c class=\"mjx-c1D461\">𝑡</mjx-c></mjx-mi><mjx-mo data-latex=\"]\"><mjx-c class=\"mjx-c5D\">]</mjx-c></mjx-mo><mjx-mo data-latex=\"]\"><mjx-c class=\"mjx-c5D\">]</mjx-c></mjx-mo></mjx-math></mjx-container></span></h1>\n</li>\n</ul>",
+    "projections": {
+     "text": "b \\ link [[a > ^blk [[a#^blk](_under_. b ⟨math⟩",
+     "math": [
+      {
+       "display": false,
+       "tex": "[[[[target]]"
+      }
+     ],
+     "links": [
+      {
+       "path": "a",
+       "heading": "",
+       "embedded": false
+      },
+      {
+       "path": "u",
+       "heading": "",
+       "embedded": false
+      },
+      {
+       "path": "[a",
+       "heading": "^blk",
+       "embedded": false
+      },
+      {
+       "path": "a",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [
+      "1:$[[[[target]]$"
+     ],
+     "tasks": [
+      {
+       "char": "^",
+       "checked": true
+      }
+     ],
+     "highlights": [
+      "[[a > ^blk"
+     ],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "yaml",
+       "text": "---\ntitle: x\n---"
+      },
+      {
+       "type": "list",
+       "text": "- [[a|b]]\n- [^] \\ [link](u)\n\n- ==[[[[a#^blk]]==\n- [[a#^blk](\\_under_. [[a|b]]\n- $[[[[target]]$\n==="
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: > > ``. <https://e.test> | [[]]\n    [[[^1\n    1]]]"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "a",
+      "u",
+      "[a#^blk",
+      "a"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "1@12:0-14:8"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "yaml@0:0-2:3",
+      "list@4:0-10:3",
+      "footnoteDefinition@12:0-14:8"
+     ],
+     "links": [
+      "[[a|b]]=>a|b@4:2-4:9",
+      "[link](u)=>u|link@5:8-5:17",
+      "[[[a#^blk]]=>[a#^blk|[a > ^blk@7:5-7:16",
+      "[[a|b]]=>a|b@8:22-8:29"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-4@4:0-4:9",
+      "\"^\"|parent:-4@5:0-6:0",
+      "-|parent:-4@7:0-7:18",
+      "-|parent:-4@8:0-8:29",
+      "-|parent:-4@9:0-10:3"
+     ],
+     "blocks": [],
+     "frontmatter": "{\"title\":\"x\"}",
+     "frontmatterPosition": "0:0-2:3",
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/418": {
+   "id": "triage/nightly-2026-12/418",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [^] \\ \n\n- $[\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"^\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">\\ </p>\n</li>\n<li dir=\"auto\">\n<p>$[</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "\\ $[",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "^",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [^] \\ \n\n- $["
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:4"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"^\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:4"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/419": {
+   "id": "triage/nightly-2026-12/419",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [^] x\n\n- $[\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"^\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>$[</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x $[",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "^",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [^] x\n\n- $["
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:4"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"^\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:4"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/420": {
+   "id": "triage/nightly-2026-12/420",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- a \\ \n\n- $[\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">\n<p>a \\ </p>\n</li>\n<li dir=\"auto\">\n<p>$[</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "a \\ $[",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- a \\ \n\n- $["
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:4"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:4"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/421": {
+   "id": "triage/nightly-2026-12/421",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [^]\n\n- b\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">\n<p>[^]</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "[^] b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [^]\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/422": {
+   "id": "triage/nightly-2026-12/422",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [^] \\ \n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"^\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">\\ </p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "\\ b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "^",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [^] \\ \n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"^\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/423": {
+   "id": "triage/nightly-2026-12/423",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [^] x\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"^\" dir=\"auto\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</li>\n</ul>",
+    "projections": {
+     "text": "x",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "^",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [^] x"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-0:7"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"^\"|parent:-1@0:0-0:7"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/424": {
+   "id": "triage/nightly-2026-12/424",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [^] x\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"^\" dir=\"auto\"><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</li>\n<li dir=\"auto\">b</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "^",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [^] x\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"^\"|parent:-1@0:0-0:7",
+      "-|parent:-1@1:0-1:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/425": {
+   "id": "triage/nightly-2026-12/425",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [x] x\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"x\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "x",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [x] x\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"x\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/426": {
+   "id": "triage/nightly-2026-12/426",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [?] x\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"?\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "?",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [?] x\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"?\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/427": {
+   "id": "triage/nightly-2026-12/427",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [/] x\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"/\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "/",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [/] x\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"/\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/428": {
+   "id": "triage/nightly-2026-12/428",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [-] x\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"-\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "-",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [-] x\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"-\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/429": {
+   "id": "triage/nightly-2026-12/429",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [^] x\n\n  b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"^\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "^",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [^] x\n\n  b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"^\"|parent:-1@0:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/430": {
+   "id": "triage/nightly-2026-12/430",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [*] x\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"*\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "*",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [*] x\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"*\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/431": {
+   "id": "triage/nightly-2026-12/431",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [^] x\n\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"^\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "^",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [^] x\n\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-3:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"^\"|parent:-1@0:0-1:0",
+      "-|parent:-1@3:0-3:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/432": {
+   "id": "triage/nightly-2026-12/432",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [ ] x\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item\" data-task=\"\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": " ",
+       "checked": false
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [ ] x\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\" \"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/433": {
+   "id": "triage/nightly-2026-12/433",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "1. [x] x\n\n2. b\n",
+   "obsidian": {
+    "html": "<ol class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"x\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ol>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "x",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "1. [x] x\n\n2. b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:4"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"x\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:4"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/434": {
+   "id": "triage/nightly-2026-12/434",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "> - [x] x\n>\n> - b\n",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"x\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>\n</blockquote>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "x",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "blockquote",
+       "text": "> - [x] x\n>\n> - b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "blockquote@0:0-2:5"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"x\"|parent:-1@0:2-1:1",
+      "-|parent:-1@2:2-2:5"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/435": {
+   "id": "triage/nightly-2026-12/435",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [x] x\n\n  - [ ] y\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"x\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">x</p>\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item\" data-task=\"\" dir=\"auto\"><input class=\"task-list-item-checkbox\" type=\"checkbox\">y</li>\n</ul>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x y b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "x",
+       "checked": true
+      },
+      {
+       "char": " ",
+       "checked": false
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [x] x\n\n  - [ ] y\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-4:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"x\"|parent:-1@0:0-0:7",
+      "\" \"|parent:0@2:2-2:9",
+      "-|parent:-1@4:0-4:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/436": {
+   "id": "triage/nightly-2026-12/436",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [x] *x*\n\n- b\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"x\" dir=\"auto\">\n<p><input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\"><em>x</em></p>\n</li>\n<li dir=\"auto\">\n<p>b</p>\n</li>\n</ul>",
+    "projections": {
+     "text": "x b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "x",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [
+      "em:x"
+     ],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [x] *x*\n\n- b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:3"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"x\"|parent:-1@0:0-1:0",
+      "-|parent:-1@2:0-2:3"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }

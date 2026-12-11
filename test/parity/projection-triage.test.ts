@@ -54,6 +54,8 @@ import type { GoldenCase } from "./types.js";
  * space only where nothing but its containers' prefixes stands before it (`a` / `··$⍽x$` keeps
  * `&nbsp;x`); text loses it either way.
  * 3 more from seed 21356412 (run 8), a quoted spelling of the display-math whitespace rule.
+ * 20 more from seed 61562584 (run 10), recorded after a RECORDER fix: a loose list puts a task's
+ * checkbox inside its first paragraph, which `oracle.e2e.ts` read as unchecked for every box.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -65,7 +67,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(586);
+    expect(Object.keys(golden.cases)).toHaveLength(606);
   });
 
   it("matches every recorded document", () => {
