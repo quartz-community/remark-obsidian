@@ -53,6 +53,7 @@ import type { GoldenCase } from "./types.js";
  * 32 more from seed 71446686: a formula opening a continuation line loses a leading no-break
  * space only where nothing but its containers' prefixes stands before it (`a` / `··$⍽x$` keeps
  * `&nbsp;x`); text loses it either way.
+ * 3 more from seed 21356412 (run 8), a quoted spelling of the display-math whitespace rule.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -64,7 +65,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(583);
+    expect(Object.keys(golden.cases)).toHaveLength(586);
   });
 
   it("matches every recorded document", () => {
