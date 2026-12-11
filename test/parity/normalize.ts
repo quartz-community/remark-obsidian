@@ -1765,8 +1765,24 @@ export function projectMdast(
     // the reference, not on the node.
     if (node.type === "footnoteDefinition") {
       const id = String((node as unknown as { identifier: string }).identifier);
+      // A definition nested in one that does not render still renders itself:
+      // `[^1]: [^1]: x` / `#a/b` over `[^1]` renders the tag (recorded, 1.15.0; the
+      // `structure` differential trial, 2026-12-11).
+      const renderNested = (): void => {
+        visit(node, "footnoteDefinition", (inner: Node) => {
+          if (inner === node) return;
+          const innerId = String(
+            (inner as unknown as { identifier: string }).identifier,
+          );
+          if (referenced.has(innerId) && renderedAt(inner).length > 0) {
+            visit(inner, handle);
+            return SKIP;
+          }
+        });
+      };
       if (skipUnreferenced && !referenced.has(id)) {
         skipped.push(node);
+        renderNested();
         return SKIP;
       }
       // Duplicates: only the LAST definition for a label is rendered. The recorded
@@ -1777,6 +1793,7 @@ export function projectMdast(
       // A reference inside an inline note's body renders the FIRST definition instead.
       if (skipUnreferenced && renderedAt(node).length === 0) {
         skipped.push(node);
+        renderNested();
         return SKIP;
       }
     }
@@ -2564,13 +2581,20 @@ function indentPastContainers(
   };
   for (const container of ancestors) {
     if (container.type === "blockquote" || container.type === "callout") {
-      let spaces = 0;
-      while (source[cursor] === " " && spaces < 3) {
+      // Any spaces and tabs before the `>`, as remark-parse 8 reads a quote's line: `> $$y$$` /
+      // `⇥> b` and `> $$y$$` / `····> b` continue the quote and read `⟨math⟩b` (recorded,
+      // 1.15.0; the `structure` differential trial, 2026-12-11). Not a marker, nothing is taken.
+      const before = cursor;
+      const beforeColumn = column;
+      while (source[cursor] === " " || source[cursor] === "\t") {
+        column += source[cursor] === "\t" ? 4 - (column % 4) : 1;
         cursor += 1;
-        column += 1;
-        spaces += 1;
       }
-      if (source[cursor] !== ">") break;
+      if (source[cursor] !== ">") {
+        cursor = before;
+        column = beforeColumn;
+        break;
+      }
       cursor += 1;
       column += 1;
       if (source[cursor] === " ") {
