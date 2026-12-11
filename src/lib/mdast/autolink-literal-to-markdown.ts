@@ -200,6 +200,10 @@ function opensAttentionBare(link: Link, text: string): boolean {
     node = parent!;
   }
   if (!opens) return false;
+  // Whether a tag ends straight before the attention: only there does the encoded flanking
+  // character become the tag's own, which the `](` case below exists for.
+  const outer = siblingsOf(node);
+  const afterTag = outer[outer.indexOf(node) - 1]?.type === "tag";
   // Then ends a word: closers only, up to whitespace or the end of the block.
   node = link;
   for (;;) {
@@ -226,7 +230,7 @@ function opensAttentionBare(link: Link, text: string): boolean {
       // checked writing drops the escape again; in angles, after a tag, the encoded flanking
       // character was the tag's own (`#t**<https://e.test/p>**` lost its tag; the nightly
       // invariants, seed 11495568).
-      if (rest.startsWith("](")) return true;
+      if (rest.startsWith("](")) return afterTag;
       // Whitespace ending the block or its line is written as a reference, which ends no
       // literal: a paragraph's last space is `&#x20;` (`**<http://e.a>**.·` came back
       // `**http://e.a**.&#x20;`, one literal through `&#x20`), and so is a space before a line
