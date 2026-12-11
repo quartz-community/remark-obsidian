@@ -2689,7 +2689,7 @@ function stripWrappedBlockIds(tree: Root): WeakSet<Node> {
  * Not an image's `![x ^blk]`, nor `[x^blk]` or `[x ^blk z]`, which keep theirs.
  */
 const LABEL_BLOCK_ID =
-  /(?<![!\\])\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~])*?(?:[ \t]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
+  /(?<![!\\])\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[ \t]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
 
 /** A source slice with its backslash escapes decoded, as the reader decodes them. */
 const decodeEscapes = (value: string): string =>
@@ -2749,6 +2749,20 @@ function stripLabelBlockIds(tree: Root, source: string): void {
         from === undefined || to === undefined
           ? undefined
           : source.slice(from, to);
+      // An emphasis-like wrapper keeps the run going, its spelling counted but nothing in it
+      // stripped: `[[ta` / `==mark== \[^1]]` renders `[[ta mark []]` (recorded, 1.15.0; the
+      // nightly `structure` sweep, 2026-12-11).
+      if (
+        run.length > 0 &&
+        slice !== undefined &&
+        (child.type === "emphasis" ||
+          child.type === "strong" ||
+          child.type === "delete" ||
+          child.type === "highlight")
+      ) {
+        joined += slice;
+        continue;
+      }
       if (
         child.type !== "text" ||
         slice === undefined ||
