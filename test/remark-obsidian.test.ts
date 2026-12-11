@@ -7842,28 +7842,6 @@ describe("a wikilink target before its alias, as Obsidian resolves it", () => {
   );
 });
 
-<<<<<<< HEAD
-describe("strict: a tag before attention opening with a literal web address", () => {
-  // The nightly invariants (seed 11495568): `](` after the closers sent the address into angles,
-  // and the flanking character the writer then encoded was the tag's own, `#ta&#x67;`.
-  const format = (md: string) =>
-    String(
-      unified()
-        .use(remarkParse)
-        .use(remarkGfm)
-        .use(remarkObsidian, { preset: "strict" })
-        .use(remarkStringify)
-        .processSync(md),
-    );
-  const tags = (md: string) => {
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkGfm)
-      .use(remarkObsidian, { preset: "strict" });
-    const out: string[] = [];
-    visit(processor.runSync(processor.parse(md), md), "tag", (node: any) => {
-      out.push(node.value);
-=======
 describe("callout metadata after a `|` in the type, as Obsidian splits it", () => {
   // The nightly `pool` sweep: `[!not|e]` is a `not` callout with metadata `e`
   // (`data-callout="not" data-callout-metadata="e"`, title `Not`; recorded, 1.15.0).
@@ -7882,23 +7860,10 @@ describe("callout metadata after a `|` in the type, as Obsidian splits it", () =
           ? { type: node.calloutType }
           : { type: node.calloutType, metadata: node.calloutMetadata },
       );
->>>>>>> origin/main
     });
     return out;
   };
 
-<<<<<<< HEAD
-  it("keeps the tag when `](` follows the closers", () => {
-    for (const md of [
-      "#t**https://e.test/p**](**#t**]\n",
-      "1. #tag**https://e.test/p**](**#tag**]([[a|b]]\n",
-    ]) {
-      const written = format(md);
-      expect(tags(written)).toEqual(tags(md));
-      expect(format(written)).toBe(written);
-    }
-  });
-=======
   it.each(["legacy", "strict"] as const)(
     "%s: splits the type at the first `|`",
     (preset) => {
@@ -7935,5 +7900,40 @@ describe("callout metadata after a `|` in the type, as Obsidian splits it", () =
       }
     },
   );
->>>>>>> origin/main
+});
+
+describe("strict: a tag before attention opening with a literal web address", () => {
+  // The nightly invariants (seed 11495568): `](` after the closers sent the address into angles,
+  // and the flanking character the writer then encoded was the tag's own, `#ta&#x67;`.
+  const format = (md: string) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset: "strict" })
+        .use(remarkStringify)
+        .processSync(md),
+    );
+  const tags = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" });
+    const out: string[] = [];
+    visit(processor.runSync(processor.parse(md), md), "tag", (node: any) => {
+      out.push(node.value);
+    });
+    return out;
+  };
+
+  it("keeps the tag when `](` follows the closers", () => {
+    for (const md of [
+      "#t**https://e.test/p**](**#t**]\n",
+      "1. #tag**https://e.test/p**](**#tag**]([[a|b]]\n",
+    ]) {
+      const written = format(md);
+      expect(tags(written)).toEqual(tags(md));
+      expect(format(written)).toBe(written);
+    }
+  });
 });
