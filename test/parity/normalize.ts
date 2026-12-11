@@ -180,14 +180,7 @@ function textOf(
     afterDisplay = false;
     switch (child.type) {
       case "text": {
-        const from = child.position?.start?.offset;
-        const to = child.position?.end?.offset;
-        const value = rendersAs(
-          (child as ValueNode).value,
-          from === undefined || to === undefined
-            ? undefined
-            : source?.slice(from, to),
-        );
+        const value = (child as ValueNode).value;
         out += LINE_OPENERS.has(child) ? value.trimStart() : value;
         // Whitespace alone after display math leaves it in force for a line ending next.
         if (wasDisplay && /^[^\S\r\n]+$/u.test(value)) afterDisplay = true;
@@ -417,6 +410,21 @@ function imageReferenceSpelling(
  * sweep, 2026-12-11). `legacy` keeps rp8's reading by decision, so the projection reads such a
  * text's rendering off its source. A single line only, where the slice is the text itself.
  */
+/**
+ * Each text's characters as the renderer shows them (`rendersAs`), before block ids are stripped
+ * off them, which a later re-read would undo (`&lt;b ^x` reads `<b`; the nightly `wide` sweep).
+ */
+function renderReferences(tree: Root, source: string): Root {
+  visit(tree, "text", (node: Node) => {
+    const from = node.position?.start?.offset;
+    const to = node.position?.end?.offset;
+    if (from === undefined || to === undefined) return;
+    const text = node as ValueNode;
+    text.value = rendersAs(text.value, source.slice(from, to));
+  });
+  return tree;
+}
+
 function rendersAs(value: string, spelled: string | undefined): string {
   if (
     spelled === undefined ||
@@ -1040,12 +1048,7 @@ export function mdastText(
         {
           const from = node.position?.start?.offset;
           const to = node.position?.end?.offset;
-          const value = rendersAs(
-            (node as ValueNode).value,
-            from === undefined || to === undefined
-              ? undefined
-              : source?.slice(from, to),
-          );
+          const value = (node as ValueNode).value;
           parts.push(
             inLabel
               ? value
@@ -2940,7 +2943,7 @@ export function projectOurs(
 ): Projections {
   const source = applyTextTransform(markdown);
   const tree = stripBlockIds(
-    alignTableCells(parseOurs(markdown, profile)),
+    renderReferences(alignTableCells(parseOurs(markdown, profile)), source),
     source,
   );
   indexBreakIndents(tree, source);
