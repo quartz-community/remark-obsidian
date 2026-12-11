@@ -317,6 +317,13 @@ export function definedFootnotes(tree: Node): Set<string> {
  * here instead made the check fire for *every* inline formula, which cost 11 cases.
  */
 const DISPLAY_INLINE_MATH = "\u27e8math\u27e9\u0000";
+/**
+ * The separator a block's end pushes in `mdastText`. An en space, which the final whitespace
+ * collapse reads as a space like any other, so that the look-back for whitespace between display
+ * math and a line ending stops at a block's end: `$$y$$` / blank / `%%x%%` / `b` reads
+ * `⟨math⟩ b` (recorded, 1.15.0; the differential fuzz, 2026-12-11).
+ */
+const BLOCK_GAP = "\u2002";
 
 /** Labels the document defines, so a dangling reference can be told from a live one. */
 export function definedReferences(tree: Node): Set<string> {
@@ -1121,7 +1128,7 @@ export function mdastText(
           parts.push(`${type.charAt(0).toUpperCase()}${type.slice(1)} `);
         }
         for (const child of children) walk(child, phrasing, inLabel);
-        parts.push(" ");
+        parts.push(BLOCK_GAP);
         return;
       }
       // Counterpart to the recorder dropping `section.footnotes`: the renderer
@@ -1214,7 +1221,7 @@ export function mdastText(
         parts[parts.length - 1] = "\u27e8math\u27e9";
       }
     }
-    if (!phrasing && BLOCK_TYPES.has(node.type)) parts.push(" ");
+    if (!phrasing && BLOCK_TYPES.has(node.type)) parts.push(BLOCK_GAP);
   };
 
   // Started at a phrasing node (the emphasis projection walks each emphasis alone), the walk
