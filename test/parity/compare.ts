@@ -201,6 +201,54 @@ function slicedHeadingName(golden: GoldenCase): boolean {
  * titled callout with a task item among its ancestors. Its slice need not cross a line, so the
  * name check above misses some (`- [?] 2) > [!warning] T` / `> ### a|b]],` is named `]],`).
  */
+/**
+ * Whether the tree holds a heading opening a titled callout, at any depth: the shape Obsidian
+ * slices `data-heading` for. Used only together with names Obsidian cut short (below).
+ */
+function calloutHeading(tree: Node): boolean {
+  let found = false;
+  const walk = (node: Node): void => {
+    if (found) return;
+    const children = (node as { children?: Node[] }).children ?? [];
+    if (
+      node.type === "callout" &&
+      ((node as { title?: string }).title ?? "") !== ""
+    ) {
+      const body = children.filter((child) => child.type !== "calloutTitle");
+      if (body[0]?.type === "heading") found = true;
+    }
+    for (const child of children) walk(child);
+  };
+  walk(tree);
+  return found;
+}
+
+/**
+ * Whether every heading name that differs is Obsidian's slice of ours, cut at its start or end:
+ * `$$$$y^2$$ ^blk…` named `$$y^2$$ ^blk…` under a callout in a quoted `10.` item (the nightly
+ * `structure` sweep, 2026-12-11), the same defect without a line crossed.
+ */
+function headingNamesCutShort(
+  obsidian: readonly string[],
+  ours: readonly string[],
+): boolean {
+  if (obsidian.length !== ours.length) return false;
+  let differs = false;
+  for (let index = 0; index < ours.length; index++) {
+    const theirs = obsidian[index]!;
+    const mine = ours[index]!;
+    if (theirs === mine) continue;
+    differs = true;
+    const level = theirs.slice(0, theirs.indexOf(":") + 1);
+    if (!mine.startsWith(level)) return false;
+    const a = theirs.slice(level.length);
+    const b = mine.slice(level.length);
+    if (a.length >= b.length || !(b.endsWith(a) || b.startsWith(a)))
+      return false;
+  }
+  return differs;
+}
+
 function taskCalloutHeading(tree: Node): boolean {
   let found = false;
   const walk = (node: Node, inTask: boolean): void => {
@@ -275,7 +323,12 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
       if (
         golden.markdown.startsWith("\ufeff") ||
         slicedHeadingName(golden) ||
-        taskCalloutHeading(tree)
+        taskCalloutHeading(tree) ||
+        (calloutHeading(tree) &&
+          headingNamesCutShort(
+            golden.obsidian.projections.headings,
+            ours.headings,
+          ))
       ) {
         divergences = divergences.filter((d) => d.key !== "headings");
       }
