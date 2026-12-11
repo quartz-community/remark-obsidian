@@ -72,6 +72,8 @@ import type { GoldenCase } from "./types.js";
  * 10 more from seed 46938179 (run 56): display math swallows a line ending inside emphasis too.
  * 9 more from seed 24872906 (run 61): a footnote label inside an inline note may hold `[`, so
  * `^[[^[^1]]]` references `[^1`, not `1`.
+ * 12 more from seed 79138688 (run 64): the look-back for whitespace after display math stops at
+ * a block's end (`$$y$$` / blank / `%%x%%` / `b` reads `⟨math⟩ b`).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -83,7 +85,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(733);
+    expect(Object.keys(golden.cases)).toHaveLength(745);
   });
 
   it("matches every recorded document", () => {
