@@ -10,6 +10,7 @@
 
 import { load } from "js-yaml";
 import { decodeNamedCharacterReference } from "decode-named-character-reference";
+import { characterEntitiesLegacy } from "character-entities-legacy";
 import type { Root } from "mdast";
 import type { Node } from "unist";
 import { SKIP, visit } from "unist-util-visit";
@@ -179,7 +180,14 @@ function textOf(
     afterDisplay = false;
     switch (child.type) {
       case "text": {
-        const value = (child as ValueNode).value;
+        const from = child.position?.start?.offset;
+        const to = child.position?.end?.offset;
+        const value = rendersAs(
+          (child as ValueNode).value,
+          from === undefined || to === undefined
+            ? undefined
+            : source?.slice(from, to),
+        );
         out += LINE_OPENERS.has(child) ? value.trimStart() : value;
         // Whitespace alone after display math leaves it in force for a line ending next.
         if (wasDisplay && /^[^\S\r\n]+$/u.test(value)) afterDisplay = true;
@@ -399,6 +407,81 @@ function imageReferenceSpelling(
       ? "]"
       : spelled.slice(spelled.lastIndexOf("[", spelled.length - 2) - 1);
   return `![${alt}${tail}`;
+}
+
+/**
+ * A text's characters as Obsidian's renderer shows them, where remark-parse 8 decoded a
+ * character reference that is none: rp8 reads `&am;` as `&` and decodes a bare `&` after a
+ * reference as that reference (`&#35;tag &=x5B;` reads `#tag #=x5B;`), while the renderer
+ * decodes as CommonMark does and shows `&am;` and `&=x5B;` (recorded, 1.15.0; the nightly `pool`
+ * sweep, 2026-12-11). `legacy` keeps rp8's reading by decision, so the projection reads such a
+ * text's rendering off its source. A single line only, where the slice is the text itself.
+ */
+function rendersAs(value: string, spelled: string | undefined): string {
+  if (
+    spelled === undefined ||
+    !spelled.includes("&") ||
+    /[\r\n]/u.test(spelled)
+  )
+    return value;
+  let decoded = "";
+  let rest = spelled;
+  // A backslash escape is the character itself, decoding nothing: `\&am;` shows `&am;`.
+  for (const match of spelled.matchAll(/\\([!-/:-@[-`{-~])/gu)) {
+    const at = spelled.length - rest.length;
+    decoded += decodeHtml(spelled.slice(at, match.index)) + match[1];
+    rest = spelled.slice(match.index + match[0].length);
+  }
+  decoded += decodeHtml(rest);
+  return decoded === value ? value : decoded;
+}
+
+/** HTML's legacy names, which a browser decodes without a semicolon, longest first. */
+const LEGACY_NAMES = [...characterEntitiesLegacy].sort(
+  (a, b) => b.length - a.length,
+);
+
+/**
+ * Character references decoded as a browser decodes text: a numeric reference with or without its
+ * semicolon (U+FFFD out of range), a named one with its semicolon, and with none the longest
+ * legacy name opening the run (`&amp` and `&copyx` decode, `&am;` does not).
+ */
+function decodeHtml(text: string): string {
+  return text.replace(
+    /&(?:#(\d+);?|#[Xx]([\dA-Fa-f]+);?|([A-Za-z][A-Za-z\d]*)(;?))/gu,
+    (
+      whole: string,
+      decimal?: string,
+      hex?: string,
+      name?: string,
+      semicolon?: string,
+    ): string => {
+      if (name !== undefined) {
+        if (semicolon) {
+          const named = decodeNamedCharacterReference(name);
+          if (named !== false) return named;
+        }
+        const legacy = LEGACY_NAMES.find((candidate) =>
+          name.startsWith(candidate),
+        );
+        if (legacy === undefined) return whole;
+        const named = decodeNamedCharacterReference(legacy);
+        return named === false ? whole : named + whole.slice(1 + legacy.length);
+      }
+      const code = Number.parseInt(
+        (decimal ?? hex)!,
+        decimal === undefined ? 16 : 10,
+      );
+      if (
+        !Number.isFinite(code) ||
+        code === 0 ||
+        code > 0x10ffff ||
+        (code >= 0xd800 && code <= 0xdfff)
+      )
+        return "\uFFFD";
+      return String.fromCodePoint(code);
+    },
+  );
 }
 
 export function definedReferences(tree: Node): Set<string> {
@@ -952,7 +1035,12 @@ export function mdastText(
         {
           const from = node.position?.start?.offset;
           const to = node.position?.end?.offset;
-          const value = (node as ValueNode).value;
+          const value = rendersAs(
+            (node as ValueNode).value,
+            from === undefined || to === undefined
+              ? undefined
+              : source?.slice(from, to),
+          );
           parts.push(
             inLabel
               ? value

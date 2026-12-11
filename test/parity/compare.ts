@@ -1,3 +1,4 @@
+import type { Node } from "unist";
 import { PROFILES, type ProfileName } from "./chain.js";
 import { metaOurs, projectOurs } from "./normalize.js";
 import { applyTextTransform, parseOurs } from "./chain.js";
@@ -181,6 +182,33 @@ function diffProjections(
 }
 
 /**
+ * Whether the tree holds a heading Obsidian names wrongly: the first block of a titled callout
+ * straight inside a task item. Reading view gives it a `data-heading` sliced from the start of
+ * the note (`- [ ] > [!note] T` / `  > ### heading` names it `- [ ] > [!note] T\n  > ### he`;
+ * fine without the box, without the title, or with a line before the heading; 1.15.0, its own
+ * defect, reported upstream). The rendered heading names are set aside for such a note.
+ */
+function taskCalloutHeading(tree: Node): boolean {
+  let found = false;
+  const walk = (node: Node, parent?: Node): void => {
+    if (found) return;
+    const children = (node as { children?: Node[] }).children ?? [];
+    if (
+      node.type === "callout" &&
+      parent?.type === "listItem" &&
+      (parent as { checked?: boolean | null }).checked != null &&
+      ((node as { title?: string }).title ?? "") !== ""
+    ) {
+      const body = children.filter((child) => child.type !== "calloutTitle");
+      if (body[0]?.type === "heading") found = true;
+    }
+    for (const child of children) walk(child, node);
+  };
+  walk(tree);
+  return found;
+}
+
+/**
  * Compare a golden against every profile. A case passes if any profile reproduces
  * Obsidian, which lets the report distinguish "remark-obsidian cannot do this"
  * from "Quartz's default config happens to disable it".
@@ -193,15 +221,15 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
     try {
       const ours = projectOurs(golden.markdown, profile);
       divergences = diffProjections(golden.obsidian.projections, ours, mathTex);
-      // Behind a byte order mark Obsidian's rendered `data-heading` loses characters off the end
-      // of a heading in the first block inside a container (`\ufeff> # a b` renders `a`), while
-      // its cache names it in full, as we do. Its own offset slip, with no rule to reproduce, so
-      // the rendered heading names are set aside there and `meta.headings` still compares
-      // (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
-      if (golden.markdown.startsWith("\ufeff")) {
+      // Behind a byte order mark the recorder's detached renderer (`MarkdownRenderer.render` on a
+      // string) gives a heading in the first block inside a container a `data-heading` short of
+      // its end (`\ufeff> # a b` recorded `a`), where Reading view, given the same file, names it
+      // `a b` (checked live, 1.15.0). A recording artifact with no rule to reproduce, so the
+      // rendered heading names are set aside there; `meta.headings` still compares.
+      const tree = parseOurs(golden.markdown, profile);
+      if (golden.markdown.startsWith("\ufeff") || taskCalloutHeading(tree)) {
         divergences = divergences.filter((d) => d.key !== "headings");
       }
-      const tree = parseOurs(golden.markdown, profile);
       if (golden.obsidian.meta) {
         divergences = divergences.concat(
           diffMeta(
