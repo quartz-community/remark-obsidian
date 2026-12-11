@@ -181,6 +181,21 @@ function diffProjections(
 }
 
 /**
+ * Whether Obsidian named a heading with a slice of the note rather than the heading: a name that
+ * crosses a line break into a quote or list marker, or holds a blank line, which no heading can.
+ * Reading view does this for a heading opening a titled callout in a task item
+ * (`- [ ] > [!note] T` / `  > ### heading` is named `- [ ] > [!note] T\n  > ### he`; checked live,
+ * 1.15.0, reported upstream), and recordings show the same slicing under a callout in a footnote
+ * definition (`aïv\n\n>`). Its defect, so the rendered heading names are set aside for such a note.
+ */
+function slicedHeadingName(golden: GoldenCase): boolean {
+  const headings = golden.obsidian.projections.headings;
+  return (headings ?? []).some((name) =>
+    /\n[ \t]*(?:>|[-*+][ \t]|\d{1,9}[.)][ \t])|\n[ \t]*\n/u.test(name),
+  );
+}
+
+/**
  * Compare a golden against every profile. A case passes if any profile reproduces
  * Obsidian, which lets the report distinguish "remark-obsidian cannot do this"
  * from "Quartz's default config happens to disable it".
@@ -193,15 +208,15 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
     try {
       const ours = projectOurs(golden.markdown, profile);
       divergences = diffProjections(golden.obsidian.projections, ours, mathTex);
-      // Behind a byte order mark Obsidian's rendered `data-heading` loses characters off the end
-      // of a heading in the first block inside a container (`\ufeff> # a b` renders `a`), while
-      // its cache names it in full, as we do. Its own offset slip, with no rule to reproduce, so
-      // the rendered heading names are set aside there and `meta.headings` still compares
-      // (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
-      if (golden.markdown.startsWith("\ufeff")) {
+      // Behind a byte order mark the recorder's detached renderer (`MarkdownRenderer.render` on a
+      // string) gives a heading in the first block inside a container a `data-heading` short of
+      // its end (`\ufeff> # a b` recorded `a`), where Reading view, given the same file, names it
+      // `a b` (checked live, 1.15.0). A recording artifact with no rule to reproduce, so the
+      // rendered heading names are set aside there; `meta.headings` still compares.
+      const tree = parseOurs(golden.markdown, profile);
+      if (golden.markdown.startsWith("\ufeff") || slicedHeadingName(golden)) {
         divergences = divergences.filter((d) => d.key !== "headings");
       }
-      const tree = parseOurs(golden.markdown, profile);
       if (golden.obsidian.meta) {
         divergences = divergences.concat(
           diffMeta(
