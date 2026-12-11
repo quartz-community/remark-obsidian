@@ -188,7 +188,12 @@ export function structureFromMdast(tree: Root): Structure {
       // And lower-cases a name it matches: `A`, `&#65;` and `Ab-C` render `language-a`,
       // `language-ab-c`, while `A&b` and `é` stay as written (the nightly `wide` sweep).
       const named = /^([\w-]+)(?:\s|$)/u.exec(lang)?.[1];
-      codeLang.push(named === undefined ? lang : named.toLowerCase());
+      // The recorder reads the class up to a `'`, which HTML leaves literal in an attribute (a
+      // `"` arrives as `&quot;`), so the language it reports stops there: ```` ````⇥' ```` reads
+      // empty (the nightly `wide` sweep, 2026-12-11).
+      codeLang.push(
+        named === undefined ? lang.split("'")[0]! : named.toLowerCase(),
+      );
       return;
     }
     // The detached renderer paints frontmatter as a `language-yaml` fence,
