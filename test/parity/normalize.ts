@@ -2737,7 +2737,8 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
     // A link's or a reference's text frees the caret after an escaped character too, read off
     // the source: `[a \[^b][c]` renders `[a [][c]`, `[a \[^b](u)` displays `a [` (recorded,
     // 1.15.0; the nightly `pool` sweep, 2026-12-11).
-    if (!match && (host === "link" || host === "linkReference")) {
+    // Any wrapper's too: `*] \[^ch2*]` renders an emphasis of `] [` (the nightly `pool` sweep).
+    if (!match) {
       const from = node.position?.start?.offset;
       const to = node.position?.end?.offset;
       const spelled =
@@ -2964,6 +2965,23 @@ function stripBlockIds(tree: Root, source: string): Root {
         continue;
       }
       const match = TRAILING_BLOCK_ID.exec(value);
+      // After an escaped character the caret is free too, read off the source as for a link's
+      // text: ` \}^x` renders `}` and `*] \[^ch2*]` an emphasis of `] [` (recorded, 1.15.0; the
+      // nightly sweeps, 2026-12-11).
+      if (!match) {
+        const from = pointOf(last, "start");
+        const to = pointOf(last, "end");
+        const id = /\^[A-Za-z0-9-]+$/u.exec(value);
+        if (
+          id &&
+          from !== undefined &&
+          to !== undefined &&
+          /\\[!-/:-@[-`{-~]\^[A-Za-z0-9-]+$/u.test(source.slice(from, to))
+        ) {
+          (last as ValueNode).value = value.slice(0, id.index);
+          continue;
+        }
+      }
       // Straight after a bracket pair Obsidian reads as a reference, the caret is free:
       // `[a]^x`, `a [b]^x` and `![a]^x` render without it, `[]^x` keeps it (recorded, 1.15.0;
       // the `wide` differential trial, 2026-12-11). Read off the source, so an escaped bracket
