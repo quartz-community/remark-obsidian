@@ -1408,9 +1408,10 @@ export function mdastText(
       // absolute URL stays an ordinary external image.
       case "image": {
         const url = (node as { url?: string }).url ?? "";
-        if (isVaultTarget(url)) {
-          parts.push(url);
-        }
+        // An external image is an element with no text, which still stands between display
+        // math and a later line ending: `$$x$$ ![a](https://e.test/i.png)` / `b` reads
+        // `⟨math⟩ b` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
+        parts.push(isVaultTarget(url) ? url : "");
         return;
       }
       // Obsidian shows the callout's title, defaulting a missing one to the
@@ -1493,9 +1494,22 @@ export function mdastText(
         // Undefined only. `[^1](u)` with a `[^1]:` definition parses differently --
         // a real `footnoteReference` followed by the literal `(u)` -- and never
         // reaches here.
+        // Spelled `[^`: an escaped caret is plain link text, `[\^1](u)` reads `^1` (recorded,
+        // 1.15.0; the nightly `pool` sweep, 2026-12-11).
+        // A reference rendered as a link may keep no position on its text, so the link's own `[`
+        // locates the label then.
+        const linkStart = node.position?.start?.offset;
+        const labelStart =
+          only?.position?.start.offset ??
+          (linkStart === undefined ? undefined : linkStart + 1);
         if (
           only?.type === "text" &&
-          FOOTNOTE_ONLY_LABEL.test((only as ValueNode).value)
+          FOOTNOTE_ONLY_LABEL.test((only as ValueNode).value) &&
+          !(
+            source !== undefined &&
+            labelStart !== undefined &&
+            source[labelStart] === "\\"
+          )
         ) {
           return;
         }
@@ -2738,8 +2752,9 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
     // A link's text too, after whitespace or a line ending: `[x ^blk](u)` and `[x` / `^blk](u)`
     // render `x` (recorded, 1.15.0; the differential fuzz, 2026-12-11). Unmeasured after another
     // construct, so a caret opening the text needs a line ending before it there.
+    // A reference's text too: `[\^1]` under `[\^1]: def` reads `^1` (the nightly `pool` sweep).
     if (
-      host === "link" &&
+      (host === "link" || host === "linkReference") &&
       match.index === 0 &&
       value[0] === "^" &&
       siblings[siblings.length - 2]?.type !== "break"
