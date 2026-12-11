@@ -79,6 +79,11 @@ import type { GoldenCase } from "./types.js";
  * endings is named without its underline.
  * 30 more from the first `structure` trial: a definition nested in one that does not render still
  * renders (`[^1]: [^1]: x` / `#a/b`), and any whitespace before a quote's `>` is its prefix.
+ * 48 more from the second trial (wide and structure, seeds 200-699): a blank line under `\r`
+ * endings, an inline HTML comment adds no space, a backslash break keeps the line ending after
+ * display math, the next line found after `\r` too, and a comment's `[^x]` inside a code span
+ * or a closed wikilink is not indexed. Left: raw HTML leaving an `<a>` open (the browser nests
+ * later anchors in it), which is rendering, not parsing.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -90,7 +95,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(797);
+    expect(Object.keys(golden.cases)).toHaveLength(845);
   });
 
   it("matches every recorded document", () => {

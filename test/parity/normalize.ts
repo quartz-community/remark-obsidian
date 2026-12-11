@@ -196,7 +196,11 @@ function textOf(
         // and `==a $$x$$` / `·b==` reads `a ⟨math⟩ b`, where `==a $x$` / `b==` keeps its
         // `\n` (recorded, 1.15.0; the differential fuzz, 2026-11-07). The whitespace comes
         // from the source, since the reader strips it from the line's text.
-        if (wasDisplay && source !== undefined) {
+        if (
+          wasDisplay &&
+          source !== undefined &&
+          !backslashBreak(child, source)
+        ) {
           const indent = breakIndent(child, source);
           if (indent !== undefined) {
             out = out.slice(0, displayEnd) + indent;
@@ -1038,7 +1042,9 @@ export function mdastText(
           // A comment renders nothing, and an unclosed one swallows the rest
           // of the note. Tag-stripping alone leaves its body behind, because
           // `<!--` has no `>` for that pattern to match.
-          .replace(/<!--[\s\S]*?(?:-->|$)/g, " ");
+          // Inline it adds no word boundary either: `words<!-- c -->, x` reads `words, x`
+          // (recorded, 1.15.0; the `wide` differential trial, 2026-12-11).
+          .replace(/<!--[\s\S]*?(?:-->|$)/g, phrasing ? "" : " ");
         // A tag contributes nothing to `textContent`, so it is removed rather
         // than separated: `a<br>b` reads `ab`. Replacing one with a space
         // invented a word boundary the DOM has no equivalent for.
@@ -1113,7 +1119,10 @@ export function mdastText(
           let at = parts.length - 1;
           while (at >= 0 && parts[at] !== "" && /^[\t  ]+$/u.test(parts[at]!))
             at -= 1;
-          if (parts[at] === DISPLAY_INLINE_MATH) {
+          if (
+            parts[at] === DISPLAY_INLINE_MATH &&
+            (source === undefined || !backslashBreak(node, source))
+          ) {
             // Without the source (an emphasis is read so), the indent indexed for this break:
             // `*em` / `$$y$$` / `em*` reports `em:em ⟨math⟩em` (recorded, 1.15.0; the
             // differential fuzz, 2026-12-11).
@@ -2025,6 +2034,37 @@ function alignTableCells(tree: Root): Root {
  * balances it, a backslash stepping over the character after it, as the inline note reader does.
  * Nested notes fall inside their outer note's range.
  */
+/** Code spans in a comment's text as `[start, end)`: a backtick run closed by the next run as long. */
+function codeSpanRanges(value: string): [number, number][] {
+  const runs: [number, number][] = [];
+  for (const match of value.matchAll(/`+/gu))
+    runs.push([match.index, match[0].length]);
+  const spans: [number, number][] = [];
+  for (let index = 0; index < runs.length; index++) {
+    const [start, length] = runs[index]!;
+    const close = runs.findIndex(
+      ([, other], later) => later > index && other === length,
+    );
+    if (close === -1) continue;
+    spans.push([start, runs[close]![0] + length]);
+    index = close;
+  }
+  return spans;
+}
+
+/** Closed wikilinks and embeds in a comment's text, `[[` to the first `]]` after it. */
+function wikilinkRanges(value: string): [number, number][] {
+  const spans: [number, number][] = [];
+  let at = 0;
+  while ((at = value.indexOf("[[", at)) !== -1) {
+    const close = value.indexOf("]]", at + 2);
+    if (close === -1) break;
+    spans.push([at, close + 2]);
+    at = close + 2;
+  }
+  return spans;
+}
+
 function inlineNoteSpans(value: string): [number, number][] {
   const spans: [number, number][] = [];
   let at = 0;
@@ -2106,6 +2146,7 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     if (node.type !== "comment") return;
     const value = String((node as unknown as { value: string }).value);
     const notes = inlineNoteSpans(value);
+    const code = [...codeSpanRanges(value), ...wikilinkRanges(value)];
     // An empty inline note too, in order with them: `%%[^1] ^[]%%` over `[^1]: d` reports
     // `1` then `""` (recorded, 1.15.0; the differential fuzz, 2026-11-07).
     for (const match of value.matchAll(/\[\^([^[\]\s]+)\]|\^\[\]/gu)) {
@@ -2116,6 +2157,11 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         match[1] !== undefined &&
         notes.some(([from, to]) => from < match.index && match.index < to)
       )
+        continue;
+      // Nor inside a code span or a closed wikilink: `%%`[^1]`%%`, `%%[[[^1]]]%%` and
+      // `%%[[a [^1] b]]%%` report nothing, while an unpaired backtick or an unclosed `[[`
+      // changes nothing (recorded, 1.15.0; the `structure` differential trial, 2026-12-11).
+      if (code.some(([from, to]) => from < match.index && match.index < to))
         continue;
       // An escaped bracket opens nothing: `[^1]: %%\[^1]%%` indexes no reference (recorded,
       // 1.15.0; the differential fuzz, 2026-11-15).
@@ -2231,7 +2277,9 @@ function adjacentBlockFollows(
   const here = pointOf(children[index], "end");
   const next = pointOf(children[index + 1], "start");
   if (here === undefined || next === undefined) return false;
-  return !source.slice(here, next).includes("\n\n");
+  // A blank line under any line ending: `^x` / `\r\r` / `[x` drops the identifier's paragraph
+  // as `\n\n` does (recorded, 1.15.0; the `wide` differential trial, 2026-12-11).
+  return !/(?:\r\n?|\n)(?:\r\n?|\n)/u.test(source.slice(here, next));
 }
 
 /** Inline wrappers an identifier scan reads straight through. */
@@ -2621,13 +2669,20 @@ function indexBreakIndents(tree: Node, source: string): void {
   visitParents(tree, "break", (node: Node, ancestors: Node[]) => {
     const at = node.position?.start?.offset;
     if (at === undefined) return;
-    const lineEnd = source.indexOf("\n", at);
-    if (lineEnd === -1) return;
-    BREAK_INDENT.set(
-      node,
-      indentPastContainers(source, lineEnd + 1, ancestors),
-    );
+    const next = nextLineStart(source, at);
+    if (next === -1) return;
+    BREAK_INDENT.set(node, indentPastContainers(source, next, ancestors));
   });
+}
+
+/**
+ * Whether a `break` is spelled with a backslash. Display math swallows the line ending a
+ * two-space break or a soft one leaves, but not a backslash break's: `$$y$$\\` / `b` reads
+ * `⟨math⟩ b` (recorded, 1.15.0; the `wide` differential trial, 2026-12-11).
+ */
+function backslashBreak(node: Node, source: string): boolean {
+  const at = node.position?.start?.offset;
+  return at !== undefined && source[at] === "\\";
 }
 
 /** The whitespace after `node`'s line ending past its containers, where it was indexed. */
@@ -2635,11 +2690,23 @@ function breakIndent(node: Node, source: string): string | undefined {
   const indexed = BREAK_INDENT.get(node);
   if (indexed !== undefined) return indexed;
   const at = node.position?.start?.offset;
-  const lineEnd = at === undefined ? -1 : source.indexOf("\n", at);
-  if (lineEnd === -1) return undefined;
-  let end = lineEnd + 1;
+  const next = at === undefined ? -1 : nextLineStart(source, at);
+  if (next === -1) return undefined;
+  let end = next;
   while (source[end] === " " || source[end] === "\t") end += 1;
-  return source.slice(lineEnd + 1, end);
+  return source.slice(next, end);
+}
+
+/**
+ * Where the line after the one holding `at` starts, after `\r\n`, `\r` or `\n`; -1 at the last
+ * line. A `\r` document's display math swallows its line ending too (recorded, 1.15.0; the
+ * `wide` differential trial, 2026-12-11).
+ */
+function nextLineStart(source: string, at: number): number {
+  const ending = /\r\n?|\n/gu;
+  ending.lastIndex = at;
+  const match = ending.exec(source);
+  return match ? match.index + match[0].length : -1;
 }
 
 export function projectOurs(
