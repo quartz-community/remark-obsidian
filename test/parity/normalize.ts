@@ -587,11 +587,34 @@ function indexLineOpeners(tree: Node, source: string): void {
       // `1. a` / `····$\u00a0x$` render `x` (recorded, 1.15.0; the differential fuzz,
       // 2026-12-11). Text drops it either way (`==a` / `··\u00a0b==` reads `a\nb`).
       (node.type !== "inlineMath" ||
-        indentPastContainers(source, at, ancestors) === "")
+        indentPastContainers(source, at, ancestors) === "") &&
+      !afterDisplayMath(node, ancestors)
     ) {
       LINE_OPENERS.add(node);
     }
   });
+}
+
+/**
+ * Whether the line ending before `node` follows display math, which swallows it: then no line
+ * starts there for the renderer, and `$$x$$` / `$\u00a0$` keeps `&nbsp;` (recorded, 1.15.0; the
+ * nightly `structure` sweep, 2026-12-11).
+ */
+function afterDisplayMath(node: Node, ancestors: Node[]): boolean {
+  const parent = ancestors[ancestors.length - 1] as
+    { children?: Node[] } | undefined;
+  const siblings = parent?.children ?? [];
+  let index = siblings.indexOf(node) - 1;
+  if (siblings[index]?.type !== "break") return false;
+  index -= 1;
+  while (
+    siblings[index]?.type === "text" &&
+    /^[^\S\r\n]*$/u.test((siblings[index] as ValueNode).value)
+  )
+    index -= 1;
+  const math = siblings[index] as
+    { type: string; data?: { display?: boolean } } | undefined;
+  return math?.type === "inlineMath" && math.data?.display === true;
 }
 
 /**
