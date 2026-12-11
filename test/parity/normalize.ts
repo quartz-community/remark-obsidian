@@ -1605,7 +1605,9 @@ export function headingName(node: Node, source: string): string {
   if (start === undefined || end === undefined) return "";
   // Obsidian starts a heading at its LINE, indentation included (`compute` records
   // ` ### foo` as `heading@0:0`), where micromark starts it at the `#`; read both.
-  const raw = source.slice(start, end).replace(/^[ \t]{1,3}(?=#)/, "");
+  // Any indentation the span opens with, a tab included: a heading behind container prefixes
+  // can start at `····⇥#` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-11).
+  const raw = source.slice(start, end).replace(/^[ \t]+(?=#)/, "");
   // `[ \t]*$` as well as `[ \t]+`, or an empty heading never matches at all and
   // falls through to the setext branch below, which then reports its own marker:
   // `#` was named `#` and `## ⏎#⏎### ###` named its middle heading `#`.
