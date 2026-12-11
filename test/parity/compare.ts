@@ -1,3 +1,4 @@
+import type { Node } from "unist";
 import { PROFILES, type ProfileName } from "./chain.js";
 import { metaOurs, projectOurs } from "./normalize.js";
 import { applyTextTransform, parseOurs } from "./chain.js";
@@ -196,6 +197,59 @@ function slicedHeadingName(golden: GoldenCase): boolean {
 }
 
 /**
+ * Whether the tree holds the heading of Obsidian's task-callout defect: the first block of a
+ * titled callout with a task item among its ancestors. Its slice need not cross a line, so the
+ * name check above misses some (`- [?] 2) > [!warning] T` / `> ### a|b]],` is named `]],`).
+ */
+function taskCalloutHeading(tree: Node): boolean {
+  let found = false;
+  const walk = (node: Node, inTask: boolean): void => {
+    if (found) return;
+    const children = (node as { children?: Node[] }).children ?? [];
+    if (
+      node.type === "callout" &&
+      inTask &&
+      ((node as { title?: string }).title ?? "") !== ""
+    ) {
+      const body = children.filter((child) => child.type !== "calloutTitle");
+      if (body[0]?.type === "heading") found = true;
+    }
+    const task =
+      inTask ||
+      (node.type === "listItem" &&
+        (node as { checked?: boolean | null }).checked != null);
+    for (const child of children) walk(child, task);
+  };
+  walk(tree, false);
+  return found;
+}
+
+/**
+ * Whether raw HTML leaves a comment or a raw-text element open before the note's end. The browser
+ * then swallows everything after it (`10. <!--` / `+    [^` shows nothing, nor does `l]: <script>`
+ * over a quote; recorded, 1.15.0), which is HTML parsing rather than Markdown, so only the cache's
+ * facts are compared for such a note.
+ */
+function unclosedRawHtml(tree: Node, source: string): boolean {
+  let found = false;
+  const walk = (node: Node): void => {
+    if (found) return;
+    if (node.type === "html") {
+      const value = String((node as { value?: string }).value ?? "");
+      const end = node.position?.end?.offset ?? source.length;
+      const open =
+        /<!--(?![\s\S]*-->)/u.test(value) ||
+        /<(script|style|textarea|title)\b(?![\s\S]*<\/\1\s*>)/iu.test(value);
+      if (open && source.slice(end).trim() !== "") found = true;
+    }
+    for (const child of (node as { children?: Node[] }).children ?? [])
+      walk(child);
+  };
+  walk(tree);
+  return found;
+}
+
+/**
  * Compare a golden against every profile. A case passes if any profile reproduces
  * Obsidian, which lets the report distinguish "remark-obsidian cannot do this"
  * from "Quartz's default config happens to disable it".
@@ -214,9 +268,18 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
       // `a b` (checked live, 1.15.0). A recording artifact with no rule to reproduce, so the
       // rendered heading names are set aside there; `meta.headings` still compares.
       const tree = parseOurs(golden.markdown, profile);
-      if (golden.markdown.startsWith("\ufeff") || slicedHeadingName(golden)) {
+      if (
+        golden.markdown.startsWith("\ufeff") ||
+        slicedHeadingName(golden) ||
+        taskCalloutHeading(tree)
+      ) {
         divergences = divergences.filter((d) => d.key !== "headings");
       }
+      const rawHtmlOpen = unclosedRawHtml(
+        tree,
+        applyTextTransform(golden.markdown),
+      );
+      if (rawHtmlOpen) divergences = [];
       if (golden.obsidian.meta) {
         divergences = divergences.concat(
           diffMeta(
@@ -225,7 +288,7 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
           ),
         );
       }
-      if (typeof golden.obsidian.html === "string") {
+      if (typeof golden.obsidian.html === "string" && !rawHtmlOpen) {
         divergences = divergences.concat(
           diffStructure(
             structureFromHtml(golden.obsidian.html),

@@ -180,14 +180,7 @@ function textOf(
     afterDisplay = false;
     switch (child.type) {
       case "text": {
-        const from = child.position?.start?.offset;
-        const to = child.position?.end?.offset;
-        const value = rendersAs(
-          (child as ValueNode).value,
-          from === undefined || to === undefined
-            ? undefined
-            : source?.slice(from, to),
-        );
+        const value = (child as ValueNode).value;
         out += LINE_OPENERS.has(child) ? value.trimStart() : value;
         // Whitespace alone after display math leaves it in force for a line ending next.
         if (wasDisplay && /^[^\S\r\n]+$/u.test(value)) afterDisplay = true;
@@ -417,6 +410,21 @@ function imageReferenceSpelling(
  * sweep, 2026-12-11). `legacy` keeps rp8's reading by decision, so the projection reads such a
  * text's rendering off its source. A single line only, where the slice is the text itself.
  */
+/**
+ * Each text's characters as the renderer shows them (`rendersAs`), before block ids are stripped
+ * off them, which a later re-read would undo (`&lt;b ^x` reads `<b`; the nightly `wide` sweep).
+ */
+function renderReferences(tree: Root, source: string): Root {
+  visit(tree, "text", (node: Node) => {
+    const from = node.position?.start?.offset;
+    const to = node.position?.end?.offset;
+    if (from === undefined || to === undefined) return;
+    const text = node as ValueNode;
+    text.value = rendersAs(text.value, source.slice(from, to));
+  });
+  return tree;
+}
+
 function rendersAs(value: string, spelled: string | undefined): string {
   if (
     spelled === undefined ||
@@ -526,7 +534,12 @@ const LINE_OPENERS = new WeakSet<Node>();
 
 function indexLineOpeners(tree: Node, source: string): void {
   visitParents(tree, (node: Node, ancestors: Node[]) => {
-    if (node.type !== "inlineMath" && node.type !== "text") return;
+    if (
+      node.type !== "inlineMath" &&
+      node.type !== "text" &&
+      node.type !== "highlight"
+    )
+      return;
     const block = [...ancestors]
       .reverse()
       .find((a) => a.type === "paragraph" || a.type === "heading");
@@ -541,7 +554,7 @@ function indexLineOpeners(tree: Node, source: string): void {
       // `··$\u00a0x$` and `- a` / `···$\u00a0x$` keep `&nbsp;x`, where `a` / `$\u00a0x$` and
       // `1. a` / `····$\u00a0x$` render `x` (recorded, 1.15.0; the differential fuzz,
       // 2026-12-11). Text drops it either way (`==a` / `··\u00a0b==` reads `a\nb`).
-      (node.type === "text" ||
+      (node.type !== "inlineMath" ||
         indentPastContainers(source, at, ancestors) === "")
     ) {
       LINE_OPENERS.add(node);
@@ -1035,12 +1048,7 @@ export function mdastText(
         {
           const from = node.position?.start?.offset;
           const to = node.position?.end?.offset;
-          const value = rendersAs(
-            (node as ValueNode).value,
-            from === undefined || to === undefined
-              ? undefined
-              : source?.slice(from, to),
-          );
+          const value = (node as ValueNode).value;
           parts.push(
             inLabel
               ? value
@@ -1131,7 +1139,11 @@ export function mdastText(
           // Closed but invalid only. An *unclosed* comment still hides everything
           // it swallowed -- `html/unclosed-comment-plain` and seven others measure
           // that -- so it must keep going through the strips below.
+          // Inline only: an HTML block goes to the browser whole, which reads each comment in it
+          // (`<!-- c --> word⇥<!-- c -->` shows `word`; recorded, 1.15.0; the nightly `wide`
+          // sweep, 2026-12-11).
           if (
+            phrasing &&
             raw.startsWith("<!--") &&
             raw.endsWith("-->") &&
             !isRealComment(raw)
@@ -2060,11 +2072,13 @@ export function projectMdast(
       // undisturbed root and are not restricted this way.
       if (inFootnote.has(node)) return;
       const split = splits.get(node)?.highlight;
-      highlights.push(
-        stripColourMarker(
-          split ?? textOf(node, defined, source, linkDefinitions),
-        ),
+      const shown = stripColourMarker(
+        split ?? textOf(node, defined, source, linkDefinitions),
       );
+      // Opening a continuation line, the marker goes first and then the line's leading
+      // whitespace: `x` / `==🔴 a==` reports `a`, where `==🔴 a==` alone reports ` a` (recorded,
+      // 1.15.0; the nightly `pool` sweep, 2026-12-11).
+      highlights.push(LINE_OPENERS.has(node) ? shown.trimStart() : shown);
       return;
     }
     if (node.type === "inlineMath") {
@@ -2220,6 +2234,12 @@ function wikilinkRanges(value: string): [number, number][] {
   const spans: [number, number][] = [];
   let at = 0;
   while ((at = value.indexOf("[[", at)) !== -1) {
+    // Straight after a bracket pair it is no wikilink: `%%[t][[^a]]%%` indexes `a` (recorded,
+    // 1.15.0; the nightly `pool` sweep, 2026-12-11), as `a [x][[w]] b` holds no link.
+    if (at > 0 && value[at - 1] === "]") {
+      at += 1;
+      continue;
+    }
     const close = value.indexOf("]]", at + 2);
     if (close === -1) break;
     spans.push([at, close + 2]);
@@ -2927,7 +2947,7 @@ export function projectOurs(
 ): Projections {
   const source = applyTextTransform(markdown);
   const tree = stripBlockIds(
-    alignTableCells(parseOurs(markdown, profile)),
+    renderReferences(alignTableCells(parseOurs(markdown, profile)), source),
     source,
   );
   indexBreakIndents(tree, source);

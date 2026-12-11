@@ -100,6 +100,9 @@ import type { GoldenCase } from "./types.js";
  * an empty wikilink heading of backslashes keeps its `#` in the cache (`[[a#\\]]` is `a#`).
  * 19 more from nightly run 48779137329: a text's references render by the browser's rules where
  * remark-parse 8 decoded one that is none (`&am;`), and the task-callout heading is set aside.
+ * 23 more from nightly run 48783815571: a highlight opening a continuation line loses the space
+ * after its colour marker, and a comment's `[[` straight after a bracket pair shields nothing. Left:
+ * an unclosed inline `<script>`, after which the browser shows nothing of the note.
  * 9 more from seed 13003499 (`pool`): a callout type ends at its first `|`, the rest its metadata
  * (`src`, the parse change).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
@@ -113,7 +116,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(983);
+    expect(Object.keys(golden.cases)).toHaveLength(1027);
   });
 
   it("matches every recorded document", () => {
