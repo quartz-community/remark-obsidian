@@ -223,6 +223,11 @@ function textOf(
       case "tag":
         out += `#${(child as ValueNode).value}`;
         return;
+      // A link whose label is only a footnote marker renders nothing here too: `==[^blk](u)==`
+      // reports an empty highlight (recorded, 1.15.0; the nightly grammar sweep, 2026-12-12).
+      case "link":
+        if (footnoteOnlyLabel(child, source)) return;
+        break;
       // An image the vault resolves renders as an embed, which reads its path, as in `mdastText`:
       // `==🔴![alt](<a b.png>)==` reports the highlight `a b.png` (recorded, 1.15.0; the `wide`
       // trial, 2026-12-11).
@@ -1572,25 +1577,7 @@ export function mdastText(
         // Undefined only. `[^1](u)` with a `[^1]:` definition parses differently --
         // a real `footnoteReference` followed by the literal `(u)` -- and never
         // reaches here.
-        // Spelled `[^`: an escaped caret is plain link text, `[\^1](u)` reads `^1` (recorded,
-        // 1.15.0; the nightly `pool` sweep, 2026-12-11).
-        // A reference rendered as a link may keep no position on its text, so the link's own `[`
-        // locates the label then.
-        const linkStart = node.position?.start?.offset;
-        const labelStart =
-          only?.position?.start.offset ??
-          (linkStart === undefined ? undefined : linkStart + 1);
-        if (
-          only?.type === "text" &&
-          FOOTNOTE_ONLY_LABEL.test((only as ValueNode).value) &&
-          !(
-            source !== undefined &&
-            labelStart !== undefined &&
-            source[labelStart] === "\\"
-          )
-        ) {
-          return;
-        }
+        if (footnoteOnlyLabel(node, source)) return;
         if (
           only &&
           only.type === "text" &&
@@ -1759,6 +1746,9 @@ export function headingName(node: Node, source: string): string {
  * lone `%` is ordinary in a filename, so the raw text stands in when it does.
  */
 function splitTarget(url: string): { path: string; heading: string } {
+  // Trimmed whole first, a no-break space included: `[a](< u v >)` links to `u v` and
+  // `[a](<u# h >)` to `u` under ` h` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-12).
+  url = url.trim();
   const hash = url.indexOf("#");
   const path = hash === -1 ? url : url.slice(0, hash);
   const heading = hash === -1 ? "" : url.slice(hash + 1);
@@ -2691,6 +2681,31 @@ const MAILTO_PREFIX = /^mailto:/iu;
 
 /** A link label that is nothing but a footnote marker. */
 const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
+
+/**
+ * Whether a link's label is only a footnote marker, which renders as nothing (see `mdastText`).
+ * Spelled `[^`: an escaped caret is plain link text, `[\^1](u)` reads `^1` (recorded, 1.15.0; the
+ * nightly `pool` sweep, 2026-12-11). A reference rendered as a link may keep no position on its
+ * text, so the link's own `[` locates the label then.
+ */
+function footnoteOnlyLabel(link: Node, source: string | undefined): boolean {
+  const children = (link as { children?: Node[] }).children ?? [];
+  const only = children.length === 1 ? children[0] : undefined;
+  if (
+    only?.type !== "text" ||
+    !FOOTNOTE_ONLY_LABEL.test((only as ValueNode).value)
+  )
+    return false;
+  const linkStart = link.position?.start?.offset;
+  const labelStart =
+    only.position?.start.offset ??
+    (linkStart === undefined ? undefined : linkStart + 1);
+  return !(
+    source !== undefined &&
+    labelStart !== undefined &&
+    source[labelStart] === "\\"
+  );
+}
 
 /**
  * Drop block identifiers before projecting.
