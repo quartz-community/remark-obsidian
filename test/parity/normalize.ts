@@ -127,6 +127,27 @@ function decodeEntities(value: string): string {
 }
 
 /**
+ * An embed's display: its `src`, the path and the fragment with its `#` even when that is empty
+ * (`![[a#]]`, `![[a# ]]` and `![[a#|b]]` show `a#`; recorded, 1.15.0). Whether a `#` was written
+ * is read off the source, since an empty heading and none both leave `heading` empty.
+ */
+function embedDisplay(link: WikilinkNode, source?: string): string {
+  if (link.heading) return `${link.path}#${link.heading}`;
+  const from = link.position?.start?.offset;
+  const to = link.position?.end?.offset;
+  if (source === undefined || from === undefined || to === undefined) {
+    return link.path;
+  }
+  const inner = source
+    .slice(from, to)
+    .replace(/^!?\[\[/u, "")
+    .replace(/\]\]$/u, "");
+  const pipe = inner.indexOf("|", 1);
+  const target = (pipe === -1 ? inner : inner.slice(0, pipe)).trim();
+  return target.includes("#") ? `${link.path}#` : link.path;
+}
+
+/**
  * Display text with whitespace kept exactly as written.
  *
  * `mdastText` ends in `.replace(/\s+/g, " ").trim()`, which is right for comparing
@@ -152,9 +173,15 @@ function textOf(
     const wasDisplay = afterDisplay;
     afterDisplay = false;
     switch (child.type) {
-      case "text":
+      case "text": {
+        const value = (child as ValueNode).value;
+        out += LINE_OPENERS.has(child) ? value.trimStart() : value;
+        return;
+      }
+      // A code span renders each line ending as a space and keeps the spaces around it, as
+      // CommonMark has it (6.1): `==`a··` / `··b`==` reads `a·····b` (recorded, 1.15.0).
       case "inlineCode":
-        out += (child as ValueNode).value;
+        out += (child as ValueNode).value.replace(/\r\n|\r|\n/gu, " ");
         return;
       case "break": {
         // Display math swallows the line ending after it, and the next line's leading
@@ -163,12 +190,9 @@ function textOf(
         // `\n` (recorded, 1.15.0; the differential fuzz, 2026-11-07). The whitespace comes
         // from the source, since the reader strips it from the line's text.
         if (wasDisplay && source !== undefined) {
-          const at = child.position?.start?.offset;
-          const lineEnd = at === undefined ? -1 : source.indexOf("\n", at);
-          if (lineEnd !== -1) {
-            let end = lineEnd + 1;
-            while (source[end] === " " || source[end] === "\t") end += 1;
-            out += source.slice(lineEnd + 1, end);
+          const indent = breakIndent(child, source);
+          if (indent !== undefined) {
+            out += indent;
             return;
           }
         }
@@ -178,9 +202,7 @@ function textOf(
       case "wikilink": {
         const link = child as WikilinkNode;
         out += link.embedded
-          ? link.heading
-            ? `${link.path}#${link.heading}`
-            : link.path
+          ? embedDisplay(link, source)
           : link.value ||
             link.alias ||
             [link.path, link.heading].filter(Boolean).join(" > ");
@@ -204,7 +226,11 @@ function textOf(
         const id = String(
           (child as unknown as { identifier: string }).identifier,
         );
+        // A defined one renders a marker, which reads `⟨fn⟩` as an inline note's does:
+        // `==[^1]==` over `[^1]: x` reports the highlight `⟨fn⟩` (recorded, 1.15.0; the
+        // differential fuzz, 2026-12-05).
         if (defined && !defined.has(id)) out += id;
+        else if (defined) out += "\u27e8fn\u27e9";
         return;
       }
       // An inline note renders as a marker here too, so its body is not part of
@@ -236,6 +262,9 @@ const PHRASING_HOSTS = new Set([
   "tableCell",
   "calloutTitle",
 ]);
+
+/** Past every offset in a note: where what an inline note's body references is numbered. */
+const NOTE_BODY_RANK = 1e12;
 
 const BLOCK_TYPES = new Set([
   "callout",
@@ -315,6 +344,35 @@ function renderedTex(value: string): string {
 }
 
 /**
+ * Whether `node` opens a continuation line of its paragraph or heading: only container prefixes
+ * (`>`, spaces, tabs) between it and the line ending before it, which falls inside the block.
+ * The renderer drops whitespace there, a no-break space included, where remark-parse 8 drops only
+ * spaces and tabs: `a` / `$\u00a0x$` renders the formula `x`, and `==a` / `\u00a0b==` the
+ * highlight `a\nb` (recorded, 1.15.0). On a block's first line it stays (`$\u00a0x$` alone is
+ * `&nbsp;x`).
+ */
+const LINE_OPENERS = new WeakSet<Node>();
+
+function indexLineOpeners(tree: Node, source: string): void {
+  visitParents(tree, (node: Node, ancestors: Node[]) => {
+    if (node.type !== "inlineMath" && node.type !== "text") return;
+    const block = [...ancestors]
+      .reverse()
+      .find((a) => a.type === "paragraph" || a.type === "heading");
+    const blockStart = block?.position?.start?.offset;
+    let at = node.position?.start?.offset;
+    if (blockStart === undefined || at === undefined) return;
+    while (at > 0 && /[ \t>]/u.test(source[at - 1]!)) at -= 1;
+    if (
+      at > blockStart &&
+      (source[at - 1] === "\n" || source[at - 1] === "\r")
+    ) {
+      LINE_OPENERS.add(node);
+    }
+  });
+}
+
+/**
  * Whether Obsidian would resolve this destination against the vault.
  *
  * A colon **anywhere** marks it external, not merely a leading scheme. That is
@@ -332,6 +390,29 @@ function renderedTex(value: string): string {
 const isVaultTarget = (url: string): boolean =>
   url !== "" && !url.includes(":") && !url.startsWith("//");
 
+/** Source spans of the constructs inside `block`, whose brackets are their own. */
+function constructSpans(block: Node): [number, number][] {
+  const spans: [number, number][] = [];
+  visit(block, (node: Node) => {
+    if (node === block) return;
+    if (
+      node.type === "text" ||
+      node.type === "emphasis" ||
+      node.type === "strong" ||
+      node.type === "delete" ||
+      node.type === "highlight" ||
+      node.type === "break"
+    ) {
+      return;
+    }
+    const start = node.position?.start?.offset;
+    const end = node.position?.end?.offset;
+    if (start !== undefined && end !== undefined) spans.push([start, end]);
+    return SKIP;
+  });
+  return spans;
+}
+
 /**
  * Whether an unescaped `[` is still open at `at`, counting from `from`.
  *
@@ -343,19 +424,35 @@ const isVaultTarget = (url: string): boolean =>
  * are already closed, so it registers nothing too.
  *
  * Escaped brackets are skipped on both sides, since a `\[` opens nothing and a `\]`
- * closes nothing. Counted over the block rather than the line, which
+ * closes nothing. An unescaped `]` anywhere before the identifier answers no. Counted over the block rather than the line, which
  * `[^[[a#` / `\[^1]` is what settles: its closer answers an opener one line up.
  */
-function bracketStillOpen(source: string, from: number, at: number): boolean {
+function bracketStillOpen(
+  source: string,
+  from: number,
+  at: number,
+  block?: Node,
+): boolean {
+  const skip = block ? constructSpans(block) : [];
   let depth = 0;
   for (let index = from; index < at; index++) {
+    const span = skip.find(([start, end]) => start <= index && index < end);
+    if (span) {
+      index = span[1] - 1;
+      continue;
+    }
     const character = source[index];
     if (character === "\\") {
       index += 1;
       continue;
     }
     if (character === "[") depth += 1;
-    else if (character === "]" && depth > 0) depth -= 1;
+    // A closer that closes an opener before it, even one leaving another outstanding, and the
+    // identifier registers nothing: `[a [b ] \[^1]`, `[[_ ] \[^1]` and `![[_` / `] \[^1]` keep
+    // their text and record no block, where `[[\[^1]` and `[[a` / `\[^1]` register `1`. A stray
+    // one closes nothing, and a construct's own brackets are not counted: `[[a|b\]]]([\[^1]](u)`
+    // registers `1` (recorded, 1.15.0; the differential fuzz, 2026-12-01 and 2026-12-10).
+    else if (character === "]" && depth > 0) return false;
   }
   return depth > 0;
 }
@@ -763,9 +860,7 @@ export function mdastText(
             ? // An unresolved embed shows the target as written, fragment and
               // all: `![[Document.pdf#page=3]]` reads `Document.pdf#page=3`,
               // where a plain link would read only its path.
-              link.heading
-              ? `${link.path}#${link.heading}`
-              : link.path
+              embedDisplay(link, source)
             : // `??`, not `||`: an empty `value` is a written empty alias and
               // renders as nothing, so falling through to the path would show
               // a target Obsidian hides.
@@ -782,7 +877,10 @@ export function mdastText(
       // as well as text now, so returning here is what keeps that body out of
       // the rendered projection -- without it the comment's own contents are
       // walked and appear as visible text.
+      // It also stands between display math and a later line ending, which then survives:
+      // `$$y^2$$` / `%%x%%` / `b` reads `⟨math⟩ b` (recorded, 1.15.0).
       case "comment":
+        if (parts[parts.length - 1] === DISPLAY_INLINE_MATH) parts.push("");
         return;
       case "inlineMath":
         // `data.display`, not `display`: `mathDisplayTransform` writes the flag
@@ -939,11 +1037,9 @@ export function mdastText(
         // `textContent`. The next line's leading whitespace survives it (see the
         // `inlineMath` case above).
         if (parts[parts.length - 1] === DISPLAY_INLINE_MATH) {
-          const at = node.position?.start?.offset;
-          const lineEnd =
-            at === undefined ? -1 : (source?.indexOf("\n", at) ?? -1);
-          const next = lineEnd === -1 ? undefined : source?.[lineEnd + 1];
-          if (next !== " " && next !== "\t") return;
+          const indent =
+            source === undefined ? undefined : breakIndent(node, source);
+          if (indent !== undefined && indent === "") return;
         }
         parts.push("\n");
         return;
@@ -1088,7 +1184,10 @@ export function mdastText(
     if (!phrasing && BLOCK_TYPES.has(node.type)) parts.push(" ");
   };
 
-  walk(tree);
+  // Started at a phrasing node (the emphasis projection walks each emphasis alone), the walk
+  // is already inside phrasing: `*a<br>b*` reports `em:ab` (recorded, 1.15.0), where a tag
+  // read as a block's took a separator.
+  walk(tree, !BLOCK_TYPES.has(tree.type) && tree.type !== "root");
   return strip(parts.join("")).replace(/\s+/g, " ").trim();
 }
 
@@ -1209,6 +1308,89 @@ function percentDecode(value: string): string {
   }
 }
 
+/**
+ * What the browser makes of an anchor inside a link. The renderer writes a wikilink or a tag as
+ * an `<a>`, and an `<a>` inside another one closes it (HTML's adoption agency): every `<em>` or
+ * `<strong>` open around the inner anchor is split there, the first half (possibly empty) inside
+ * the link and the rest reopened after it, while a `<mark>`, no formatting element to HTML, keeps
+ * only the first half. Only the first anchor in a link splits; the link is closed after it.
+ * Recorded (1.15.0; the differential fuzz, 2026-10-30 to 2026-12-10): `[_[[a|b]]_](u)` reports
+ * `em:` and `em:b`, `[*a **[[b]]** c*](u)` reports `em:a`, `strong:`, `em:b c`, `strong:b`, and
+ * `[==x [[a]]==](u)` the highlight `x `. An embed is no anchor (`[*x ![[a]] y*](u)` stays whole).
+ *
+ * Maps each split node to what it reports: the outermost gets every half in document order, the
+ * ones inside it nothing, since the outermost's list holds theirs.
+ */
+function anchorSplits(
+  tree: Node,
+  defined: ReadonlySet<string>,
+  source: string,
+): Map<Node, { emphasis: string[]; highlight?: string }> {
+  const splits = new Map<Node, { emphasis: string[]; highlight?: string }>();
+  const isAnchor = (node: Node): boolean =>
+    (node.type === "wikilink" && !(node as WikilinkNode).embedded) ||
+    node.type === "tag";
+  const FORMATTING = new Set(["emphasis", "strong"]);
+  visitParents(tree, (link: Node) => {
+    if (link.type !== "link" && link.type !== "linkReference") return;
+    let anchorPath: Node[] | undefined;
+    visitParents(link, (node: Node, ancestors: Node[]) => {
+      if (anchorPath || !isAnchor(node)) return;
+      anchorPath = [...ancestors, node];
+      return SKIP;
+    });
+    if (!anchorPath) return SKIP;
+    const path = anchorPath;
+    const anchor = path[path.length - 1]!;
+    /** `node` with only what precedes (or, `before` false, what follows from) the anchor. */
+    const cut = (node: Node, before: boolean): Node => {
+      const children = (node as { children?: Node[] }).children;
+      if (!children) return node;
+      const at = children.findIndex((c) => c === anchor || path.includes(c));
+      if (at === -1) return node;
+      const child = children[at]!;
+      const kept = before
+        ? [
+            ...children.slice(0, at),
+            ...(child === anchor ? [] : [cut(child, true)]),
+          ]
+        : [
+            ...(child === anchor ? [anchor] : [cut(child, false)]),
+            ...children.slice(at + 1),
+          ];
+      return { ...node, children: kept } as Node;
+    };
+    const chain = path
+      .slice(1, -1)
+      .filter((n) => FORMATTING.has(n.type) || n.type === "highlight");
+    const formatting = chain.filter((n) => FORMATTING.has(n.type));
+    const kind = (n: Node) => (n.type === "strong" ? "strong" : "em");
+    if (formatting.length > 0) {
+      const halves = [
+        ...formatting.map(
+          (n) =>
+            `${kind(n)}:${mdastText(cut(n, true), defined, undefined, true)}`,
+        ),
+        ...formatting.map(
+          (n) =>
+            `${kind(n)}:${mdastText(cut(n, false), defined, undefined, true)}`,
+        ),
+      ];
+      splits.set(formatting[0]!, { emphasis: halves });
+      for (const n of formatting.slice(1)) splits.set(n, { emphasis: [] });
+    }
+    for (const n of chain) {
+      if (n.type !== "highlight") continue;
+      splits.set(n, {
+        emphasis: [],
+        highlight: textOf(cut(n, true), defined, source),
+      });
+    }
+    return SKIP;
+  });
+  return splits;
+}
+
 export function projectMdast(
   tree: Root,
   source: string,
@@ -1264,6 +1446,31 @@ export function projectMdast(
       );
     });
   }
+  /**
+   * A `[^x]` in an inline note's text, which the renderer reads as a reference where this parse
+   * and `metadataCache` read text: `a ^[[^1]]` and `a ^[b [^1] c]` over `[^1]: [[x]]` render the
+   * definition, numbered after the notes of the main text since the note's body renders at the end
+   * (`a ^[[^1]] ^[[[z]]]` reports `z x`). Not an escaped one, nor one in code (recorded, 1.15.0;
+   * the differential fuzz, 2026-11-09 and after). The first offset of each, past every other.
+   */
+  const noteReferences = new Map<string, number>();
+  for (const root of roots) {
+    visit(root, "footnote", (note: Node) => {
+      visit(note, "text", (text: Node) => {
+        const value = (text as ValueNode).value;
+        const from = text.position?.start?.offset;
+        const to = text.position?.end?.offset;
+        if (from === undefined || to === undefined) return;
+        if (source.slice(from, to) !== value) return;
+        for (const match of value.matchAll(/\[\^([^[\]\s]+)\]/gu)) {
+          const id = match[1]!.toLowerCase();
+          if (!lastDefinition.has(id) || noteReferences.has(id)) continue;
+          noteReferences.set(id, NOTE_BODY_RANK + from + match.index);
+          referenced.add(id);
+        }
+      });
+    });
+  }
 
   const links: LinkItem[] = [];
   /**
@@ -1297,6 +1504,7 @@ export function projectMdast(
   const tasks: TaskItem[] = [];
   const highlights: string[] = [];
   const emphasis: string[] = [];
+  const splits = anchorSplits(tree, defined, source);
 
   /**
    * Where the renderer puts what a footnote holds: after the text, in the order of the
@@ -1318,7 +1526,20 @@ export function projectMdast(
         firstReference.set(id, at);
     });
   }
+  /** Definitions an inline note references as well as the text: rendered a second time. */
+  const againAt = new Map<string, number>();
+  for (const [id, at] of noteReferences) {
+    if (!firstReference.has(id)) firstReference.set(id, at);
+    else againAt.set(id, at);
+  }
   const footnoteRank = new Map<Node, number>();
+  /**
+   * Where a definition renders again: referenced from the text and from an inline note's body,
+   * it renders at both (`a[^1] ^[[^1]]` over `[^1]: [[x]]` reports `x x`, and
+   * `a[^1] ^[[^1]] [[y]] ^[[[z]]]` reports `y x z x`), where two references from notes render it
+   * once (recorded, 1.15.0; the differential fuzz, 2026-11-15).
+   */
+  const secondRank = new Map<Node, number>();
   // Rendered projections only. `metadataCache` indexes a definition where it is written
   // (`[^1]: [l](u)` before `[[a]]` reports `u` first), though it follows the renderer for an
   // inline note's body.
@@ -1329,8 +1550,12 @@ export function projectMdast(
           String((definition as unknown as { identifier: string }).identifier),
         );
         if (rank === undefined) return;
+        const again = againAt.get(
+          String((definition as unknown as { identifier: string }).identifier),
+        );
         visit(definition, (inner: Node) => {
           footnoteRank.set(inner, rank);
+          if (again !== undefined) secondRank.set(inner, again);
         });
       });
     }
@@ -1366,6 +1591,12 @@ export function projectMdast(
     item: (typeof main)[K][number],
   ): void => {
     const rank = footnoteRank.get(node);
+    const again = secondRank.get(node);
+    if (again !== undefined)
+      (deferred[key] as { rank: number; item: unknown }[]).push({
+        rank: again,
+        item,
+      });
     if (rank !== undefined)
       (deferred[key] as { rank: number; item: unknown }[]).push({ rank, item });
     else if (inInlineNote.has(node)) (inline[key] as unknown[]).push(item);
@@ -1386,7 +1617,16 @@ export function projectMdast(
     // comment's contents anyway, so it clears this flag: `%%[[target]]%%`
     // reports a link to `target` while rendering nothing at all. The same split
     // already governs footnote references.
-    if (skipComments && node.type === "comment") return SKIP;
+    // Except an inline note's body: the renderer still lists the note, and what it holds
+    // renders in the footnote section, closed comment or not (`%%^[[[a]]]%%`, `%%note` /
+    // `^[[[a]]]`, `%%^[$x$]%%`; recorded, 1.15.0). A reference there renders nothing.
+    if (skipComments && node.type === "comment") {
+      visit(node, "footnote", (note: Node) => {
+        visit(note, handle);
+        return SKIP;
+      });
+      return SKIP;
+    }
     // An unreferenced definition is never rendered, so nothing inside it
     // reaches the capture. A referenced one is rendered into
     // `section.footnotes`: the recorder drops that for `text`, which is why
@@ -1417,6 +1657,11 @@ export function projectMdast(
       // with `.footnotes` removed, because the renderer relocates every footnote
       // body to a trailing section.
       if (inFootnote.has(node)) return;
+      const split = splits.get(node);
+      if (split) {
+        emphasis.push(...split.emphasis);
+        return;
+      }
       const kind = node.type === "strong" ? "strong" : "em";
       emphasis.push(
         `${kind}:${mdastText(node, defined, undefined, inLabelNode.has(node))}`,
@@ -1430,15 +1675,17 @@ export function projectMdast(
       // leave `heading` empty. Only the target matters here, so the alias is cut
       // at the first `|` and the inner text is trimmed as a whole, exactly as the
       // parser splits it.
-      const written =
+      // A leading `|` is the path's (`[[|#]]` is recorded as `|#`, 1.15.0).
+      const inner =
         from === undefined || to === undefined
           ? ""
           : source
               .slice(from, to)
               .replace(/^!?\[\[/, "")
               .replace(/\]\]$/, "")
-              .trim()
-              .split("|")[0]!;
+              .trim();
+      const pipe = inner.indexOf("|", 1);
+      const written = pipe === -1 ? inner : inner.slice(0, pipe);
       place(node, "links", {
         path: node.path,
         heading: node.heading,
@@ -1495,16 +1742,20 @@ export function projectMdast(
       // report. `math`, `links`, `tags`, `headings` and `tasks` come from the
       // undisturbed root and are not restricted this way.
       if (inFootnote.has(node)) return;
-      highlights.push(stripColourMarker(textOf(node, defined, source)));
+      const split = splits.get(node)?.highlight;
+      highlights.push(
+        stripColourMarker(split ?? textOf(node, defined, source)),
+      );
       return;
     }
     if (node.type === "inlineMath") {
       const display = Boolean(
         (node as { data?: { display?: boolean } }).data?.display,
       );
+      const value = (node as ValueNode).value;
       place(node, "math", {
         display,
-        tex: renderedTex((node as ValueNode).value),
+        tex: renderedTex(LINE_OPENERS.has(node) ? value.trimStart() : value),
       });
       return;
     }
@@ -1671,6 +1922,11 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // An empty inline note too, in order with them: `%%[^1] ^[]%%` over `[^1]: d` reports
     // `1` then `""` (recorded, 1.15.0; the differential fuzz, 2026-11-07).
     for (const match of value.matchAll(/\[\^([^[\]\s]+)\]|\^\[\]/gu)) {
+      // An escaped bracket opens nothing: `[^1]: %%\[^1]%%` indexes no reference (recorded,
+      // 1.15.0; the differential fuzz, 2026-11-15).
+      let slashes = 0;
+      while (value[match.index - 1 - slashes] === "\\") slashes += 1;
+      if (slashes % 2 === 1) continue;
       if (match[1] === undefined) {
         footnotes.push("");
         continue;
@@ -1877,7 +2133,39 @@ function stripWrappedBlockIds(tree: Root): WeakSet<Node> {
   return taken;
 }
 
+/**
+ * A block identifier ending a bracket pair remark-parse 8 reads as a reference is stripped from
+ * it, defined or not: `[x ^blk] y`, `a [x ^blk] b`, `[[x ^blk]([^1]` and `![[x ^blk]` render
+ * `[x ]` and register `blk` (recorded, 1.15.0; the differential fuzz, 2026-11-15). Obsidian keeps
+ * an undefined reference as a node, and an identifier ending text inside a wrapper is stripped;
+ * this package reverts it to text (`keepUndefinedReferences`), so the pair is found in the text.
+ * Not an image's `![x ^blk]`, nor `[x^blk]` or `[x ^blk z]`, which keep theirs.
+ */
+const LABEL_BLOCK_ID =
+  /(?<![!\\])\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~])*?(?:[ \t]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
+
+/** A source slice with its backslash escapes decoded, as the reader decodes them. */
+const decodeEscapes = (value: string): string =>
+  value.replace(/\\([!-/:-@[-`{-~])/gu, "$1");
+
+function stripLabelBlockIds(tree: Root, source: string): void {
+  visit(tree, "text", (node: Node) => {
+    const text = node as ValueNode;
+    const from = text.position?.start?.offset;
+    const to = text.position?.end?.offset;
+    if (from === undefined || to === undefined) return;
+    // Matched on the source, so a bracket is a real one and an escaped one frees the caret as
+    // whitespace does (`[[a|b\]]]([\[^1]](u)` renders `]([[]](u)` and registers `1`); only
+    // where the value is that source with its escapes decoded.
+    const slice = source.slice(from, to);
+    if (decodeEscapes(slice) !== text.value) return;
+    const stripped = slice.replace(LABEL_BLOCK_ID, "[$1]");
+    if (stripped !== slice) text.value = decodeEscapes(stripped);
+  });
+}
+
 function stripBlockIds(tree: Root, source: string): Root {
+  stripLabelBlockIds(tree, source);
   const taken = stripWrappedBlockIds(tree);
   visit(tree, (node: Node) => {
     const parent = node as Partial<{ children: Node[] }>;
@@ -1980,15 +2268,18 @@ function stripBlockIds(tree: Root, source: string): Root {
         // unescaped `[^1`, which renders in full -- both resolve to the text `[^1` --
         // so the source decides, which is why the spans differ by the backslash.
         const bracketed = BRACKETED_BLOCK_ID.exec(value);
-        const start = pointOf(child, "start");
-        const stop = pointOf(child, "end");
+        // The text's own span: a setext heading ends past its underline, so `([\[^1]` over
+        // `===` never ended in the identifier (recorded, 1.15.0: `([[]`, block `1`).
+        const start = pointOf(last, "start") ?? pointOf(child, "start");
+        const stop = pointOf(last, "end") ?? pointOf(child, "end");
         if (!bracketed || start === undefined || stop === undefined) continue;
         if (!source.slice(start, stop).endsWith(`\\${bracketed[0]}`)) continue;
         // A `]` run behind the identifier needs an opener still outstanding.
         const closers = bracketed[0].length - 1 - (bracketed[1]?.length ?? 0);
         const idAt = stop - closers - (bracketed[1]?.length ?? 0);
         const blockFrom = pointOf(child, "start") ?? start;
-        if (closers > 0 && !bracketStillOpen(source, blockFrom, idAt)) continue;
+        if (closers > 0 && !bracketStillOpen(source, blockFrom, idAt, child))
+          continue;
         // Drop the identifier and keep everything either side of it, brackets
         // included: `[\[^1` renders `[[` and `[\[^1]]]` renders `[[]]]`.
         const kept = bracketed.index + 1;
@@ -2008,6 +2299,83 @@ function stripBlockIds(tree: Root, source: string): Root {
   return tree;
 }
 
+/**
+ * The whitespace a line ending's next line opens with past what its containers strip, for each
+ * `break` in a tree: what stands in for the line ending display math swallows. Recorded (1.15.0):
+ * `- a $$x$$` / `··b` reads `a ⟨math⟩b` and `···b` keeps a space, a quote strips its `>` and one
+ * space (`>··b` keeps one), and a one-digit `N.` item strips four columns, one more than its
+ * width, as remark-parse 8 strips them (`1. a $$x$$` / `····b` reads `a ⟨math⟩b`). Read from the
+ * raw line, the item's own indent counted, and a quote's `>` hid what followed it.
+ */
+const BREAK_INDENT = new WeakMap<Node, string>();
+
+function indexBreakIndents(tree: Node, source: string): void {
+  visitParents(tree, "break", (node: Node, ancestors: Node[]) => {
+    const at = node.position?.start?.offset;
+    if (at === undefined) return;
+    const lineEnd = source.indexOf("\n", at);
+    if (lineEnd === -1) return;
+    let cursor = lineEnd + 1;
+    let column = 0;
+    const skipColumns = (width: number): void => {
+      let taken = 0;
+      while (taken < width) {
+        const char = source[cursor];
+        if (char === " ") {
+          taken += 1;
+          column += 1;
+        } else if (char === "\t") {
+          const stop = 4 - (column % 4);
+          taken += stop;
+          column += stop;
+        } else break;
+        cursor += 1;
+      }
+    };
+    for (const container of ancestors) {
+      if (container.type === "blockquote" || container.type === "callout") {
+        let spaces = 0;
+        while (source[cursor] === " " && spaces < 3) {
+          cursor += 1;
+          column += 1;
+          spaces += 1;
+        }
+        if (source[cursor] !== ">") break;
+        cursor += 1;
+        column += 1;
+        if (source[cursor] === " ") {
+          cursor += 1;
+          column += 1;
+        }
+      } else if (container.type === "listItem") {
+        const start = container.position?.start?.offset;
+        const first = (container as { children?: Node[] }).children?.[0]
+          ?.position?.start?.offset;
+        if (start === undefined || first === undefined) continue;
+        let width = first - start;
+        if (width === 3 && /^\d\./u.test(source.slice(start, start + 2)))
+          width = 4;
+        skipColumns(width);
+      }
+    }
+    let end = cursor;
+    while (source[end] === " " || source[end] === "\t") end += 1;
+    BREAK_INDENT.set(node, source.slice(cursor, end));
+  });
+}
+
+/** The whitespace after `node`'s line ending past its containers, where it was indexed. */
+function breakIndent(node: Node, source: string): string | undefined {
+  const indexed = BREAK_INDENT.get(node);
+  if (indexed !== undefined) return indexed;
+  const at = node.position?.start?.offset;
+  const lineEnd = at === undefined ? -1 : source.indexOf("\n", at);
+  if (lineEnd === -1) return undefined;
+  let end = lineEnd + 1;
+  while (source[end] === " " || source[end] === "\t") end += 1;
+  return source.slice(lineEnd + 1, end);
+}
+
 export function projectOurs(
   markdown: string,
   profile: ProfileName,
@@ -2017,6 +2385,8 @@ export function projectOurs(
     alignTableCells(parseOurs(markdown, profile)),
     source,
   );
+  indexBreakIndents(tree, source);
+  indexLineOpeners(tree, source);
   return {
     ...projectMdast(tree, source),
     text: mdastText(tree, definedFootnotes(tree), source),
@@ -2956,7 +3326,7 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
         !(
           escaped &&
           before === "[" &&
-          bracketStillOpen(source, from, caret - 2)
+          bracketStillOpen(source, from, caret - 2, child)
         )
       ) {
         return;

@@ -28,8 +28,23 @@ import type { GoldenCase } from "./types.js";
  * an undefined reference renders the text between its brackets; `[^]` and a pair holding a
  * bracket open no label; display math swallows a highlight's line ending; `metadataCache`
  * indexes an empty `^[]` inside `%%`. Left out: six
- * self-embeds (out of scope, as `fuzz/sweep.ts` skips them) and `[^1]: - [ ] [` / `^[[^1]]]`,
- * where Obsidian's renderer reads a reference its own `metadataCache` does not.
+ * self-embeds (out of scope, as `fuzz/sweep.ts` skips them).
+ *
+ * 327 more (`triage/nightly-2026-12/*`) came from every disagreement the nightly runs reported
+ * from 2026-10-28 to 2026-12-10, re-checked on `main` (33 of 59 still differed), their full seeds
+ * and their probes (1.15.0). 196 of them fail on the projection before:
+ *   - display math's line ending survives on whitespace past what the containers strip;
+ *   - a code span's line ending renders as a space inside a highlight;
+ *   - a wikilink target is trimmed before its alias (`src`, the one parse change);
+ *   - a continuation line drops leading whitespace, a no-break space included;
+ *   - an id ending a bracket pair read as a reference is stripped, and an escaped `\[^id]` is
+ *     one only where no closer closes an opener before it (a construct's own brackets aside);
+ *   - a defined reference in a highlight is a marker, and a raw tag in emphasis adds no space;
+ *   - a comment between display math and a line ending keeps that line ending;
+ *   - a `[^x]` in an inline note's text renders the definition (twice, if the text references
+ *     it too), and an inline note inside `%%` still renders its body;
+ *   - an anchor inside a link splits the emphasis around it (HTML's adoption agency).
+ * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
   fs.readFileSync(
@@ -40,12 +55,12 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(170);
+    expect(Object.keys(golden.cases)).toHaveLength(516);
   });
 
   it("matches every recorded document", () => {
     const wrong = Object.values(golden.cases).flatMap((golden) => {
-      const result = compareCase(golden, false);
+      const result = compareCase(golden, true);
       return result.matched
         ? []
         : [`${golden.id} ${JSON.stringify(result.divergences).slice(0, 200)}`];

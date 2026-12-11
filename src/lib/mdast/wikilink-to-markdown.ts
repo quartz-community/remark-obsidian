@@ -48,10 +48,12 @@ export function wikilinkToMarkdown(
         // And a part resolving rewrote (a no-break space, NFC) is written as the author spelled it.
         const data = node.data;
         const stripped = data?.strippedBackslash;
+        const aliased = node.alias !== "";
         const path = writtenPart(
           node.path,
           data?.spelledPath,
           stripped === "path",
+          aliased && !node.heading && stripped !== "heading",
         );
         // `legacy`: a path ending in a backslash, with nothing after it, keeps the `#` of its empty
         // heading: `[[\#]]` links to `\`, where `[[\]]` is an empty path whose backslash went
@@ -66,7 +68,7 @@ export function wikilinkToMarkdown(
           /[\\\s]$/u.test(path);
         const heading =
           node.heading || stripped === "heading" || keepHash
-            ? `#${writtenPart(node.heading, data?.spelledHeading, stripped === "heading")}`
+            ? `#${writtenPart(node.heading, data?.spelledHeading, stripped === "heading", aliased)}`
             : "";
         // An alias written empty displays nothing, where none displays the target, so `[[a|]]`
         // keeps its `|`: written `[[a]]` it displayed `a`. Only it leaves a link to a target with
@@ -82,9 +84,9 @@ export function wikilinkToMarkdown(
         // construct: the next pass reads plain text and escapes it to `\[\[]]`, which
         // grows again every time. Five corpus documents never converged on this, and the
         // space is also what the author actually wrote.
-        // So does an empty target before an alias: `[[|a]]` is a link to `|a`, where `[[ |a]]`,
-        // `[[#|a]]` and `[[\|a]]` all hold an empty target and the alias `a` (about 70 mutant
-        // census seeds, both presets).
+        // An empty target before an alias needs a spelling too: `[[|a]]` and `[[ |a]]` are links
+        // to `|a`, where `[[#|a]]` and `[[\|a]]` hold an empty target and the alias `a` (about 70
+        // mutant census seeds, both presets).
         // A backslash straight before the `|` is the pipe's escape, which reading drops (as in a
         // table), so a target ENDING in one keeps it only behind another: `[[\\|a]]` links to
         // `\`, and written `[[\|a]]` it linked to nothing (2,656 `pool` census seeds, both
@@ -96,9 +98,13 @@ export function wikilinkToMarkdown(
           /\\$/u.test(path + heading)
             ? "\\"
             : "";
+        // An empty target before an alias is written `[[#|a]]`: `[[ |a]]` links to `|a`
+        // (recorded, 1.15.0), as `[[|a]]` does.
         const body =
           path === "" && heading === ""
-            ? ` ${alias}`
+            ? alias === ""
+              ? " "
+              : `#${alias}`
             : `${path}${heading}${guard}${alias}`;
         // A body ending in `]` closed at that `]` and the next: `[[a] ]]` (target `a]`, trailing
         // whitespace trimmed) was written `[[a]]]`, a link to `a` and a `]` (about 100 mutant

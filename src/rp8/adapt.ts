@@ -14,8 +14,10 @@ import { edgeRun } from "../lib/edge-run.js";
 import { calloutMarkerTransform } from "../lib/callout-marker.js";
 import { mathDisplayTransform } from "../lib/math-display.js";
 import {
+  beforeAlias,
   dropClosingBackslash,
   resolveTarget,
+  whitespaceTarget,
   spelledTarget,
 } from "../lib/wikilink-target.js";
 import {
@@ -185,6 +187,11 @@ function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
       node.alias = inner.slice(split + 1);
     }
   }
+  // A target of whitespace alone: the trimmed body reads as the whole wikilink, its leading `|`
+  // part of the path (`[[ |a#b]]` links to `|a`, heading `b`).
+  if (parts.alias && whitespaceTarget(node.path, parts.heading)) {
+    return wikilink(`${embedded ? "!" : ""}[[${inner.trim()}]]`);
+  }
   node.path = node.path.replace(UNESCAPE, "$1");
   node.heading = node.heading.replace(UNESCAPE, "$1");
   const order = (["path", "heading", "alias"] as const).filter((k) => parts[k]);
@@ -198,6 +205,10 @@ function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
   // the composed heading. Only the resolved parts: `value` keeps what the author typed.
   node.path = resolveTarget(node.path);
   node.heading = resolveTarget(node.heading);
+  if (parts.alias) {
+    if (parts.heading) node.heading = beforeAlias(node.heading);
+    else node.path = beforeAlias(node.path);
+  }
   let spelled = spelledTarget(written, writtenHeading, node);
   const resolved = parts.heading ? "heading" : parts.path ? "path" : undefined;
   let stripped: "path" | "heading" | undefined;

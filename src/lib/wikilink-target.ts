@@ -9,6 +9,25 @@ export function resolveTarget(target: string): string {
   return target.replace(/\u00a0/gu, " ").normalize("NFC");
 }
 
+/**
+ * Whether a wikilink's target is only whitespace before its alias, which Obsidian does not split
+ * there: `[[ |y]]`, `[[\u00a0|y]]` and `![[ |100]]` link to `|y` and `|100`, the body trimmed, as
+ * `[[|y]]` does (recorded, 1.15.0). `[[#|a]]` and `[[\|a]]` hold an empty target and an alias.
+ */
+export function whitespaceTarget(path: string, heading: boolean): boolean {
+  return !heading && path.trim() === "" && path !== "";
+}
+
+/**
+ * The part a wikilink's alias follows, without the whitespace that ends it: Obsidian links
+ * `[[a |b]]` to `a`, `[[a#h |b]]` to `a#h` and `[[a # h | b]]` to `a ` and ` h` (recorded,
+ * 1.15.0), the characters JavaScript trims included (U+3000, U+2003, a no-break space). It
+ * displays the alias as written.
+ */
+export function beforeAlias(part: string): string {
+  return part.trimEnd();
+}
+
 /** A wikilink's parts as the author spelled them, where resolving changed them. */
 export type SpelledTarget = Pick<
   WikilinkData,
@@ -49,9 +68,13 @@ export function writtenPart(
   part: string,
   spelled: string | undefined,
   strippedBackslash: boolean,
+  /** Whether the alias follows this part, whose trailing whitespace reading drops. */
+  aliased = false,
 ): string {
   if (spelled !== undefined) {
-    const resolved = resolveTarget(spelled);
+    const resolved = aliased
+      ? beforeAlias(resolveTarget(spelled))
+      : resolveTarget(spelled);
     if (
       strippedBackslash
         ? resolved.endsWith("\\") && dropClosingBackslash(resolved) === part

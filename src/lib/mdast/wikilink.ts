@@ -1,7 +1,9 @@
 import type { Extension } from "mdast-util-from-markdown";
 import {
+  beforeAlias,
   dropClosingBackslash,
   resolveTarget,
+  whitespaceTarget,
   spelledTarget,
 } from "../wikilink-target.js";
 
@@ -107,7 +109,42 @@ export function wikilinkFromMarkdown(): Extension {
     exit: {
       wikilink(token) {
         const node = this.stack[this.stack.length - 1] as any;
-        trimParts(node, partsOf(node));
+        const found = partsOf(node);
+        // A target of whitespace alone: the trimmed body reads as the whole wikilink, its
+        // leading `|` part of the path, as `syntax/wikilink.ts` splits one (`[[ |a#b]]` links
+        // to `|a`, heading `b`).
+        if (found.alias && whitespaceTarget(node.path, found.heading)) {
+          const body = `${node.path}|${node.alias}`.trim();
+          let split = -1;
+          for (let i = 0; i < body.length; i++) {
+            if (body[i] === "#" || (body[i] === "|" && i > 0)) {
+              split = i;
+              break;
+            }
+          }
+          node.path = split === -1 ? body : body.slice(0, split);
+          node.heading = "";
+          node.alias = "";
+          found.alias = false;
+          if (split !== -1 && body[split] === "#") {
+            found.heading = true;
+            const pipe = body.indexOf("|", split + 1);
+            node.heading = body.slice(
+              split + 1,
+              pipe === -1 ? undefined : pipe,
+            );
+            if (pipe !== -1) {
+              found.alias = true;
+              node.alias = body.slice(pipe + 1);
+            }
+          } else if (split !== -1) {
+            found.alias = true;
+            node.alias = body.slice(split + 1);
+          }
+          node.path = node.path.replace(UNESCAPE, "$1");
+          node.heading = node.heading.replace(UNESCAPE, "$1");
+        }
+        trimParts(node, found);
         const written = node.path;
         const writtenHeading = node.heading;
 
@@ -131,6 +168,10 @@ export function wikilinkFromMarkdown(): Extension {
         // (found by `fuzz/charclass-sweep.ts`). `value` keeps what the author typed.
         node.path = resolveTarget(node.path);
         node.heading = resolveTarget(node.heading);
+        if (found.alias) {
+          if (found.heading) node.heading = beforeAlias(node.heading);
+          else node.path = beforeAlias(node.path);
+        }
         const spelled = spelledTarget(written, writtenHeading, node);
         if (spelled) node.data = { ...node.data, ...spelled };
 

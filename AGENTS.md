@@ -2834,6 +2834,15 @@ failing; strict-measure unchanged; forms 0; `census:quick` 0 new. **Check finger
 the census, before removing a safety net:** the census generators never write a CommonMark spec
 example.
 
+**Refused: removing #131's source-lines candidate** (`formula-spelling.ts`, 2026-12-11). With the
+fallback gone it looked unused: the forms corpus and #131's own seeds passed without it, and 0
+fingerprints moved. The full census on the removal (#145, run 48663709346) found 6 new `pool`
+seeds under `strict` (106799, 167471, 182639, 396887, 459455, 853823): a `$$` formula over lazy
+lines under a quoted footnote definition (`>[^1]:a` / `1` / `a$$` / `>$$`). The stage writes those
+lines back as the source spelled them; without it the writer re-indents them under the
+definition and the formula reads differently. **Run the full census, not only the forms, before
+removing a candidate.**
+
 **Quote depth in that pass, as CommonMark counts it.** `quoteDepth` and the opener strip allowed
 one space after a `>` and none before the next, where CommonMark allows three, so `>>  >[^a]:`
 counted two quotes and `>    >$a$` stripped to a quoted opener; and the line's count stops at a
@@ -3022,7 +3031,36 @@ Left: `[_[[a|b]]_](u)` (the browser's nested-anchor split, as before), and a `[^
 inline note, which the renderer reads as a reference and renders the definition for while our
 parse and the cache read text (`a ^[[[x]] [^1]]`, the known `^[[^1]]]` family). The 68 matching
 recordings joined `projection-triage.test.ts` (170); the 3,573 recorded cases match exactly as
-before, by identity.
+before, by identity. (Both closed since; see below.)
+
+**Every nightly report, re-checked** (2026-12-11). 28 failing nightly runs (2026-10-28 to
+2026-12-10, from their logs and the rolling issue) held 40 invariant forms and 59 differential
+forms. On `main` after #145 all 40 invariant forms and their seeds held, and 26 of the 59 agreed;
+the 33 left, each asked of 1.15.0 with controls first (about 230 probes), were all projection
+rules but one:
+
+- **Parse (both presets): a wikilink target before its alias is trimmed.** `[[a | b]]` links to
+  `a`, `[[a#h | b]]` to `h`, `![[i.png | 100]]` embeds `i.png`, JavaScript's whitespace (U+3000, a
+  no-break space). A target of whitespace alone takes the whole body: `[[ |y]]` links to `|y`, as
+  `[[|y]]` does, so the writer spells an empty target before an alias `[[#|a]]`.
+- **Display math's line ending** survives on whitespace past what the containers strip: a quote
+  its `>` and one space, an item its content width, a one-digit `N.` item four columns.
+- **A continuation line drops its leading whitespace**, a no-break space included, in formulas
+  and highlights (remark-parse 8 drops only spaces and tabs).
+- **Block ids:** an id ending a bracket pair remark-parse 8 reads as a reference is stripped and
+  registers, defined or not (`[x ^blk] y`, `[[x ^blk]([^1]`; not `![x ^blk]`), which the package's
+  reverting of undefined references hid. An escaped `\[^id]` registers only where no `]` closes an
+  opener before it, a construct's own brackets aside.
+- **The renderer, beyond the cache:** a `[^x]` in an inline note's text renders the definition,
+  after the text's notes, and twice if the text references it too; an inline note inside `%%`
+  still renders its body; an anchor (a wikilink or a tag) inside a link splits the `<em>` and
+  `<strong>` around it, as HTML's adoption agency does, and cuts a `<mark>` short.
+- **Smaller:** a code span's line ending is a space in a highlight; a defined reference there is a
+  marker; a raw tag inside emphasis adds no space; a comment between display math and a line
+  ending keeps it.
+
+All 59 then agree, minimal forms and full seeds. The 327 recordings joined
+`projection-triage.test.ts` (497), which now compares TeX; 196 fail on the projection before.
 
 **Traps:** `fmt`-style probes that look a configuration up by name silently run `legacy` for a
 JSON one; a "words" metric must not count node boundaries, and cannot see a loss the PARSE made
@@ -3221,8 +3259,8 @@ unit test "reads a tag's characters as Obsidian does", which fails on the old cl
    because they broke rp8 positions that were right. Simplifying it is safe but unmeasured.
 6. **The invariant fuzz holds over seeds 0-10,000** under every configuration (see "Fuzzing"),
    bar the tree check's recorded families; the census baseline holds the rest of the million.
-7. **The fuzz triage's leftovers:** self-embeds (out of scope), and `[^1]: - [ ] [` /
-   `^[[^1]]]`, where Obsidian's renderer and its cache disagree.
+7. **The fuzz triage's leftovers:** self-embeds (out of scope). The `^[[^1]]]` family, where
+   Obsidian's renderer and its cache disagree, is projected as the renderer reads it now.
 8. **Micromark-era instruments.** `mechanism.mts`, `ablate*.mts`, `legacy-oracle.mts`,
    `pass-owner*.mts`, `pass-order*.mts` and their kin attribute behaviour to micromark passes
    `legacy` no longer runs. Port to `strict` or delete; do not trust their `legacy` output.
