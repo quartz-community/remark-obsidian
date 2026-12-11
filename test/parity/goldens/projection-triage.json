@@ -72849,6 +72849,316 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1029": {
+   "id": "triage/nightly-2026-12/1029",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "[^3]: > [!note]-\n    >\n    > > ^[~~[^1]]~~]​\\$$y^2$$. [^1]\n\n    $$\n    ^blk\n$$\n\n> + > [!tip]\n>   > + [x] > [!tip]-\n>\n>   >   > $$\n>   >   > $$\n>   >   > %%\n&amp;\n>   >   > %%\n>   >\n>   > [^1]: > [!warning]+\n>   >     > * [?] | a | b |\n>   >     >   | --- | --- |\n>   >     >\n>   >     > # ^[[[a#h]]]]( \n  >\n>   >     > > ==== | [^1]\n>       > > ___\n>   >     > >\n>   >     > ==mark==\n>   > ^[]\n>   >  [^[^1]]\n> > > [!note] ~~del. 日本語\n> > > > [!warning]\n> > > >\n> > > > > [!tip]- [^1]\n> > > > > > [!note]\n> > >\n> $word$. $![[\\[link](u)]]$\n> > > _under_\n\n> > ​ | **strong**,  \n",
+   "obsidian": {
+    "html": "<div class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"\n&gt; + &gt; [!tip]\n&gt;   &gt; + [x] &gt; [!tip]-\n&gt;\n&gt;   &gt;   &gt;\" display=\"true\" class=\"TEX-N\"><mjx-mo data-latex=\"&gt;\"><mjx-c class=\"mjx-c3E\">&gt;</mjx-c></mjx-mo><mjx-mo space=\"4\" data-latex=\"+\"><mjx-c class=\"mjx-c2B\">+</mjx-c></mjx-mo><mjx-mo space=\"4\" data-latex=\"&gt;\"><mjx-c class=\"mjx-c3E\">&gt;</mjx-c></mjx-mo><mjx-mo space=\"4\" data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mo data-latex=\"!\"><mjx-c class=\"mjx-c21\">!</mjx-c></mjx-mo><mjx-mi data-latex=\"t\"><mjx-c class=\"mjx-c1D461\">𝑡</mjx-c></mjx-mi><mjx-mi data-latex=\"i\"><mjx-c class=\"mjx-c1D456\">𝑖</mjx-c></mjx-mi><mjx-mi data-latex=\"p\"><mjx-c class=\"mjx-c1D45D\">𝑝</mjx-c></mjx-mi><mjx-mo data-latex=\"]\"><mjx-c class=\"mjx-c5D\">]</mjx-c></mjx-mo><mjx-mo space=\"4\" data-latex=\"&gt;&gt;\"><mjx-c class=\"mjx-c3E\">&gt;</mjx-c><mjx-c class=\"mjx-c3E\">&gt;</mjx-c></mjx-mo><mjx-mo space=\"4\" data-latex=\"+\"><mjx-c class=\"mjx-c2B\">+</mjx-c></mjx-mo><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mi data-latex=\"x\"><mjx-c class=\"mjx-c1D465\">𝑥</mjx-c></mjx-mi><mjx-mo data-latex=\"]\"><mjx-c class=\"mjx-c5D\">]</mjx-c></mjx-mo><mjx-mo space=\"4\" data-latex=\"&gt;\"><mjx-c class=\"mjx-c3E\">&gt;</mjx-c></mjx-mo><mjx-mo space=\"4\" data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mo data-latex=\"!\"><mjx-c class=\"mjx-c21\">!</mjx-c></mjx-mo><mjx-mi data-latex=\"t\"><mjx-c class=\"mjx-c1D461\">𝑡</mjx-c></mjx-mi><mjx-mi data-latex=\"i\"><mjx-c class=\"mjx-c1D456\">𝑖</mjx-c></mjx-mi><mjx-mi data-latex=\"p\"><mjx-c class=\"mjx-c1D45D\">𝑝</mjx-c></mjx-mi><mjx-mo data-latex=\"]\"><mjx-c class=\"mjx-c5D\">]</mjx-c></mjx-mo><mjx-mo data-latex=\"-\"><mjx-c class=\"mjx-c2212\">−</mjx-c></mjx-mo><mjx-mo space=\"4\" data-latex=\"&gt;&gt;&gt;&gt;\"><mjx-c class=\"mjx-c3E\">&gt;</mjx-c><mjx-c class=\"mjx-c3E\">&gt;</mjx-c><mjx-c class=\"mjx-c3E\">&gt;</mjx-c><mjx-c class=\"mjx-c3E\">&gt;</mjx-c></mjx-mo></mjx-math></mjx-container></div>\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<div class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"%%\n&amp;amp;\n%%\" display=\"true\" class=\"TEX-N\"><mjx-merror data-mjx-error=\"Misplaced &amp;\" title=\"Misplaced &amp;\"><mjx-mtext style=\"font-family: MJX-TEX-ZERO, serif;\"><mjx-utext variant=\"-explicitFont\" style=\"width: 6.625em;\">%% &amp;amp; %%</mjx-utext></mjx-mtext></mjx-merror></mjx-math></mjx-container></div>\n</blockquote>\n</blockquote>\n<blockquote dir=\"auto\">\n<pre><code>&gt; &gt; ==== | [^1]\n</code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n<blockquote dir=\"auto\">\n<hr>\n<blockquote dir=\"auto\">\n<p><mark data-highlight=\"\">mark</mark><br>\n<sup class=\"footnote-ref\" data-footnote-id=\"fnref-4\" id=\"fnref-4\"><a class=\"footnote-link\" href=\"#fn-4\" target=\"_blank\" rel=\"noopener nofollow\">[4]</a></sup><br>\n[^1]<br>\n[!note] ~~del. 日本語<br>\n[!warning]</p>\n<div class=\"callout is-collapsible is-collapsed\" data-callout=\"tip\" data-callout-fold=\"-\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-flame\"><path d=\"M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4\"></path></svg></div><div class=\"callout-title-inner\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-2-1\" id=\"fnref-2-1\"><a class=\"footnote-link\" href=\"#fn-2\" data-footref=\"1\" target=\"_blank\" rel=\"noopener nofollow\">[2-1]</a></sup></div><div class=\"callout-fold is-collapsed\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"></path></svg></div></div><div class=\"callout-content\" style=\"display: none;\">\n<div class=\"callout\" data-callout=\"note\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-pencil\"><path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"></path><path d=\"m15 5 4 4\"></path></svg></div><div class=\"callout-title-inner\">Note</div></div></div>\n</div></div>\n</blockquote>\n<p><span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"word\" class=\"TEX-N\"><mjx-mi data-latex=\"w\"><mjx-c class=\"mjx-c1D464\">𝑤</mjx-c></mjx-mi><mjx-mi data-latex=\"o\"><mjx-c class=\"mjx-c1D45C\">𝑜</mjx-c></mjx-mi><mjx-mi data-latex=\"r\"><mjx-c class=\"mjx-c1D45F\">𝑟</mjx-c></mjx-mi><mjx-mi data-latex=\"d\"><mjx-c class=\"mjx-c1D451\">𝑑</mjx-c></mjx-mi></mjx-math></mjx-container></span>. <span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"![[\\[link](u)]]\" class=\"TEX-N\"><mjx-mo data-latex=\"!\"><mjx-c class=\"mjx-c21\">!</mjx-c></mjx-mo><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mtext data-latex=\"\\[\" style=\"color: red;\"><mjx-c class=\"mjx-c5C\" noic=\"true\" style=\"padding-top: 0.75em;\">\\</mjx-c><mjx-c class=\"mjx-c5B\" style=\"padding-top: 0.75em;\">[</mjx-c></mjx-mtext><mjx-mi data-latex=\"l\"><mjx-c class=\"mjx-c1D459\">𝑙</mjx-c></mjx-mi><mjx-mi data-latex=\"i\"><mjx-c class=\"mjx-c1D456\">𝑖</mjx-c></mjx-mi><mjx-mi data-latex=\"n\"><mjx-c class=\"mjx-c1D45B\">𝑛</mjx-c></mjx-mi><mjx-mi data-latex=\"k\"><mjx-c class=\"mjx-c1D458\">𝑘</mjx-c></mjx-mi><mjx-mo data-latex=\"]\"><mjx-c class=\"mjx-c5D\">]</mjx-c></mjx-mo><mjx-mo data-latex=\"(\"><mjx-c class=\"mjx-c28\">(</mjx-c></mjx-mo><mjx-mi data-latex=\"u\"><mjx-c class=\"mjx-c1D462\">𝑢</mjx-c></mjx-mi><mjx-mo data-latex=\")\"><mjx-c class=\"mjx-c29\">)</mjx-c></mjx-mo><mjx-mo data-latex=\"]\"><mjx-c class=\"mjx-c5D\">]</mjx-c></mjx-mo><mjx-mo data-latex=\"]\"><mjx-c class=\"mjx-c5D\">]</mjx-c></mjx-mo></mjx-math></mjx-container></span><br>\n<em>under</em></p>\n</blockquote>\n</blockquote>\n</blockquote>\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<p>​ | <strong>strong</strong>, &nbsp;</p>\n</blockquote>\n</blockquote>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\">~~<sup id=\"fnref-1\"><a href=\"#fn-1\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">1</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n<li data-footnote-id=\"fn-2\" id=\"fn-2\" dir=\"auto\"><div class=\"callout is-collapsible\" data-callout=\"warning\" data-callout-fold=\"+\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-alert-triangle\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"></path><path d=\"M12 9v4\"></path><path d=\"M12 17h.01\"></path></svg></div><div class=\"callout-title-inner\">Warning</div><div class=\"callout-fold\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"></path></svg></div></div><div class=\"callout-content\">\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"?\" dir=\"auto\">\n<input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">\n<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n</table>\n</li>\n</ul>\n<h1 data-heading=\"^[[[a#h]]]](\" dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-3\" id=\"fnref-3\"><a class=\"footnote-link\" href=\"#fn-3\" data-footref=\"[inline2\" target=\"_blank\" rel=\"noopener nofollow\">[3]</a></sup>](&nbsp;</h1>\n</div></div><a class=\"footnote-backref footnote-link\" href=\"#fnref-2\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-2-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n<li data-footnote-id=\"fn-3\" id=\"fn-3\" dir=\"auto\"><a class=\"internal-link\" href=\"a#h\" data-href=\"a#h\" target=\"_blank\" rel=\"noopener nofollow\">a &gt; h</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-3\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n<li data-footnote-id=\"fn-4\" id=\"fn-4\" dir=\"auto\"><a class=\"footnote-backref footnote-link\" href=\"#fnref-4\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-1\" dir=\"auto\">\n<div class=\"callout is-collapsible\" data-callout=\"warning\" data-callout-fold=\"+\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-alert-triangle\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"></path><path d=\"M12 9v4\"></path><path d=\"M12 17h.01\"></path></svg></div><div class=\"callout-title-inner\">Warning</div><div class=\"callout-fold\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"></path></svg></div></div><div class=\"callout-content\">\n<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"?\" dir=\"auto\">\n<input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">\n<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n</table>\n</li>\n</ul>\n<h1 data-heading=\"^[[[a#h]]]](\" dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-3\" id=\"fnref-3\"><a class=\"footnote-link\" href=\"#fn-3\" data-footref=\"[inline2\" target=\"_blank\" rel=\"noopener nofollow\">[3]</a></sup>](&nbsp;</h1>\n</div></div>\n<a class=\"footnote-backref footnote-link\" href=\"#fnref-2\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a>\n<a class=\"footnote-backref footnote-link\" href=\"#fnref-2-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a>\n<p><a href=\"#fnref-1\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></p>\n</li>\n</ol>\n</div>",
+    "projections": {
+     "text": "⟨math⟩ ⟨math⟩ > > ==== | [^1] mark ⟨fn⟩ [^1] [!note] ~~del. 日本語 [!warning] ⟨fn⟩ Note ⟨math⟩. ⟨math⟩ under ​ | strong,",
+     "math": [
+      {
+       "display": true,
+       "tex": "\n> + > [!tip]\n>   > + [x] > [!tip]-\n>\n>   >   >"
+      },
+      {
+       "display": true,
+       "tex": "%%\n&amp;\n%%"
+      },
+      {
+       "display": false,
+       "tex": "word"
+      },
+      {
+       "display": false,
+       "tex": "![[\\[link](u)]]"
+      }
+     ],
+     "links": [
+      {
+       "path": "a",
+       "heading": "h",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [
+      "1:^[[[a#h]]]](",
+      "1:^[[[a#h]]]]("
+     ],
+     "tasks": [
+      {
+       "char": "?",
+       "checked": true
+      },
+      {
+       "char": "?",
+       "checked": true
+      }
+     ],
+     "highlights": [
+      "mark"
+     ],
+     "emphasis": [
+      "em:under",
+      "strong:strong"
+     ],
+     "sections": [
+      {
+       "type": "footnoteDefinition",
+       "text": "[^3]: > [!note]-\n    >\n    > > ^[~~[^1]]~~]​\\$$y^2$$. [^1]\n\n    $$\n    ^blk"
+      },
+      {
+       "type": "math",
+       "text": "$$\n\n> + > [!tip]\n>   > + [x] > [!tip]-\n>\n>   >   > $$"
+      },
+      {
+       "type": "blockquote",
+       "text": ">   >   > $$\n>   >   > %%\n&amp;\n>   >   > %%\n>   >\n>   > [^1]: > [!warning]+\n>   >     > * [?] | a | b |\n>   >     >   | --- | --- |\n>   >     >\n>   >     > # ^[[[a#h]]]]( \n  >\n>   >     > > ==== | [^1]\n>       > > ___\n>   >     > >\n>   >     > ==mark==\n>   > ^[]\n>   >  [^[^1]]\n> > > [!note] ~~del. 日本語\n> > > > [!warning]\n> > > >\n> > > > > [!tip]- [^1]\n> > > > > > [!note]\n> > >\n> $word$. $![[\\[link](u)]]$\n> > > _under_"
+      },
+      {
+       "type": "blockquote",
+       "text": "> > ​ | **strong**,  "
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "a#h"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1",
+      "",
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "3@0:0-5:8",
+      "[inline0@2:10-2:16",
+      "1@17:6-21:27",
+      "[inline2@21:16-21:23"
+     ],
+     "footnoteRefs": [
+      "1@2:31",
+      "@27:6",
+      "1@32:18"
+     ],
+     "headings": [],
+     "sections": [
+      "footnoteDefinition@0:0-5:8",
+      "math@6:0-11:12",
+      "blockquote@12:0-36:13",
+      "blockquote@38:0-38:21",
+      "text@39:0-39:0",
+      "element@39:0-39:0"
+     ],
+     "links": [
+      "[[a#h]]=>a#h|a > h@21:16-21:23"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "\"?\"|parent:-18@18:12-19:27"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1030": {
+   "id": "triage/nightly-2026-12/1030",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "[^3]: > [!note]-\n    > > ^[~~[^1]]~~]​\\$$y^2$$. [^1]\n>   > [^1]: > [!warning]+\n>   >     > # ^[[[a#h]]]]( \n",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n</blockquote>\n</blockquote>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\">~~<sup id=\"fnref-1\"><a href=\"#fn-1\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">1</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n<li data-footnote-id=\"fn-2\" id=\"fn-2\" dir=\"auto\"><div class=\"callout is-collapsible\" data-callout=\"warning\" data-callout-fold=\"+\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-alert-triangle\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"></path><path d=\"M12 9v4\"></path><path d=\"M12 17h.01\"></path></svg></div><div class=\"callout-title-inner\">Warning</div><div class=\"callout-fold\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"></path></svg></div></div><div class=\"callout-content\">\n<h1 data-heading=\"^[[[a#h]]]](\" dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-3\" id=\"fnref-3\"><a class=\"footnote-link\" href=\"#fn-3\" data-footref=\"[inline2\" target=\"_blank\" rel=\"noopener nofollow\">[3]</a></sup>](&nbsp;</h1>\n</div></div><a class=\"footnote-backref footnote-link\" href=\"#fnref-2\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n<li data-footnote-id=\"fn-3\" id=\"fn-3\" dir=\"auto\"><a class=\"internal-link\" href=\"a#h\" data-href=\"a#h\" target=\"_blank\" rel=\"noopener nofollow\">a &gt; h</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-3\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-1\" dir=\"auto\">\n<div class=\"callout is-collapsible\" data-callout=\"warning\" data-callout-fold=\"+\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-alert-triangle\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"></path><path d=\"M12 9v4\"></path><path d=\"M12 17h.01\"></path></svg></div><div class=\"callout-title-inner\">Warning</div><div class=\"callout-fold\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"></path></svg></div></div><div class=\"callout-content\">\n<h1 data-heading=\"^[[[a#h]]]](\" dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-3\" id=\"fnref-3\"><a class=\"footnote-link\" href=\"#fn-3\" data-footref=\"[inline2\" target=\"_blank\" rel=\"noopener nofollow\">[3]</a></sup>](&nbsp;</h1>\n</div></div>\n<a class=\"footnote-backref footnote-link\" href=\"#fnref-2\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a>\n<p><a href=\"#fnref-1\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></p>\n</li>\n</ol>\n</div>",
+    "projections": {
+     "text": "",
+     "math": [],
+     "links": [
+      {
+       "path": "a",
+       "heading": "h",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [
+      "1:^[[[a#h]]]](",
+      "1:^[[[a#h]]]]("
+     ],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "footnoteDefinition",
+       "text": "[^3]: > [!note]-\n    > > ^[~~[^1]]~~]​\\$$y^2$$. [^1]"
+      },
+      {
+       "type": "blockquote",
+       "text": ">   > [^1]: > [!warning]+\n>   >     > # ^[[[a#h]]]]( "
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "a#h"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "3@0:0-1:35",
+      "[inline0@1:10-1:16",
+      "1@2:6-3:27",
+      "[inline2@3:16-3:23"
+     ],
+     "footnoteRefs": [
+      "1@1:31"
+     ],
+     "headings": [],
+     "sections": [
+      "footnoteDefinition@0:0-1:35",
+      "blockquote@2:0-3:27",
+      "text@4:0-4:0",
+      "element@4:0-4:0"
+     ],
+     "links": [
+      "[[a#h]]=>a#h|a > h@3:16-3:23"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1031": {
+   "id": "triage/nightly-2026-12/1031",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "a[^1] ^[[^1]]\n\n[^1]: [[x]] ^[[[y]]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">a<sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"1\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup> <sup class=\"footnote-ref\" data-footnote-id=\"fnref-2\" id=\"fnref-2\"><a class=\"footnote-link\" href=\"#fn-2\" data-footref=\"[inline1\" target=\"_blank\" rel=\"noopener nofollow\">[2]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><p><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a> <sup class=\"footnote-ref\" data-footnote-id=\"fnref-3\" id=\"fnref-3\"><a class=\"footnote-link\" href=\"#fn-3\" data-footref=\"[inline2\" target=\"_blank\" rel=\"noopener nofollow\">[3]</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></p></li>\n<li data-footnote-id=\"fn-2\" id=\"fn-2\" dir=\"auto\"><sup id=\"fnref-1\"><a href=\"#fn-1\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">1</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-2\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n<li data-footnote-id=\"fn-3\" id=\"fn-3\" dir=\"auto\"><a class=\"internal-link\" href=\"y\" data-href=\"y\" target=\"_blank\" rel=\"noopener nofollow\">y</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-3\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-1\" dir=\"auto\"><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a> <sup class=\"footnote-ref\" data-footnote-id=\"fnref-3\" id=\"fnref-3\"><a class=\"footnote-link\" href=\"#fn-3\" data-footref=\"[inline2\" target=\"_blank\" rel=\"noopener nofollow\">[3]</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a><a href=\"#fnref-1\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></li>\n</ol>\n</div>",
+    "projections": {
+     "text": "a⟨fn⟩ ⟨fn⟩",
+     "math": [],
+     "links": [
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      },
+      {
+       "path": "y",
+       "heading": "",
+       "embedded": false
+      },
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "a[^1] ^[[^1]]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: [[x]] ^[[[y]]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "x",
+      "y"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline1@0:8-0:12",
+      "1@2:0-2:20",
+      "[inline2@2:14-2:19"
+     ],
+     "footnoteRefs": [
+      "1@0:1"
+     ],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:13",
+      "footnoteDefinition@2:0-2:20",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [
+      "[[x]]=>x|x@2:6-2:11",
+      "[[y]]=>y|y@2:14-2:19"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }
