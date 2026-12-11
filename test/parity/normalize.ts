@@ -2481,6 +2481,14 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         const opener = value.lastIndexOf("[", match.index - 2);
         if (opener !== -1 && value[opener + 1] !== "^") continue;
       }
+      // Nor inside a bare web address, which takes it: `%%https://e.test/p]([^1]%%` and
+      // `%%www.e.test/[^1]%%` index nothing (recorded, 1.15.0; the nightly `structure` sweep,
+      // 2026-12-11).
+      if (
+        match[1] !== undefined &&
+        /(?:https?:\/\/|www\.)\S*$/iu.test(value.slice(0, match.index))
+      )
+        continue;
       const formulas = inFormulas.get(match[0]) ?? 0;
       if (formulas > 0) {
         inFormulas.set(match[0], formulas - 1);

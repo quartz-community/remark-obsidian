@@ -192,7 +192,11 @@ export function structureFromMdast(tree: Root): Structure {
       // `"` arrives as `&quot;`), so the language it reports stops there: ```` ````⇥' ```` reads
       // empty (the nightly `wide` sweep, 2026-12-11).
       codeLang.push(
-        named === undefined ? lang.split("'")[0]! : named.toLowerCase(),
+        // And at whitespace HTML keeps literal there (all but U+00A0, which becomes `&nbsp;`):
+        // `\u3000%%alp` reads empty (the nightly `wide` sweep).
+        named === undefined
+          ? lang.split(/'|[^\S\u00a0]/u)[0]!
+          : named.toLowerCase(),
       );
       return;
     }
