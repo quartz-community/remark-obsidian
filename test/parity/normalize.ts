@@ -2456,7 +2456,9 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     });
     // An empty inline note too, in order with them: `%%[^1] ^[]%%` over `[^1]: d` reports
     // `1` then `""` (recorded, 1.15.0; the differential fuzz, 2026-11-07).
-    for (const match of value.matchAll(/\[\^([^[\]\s]+)\]|\^\[\]/gu)) {
+    // A label may hold `[`, so `[^^[]` is one label (`^[`), not a `^[]` inside one (recorded,
+    // 1.15.0; the nightly `structure` sweep, 2026-12-11).
+    for (const match of value.matchAll(/\[\^([^\]\s]+)\]|\^\[\]/gu)) {
       // Nothing inside an inline note is indexed, in a comment as outside one:
       // `%%^[b [^1]]%%` and `%%^[a \] [^1]]%%` report no `1`, `%%^[a] [^1]%%` and an unclosed
       // `%%^[a [^1]%%` do (recorded, 1.15.0; the differential fuzz, 2026-12-11).
