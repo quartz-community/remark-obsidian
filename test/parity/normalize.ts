@@ -1975,7 +1975,12 @@ export function projectMdast(
         const from = text.position?.start?.offset;
         const to = text.position?.end?.offset;
         if (from === undefined || to === undefined) return;
-        if (source.slice(from, to) !== value) return;
+        // Read only where the text is spelled as it reads, so an escaped `\[^1]` counts for
+        // nothing; a character reference beside the label changes the spelling but not the label:
+        // `^[a` / `[^1], &amp;]` renders the definition (recorded, 1.15.0; the nightly `structure`
+        // sweep, 2026-12-11).
+        const spelled = source.slice(from, to);
+        if (spelled !== value && spelled.includes("\\")) return;
         // A label may hold `[` (footnote rule 3), so `[^[^1]` is one label, `[^1`, and the `[^1]`
         // inside it references nothing: `^[[^[^1]]]` over `[^1]: - [ ] x` renders no task
         // (recorded, 1.15.0; the differential fuzz, 2026-12-11).
