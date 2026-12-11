@@ -1355,9 +1355,21 @@ function anchorSplits(
   source: string,
 ): Map<Node, { emphasis: string[]; highlight?: string }> {
   const splits = new Map<Node, { emphasis: string[]; highlight?: string }>();
+  // A footnote's marker is an anchor too, an inline note's or a defined reference's, but the
+  // split leaves the marker's `sup` in the first half and its `a` in the second, which the
+  // recorder reads as nothing: `[_a ^[x] b_](u)` reports `em:a ⟨fn⟩` and `em:b`, where
+  // `[_a [[w]] b_](u)` reports `em:a` and `em:w b` (recorded, 1.15.0; the differential fuzz,
+  // 2026-12-11).
+  const isMarker = (node: Node): boolean =>
+    node.type === "footnote" ||
+    (node.type === "footnoteReference" &&
+      defined.has(
+        String((node as unknown as { identifier: string }).identifier),
+      ));
   const isAnchor = (node: Node): boolean =>
     (node.type === "wikilink" && !(node as WikilinkNode).embedded) ||
-    node.type === "tag";
+    node.type === "tag" ||
+    isMarker(node);
   const FORMATTING = new Set(["emphasis", "strong"]);
   visitParents(tree, (link: Node) => {
     if (link.type !== "link" && link.type !== "linkReference") return;
@@ -1370,6 +1382,7 @@ function anchorSplits(
     if (!anchorPath) return SKIP;
     const path = anchorPath;
     const anchor = path[path.length - 1]!;
+    const marker = isMarker(anchor);
     /** `node` with only what precedes (or, `before` false, what follows from) the anchor. */
     const cut = (node: Node, before: boolean): Node => {
       const children = (node as { children?: Node[] }).children;
@@ -1380,10 +1393,18 @@ function anchorSplits(
       const kept = before
         ? [
             ...children.slice(0, at),
-            ...(child === anchor ? [] : [cut(child, true)]),
+            ...(child === anchor
+              ? marker
+                ? [anchor]
+                : []
+              : [cut(child, true)]),
           ]
         : [
-            ...(child === anchor ? [anchor] : [cut(child, false)]),
+            ...(child === anchor
+              ? marker
+                ? []
+                : [anchor]
+              : [cut(child, false)]),
             ...children.slice(at + 1),
           ];
       return { ...node, children: kept } as Node;
