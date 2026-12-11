@@ -221,6 +221,12 @@ function opensAttentionBare(link: Link, text: string): boolean {
         last = after;
       }
       const rest = run.replace(/^[.,:;!?]+/u, "");
+      // `](` ends a literal too, which `]` or `(` alone do not: `**https://e.test/p**](x` holds the
+      // link `https://e.test/p` (strict). The writer escapes that `(`, which joins the literal, and
+      // checked writing drops the escape again; in angles, after a tag, the encoded flanking
+      // character was the tag's own (`#t**<https://e.test/p>**` lost its tag; the nightly
+      // invariants, seed 11495568).
+      if (rest.startsWith("](")) return true;
       // Whitespace ending the block or its line is written as a reference, which ends no
       // literal: a paragraph's last space is `&#x20;` (`**<http://e.a>**.·` came back
       // `**http://e.a**.&#x20;`, one literal through `&#x20`), and so is a space before a line

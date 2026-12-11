@@ -7841,3 +7841,39 @@ describe("a wikilink target before its alias, as Obsidian resolves it", () => {
     },
   );
 });
+
+describe("strict: a tag before attention opening with a literal web address", () => {
+  // The nightly invariants (seed 11495568): `](` after the closers sent the address into angles,
+  // and the flanking character the writer then encoded was the tag's own, `#ta&#x67;`.
+  const format = (md: string) =>
+    String(
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset: "strict" })
+        .use(remarkStringify)
+        .processSync(md),
+    );
+  const tags = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "strict" });
+    const out: string[] = [];
+    visit(processor.runSync(processor.parse(md), md), "tag", (node: any) => {
+      out.push(node.value);
+    });
+    return out;
+  };
+
+  it("keeps the tag when `](` follows the closers", () => {
+    for (const md of [
+      "#t**https://e.test/p**](**#t**]\n",
+      "1. #tag**https://e.test/p**](**#tag**]([[a|b]]\n",
+    ]) {
+      const written = format(md);
+      expect(tags(written)).toEqual(tags(md));
+      expect(format(written)).toBe(written);
+    }
+  });
+});
