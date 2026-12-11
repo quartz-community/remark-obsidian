@@ -769,11 +769,10 @@ function dropLabelOpeners(
       }
     }
     if (!closed) continue;
-    // An outer `[` still open does not matter once the `]` closed a pair with text in it:
-    // `[a[b\]][c` renders `[a[b]]c`, the label being `[b\]]` (recorded, 1.15.0; the nightly
-    // `pool` sweep, 2026-12-11). An empty pair closes itself and opens nothing, which is what
-    // `[ref[][]` measured.
-    if (depth > 0 && opener === at - 2) continue;
+    // An outer `[` still open does not matter once the `]` closed a pair: `[a[b\]][c` renders
+    // `[a[b]]c`, the label being `[b\]]`, and an empty pair too, `[a[][b` renders `[a[]b`
+    // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-11). `[ref[][]` keeps its `[` for
+    // the label after it, which is well formed (below).
     // A pair that is no label opens none after it: a footnote's `[^]` and a pair holding a
     // bracket. `[^][a`, `[^][[a]`, `[[]][[a` and `[[]][a` render as written, where `[x][a`
     // renders `[x]a` (recorded, 1.15.0; the differential fuzz, 2026-11-07) -- the pairs the
