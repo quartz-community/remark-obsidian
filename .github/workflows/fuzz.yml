@@ -30,7 +30,7 @@ permissions:
 jobs:
   fuzz:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
 
     steps:
       - uses: actions/checkout@v4
@@ -122,18 +122,40 @@ jobs:
           echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
           { echo '```'; cat fuzz-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      # The grammar's fixed fragments never write most block shapes, list markers, callout forms,
+      # HTML types, reference links, line-ending variants and more; `wide` writes those,
+      # `structure` nests containers six deep, `pool` mutates the recorded corpus. Each sweeps a
+      # smaller sample from the same base against Obsidian.
+      - name: Sweep the wider seed spaces
+        id: wide
+        run: |
+          set +e
+          status=0
+          : > wide-report.txt
+          for generator in wide structure pool; do
+            echo "== $generator" | tee -a wide-report.txt
+            npx tsx --conditions=development test/parity/fuzz/sweep.ts \
+              "${{ steps.range.outputs.from }}" 200 --generator "$generator" \
+              2>&1 | tee -a wide-report.txt
+            code=${PIPESTATUS[0]}
+            [ "$code" -ne 0 ] && status=$code
+          done
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          { echo '```'; cat wide-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Keep the recording for triage
-        if: steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0'
+        if: steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0' || steps.wide.outputs.status != '0'
         uses: actions/upload-artifact@v4
         with:
           name: fuzz-${{ steps.range.outputs.from }}
           path: |
             fuzz-report.txt
+            wide-report.txt
             invariant-report.txt
             charclass-report.txt
 
       - name: Open an issue naming the seeds
-        if: (steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0') && github.event_name == 'schedule'
+        if: (steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0' || steps.wide.outputs.status != '0') && github.event_name == 'schedule'
         uses: actions/github-script@v7
         with:
           script: |
@@ -142,6 +164,7 @@ jobs:
               fs.readFileSync('invariant-report.txt', 'utf8'),
               fs.readFileSync('charclass-report.txt', 'utf8'),
               fs.readFileSync('fuzz-report.txt', 'utf8'),
+              fs.readFileSync('wide-report.txt', 'utf8'),
             ].join('\n').slice(0, 55000);
             const from = '${{ steps.range.outputs.from }}';
             // One rolling issue, not one a night: each run comments on the open one.
@@ -152,13 +175,15 @@ jobs:
               labels: 'fuzz',
             });
             const body = [
-                'A nightly fuzz sweep broke an invariant or disagreed with Obsidian (invariants, then character classes, then the differential sweep).',
+                'A nightly fuzz sweep broke an invariant or disagreed with Obsidian (invariants, then character classes, then the differential sweep over the grammar and the wider seed spaces).',
                 '',
                 'Generation is deterministic, so every seed below reproduces exactly:',
                 '',
                 '```bash',
                 'npx tsx --conditions=development test/parity/fuzz/sweep.ts \\',
                 `  ${from} ${{ steps.range.outputs.count }}`,
+                '# and, for the wider spaces:',
+                `# ... sweep.ts ${from} 200 --generator wide|structure|pool`,
                 '```',
                 '',
                 'Each form below is already minimal and can be pasted straight',
@@ -190,5 +215,5 @@ jobs:
             }
 
       - name: Fail the run when anything disagreed
-        if: steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0'
+        if: steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0' || steps.wide.outputs.status != '0'
         run: exit 1

@@ -84,6 +84,11 @@ import type { GoldenCase } from "./types.js";
  * display math, the next line found after `\r` too, and a comment's `[^x]` inside a code span
  * or a closed wikilink is not indexed. Left: raw HTML leaving an `<a>` open (the browser nests
  * later anchors in it), which is rendering, not parsing.
+ * 56 more from the third trial (seeds 700-1,699): an image in a highlight reads its path, a
+ * comment and any whitespace stop the look-back after display math, a block id after a colour
+ * marker or a reference-like pair is free, a task's box is no indent, an undefined reference
+ * splits nothing, a nested definition's inline note renders once, and a comment's formula hides
+ * its labels. Left: Obsidian's own `data-heading` under `\r\n` (a garbled source slice).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -95,7 +100,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(845);
+    expect(Object.keys(golden.cases)).toHaveLength(901);
   });
 
   it("matches every recorded document", () => {
