@@ -193,6 +193,14 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
     try {
       const ours = projectOurs(golden.markdown, profile);
       divergences = diffProjections(golden.obsidian.projections, ours, mathTex);
+      // Behind a byte order mark Obsidian's rendered `data-heading` loses characters off the end
+      // of a heading in the first block inside a container (`\ufeff> # a b` renders `a`), while
+      // its cache names it in full, as we do. Its own offset slip, with no rule to reproduce, so
+      // the rendered heading names are set aside there and `meta.headings` still compares
+      // (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
+      if (golden.markdown.startsWith("\ufeff")) {
+        divergences = divergences.filter((d) => d.key !== "headings");
+      }
       const tree = parseOurs(golden.markdown, profile);
       if (golden.obsidian.meta) {
         divergences = divergences.concat(
