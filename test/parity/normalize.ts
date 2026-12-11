@@ -374,7 +374,9 @@ const DISPLAY_INLINE_MATH = "\u27e8math\u27e9\u0000";
  * ending, which steps over any whitespace, stops at a block's end: `$$y$$` / blank / `%%x%%` / `b` reads
  * `⟨math⟩ b` (recorded, 1.15.0; the differential fuzz, 2026-12-11).
  */
-const BLOCK_GAP = "\u0001";
+// A noncharacter: `&#1` renders U+0001 itself, which the old separator turned into a space
+// (`foo&#1#0`; the nightly `pool` sweep, 2026-12-11).
+const BLOCK_GAP = "\ufdd0";
 
 /** Labels the document defines, so a dangling reference can be told from a live one. */
 /**
@@ -842,6 +844,7 @@ function escapedCharacters(
   if (slice === undefined) return [];
   const escaped: boolean[] = [];
   let at = 0;
+  let reference: { length: number; decoded: string } | undefined;
   for (let index = 0; index < value.length; index++) {
     if (
       slice[at] === "\\" &&
@@ -850,6 +853,14 @@ function escapedCharacters(
     ) {
       escaped[index] = true;
       at += 2;
+    } else if (
+      (reference = referenceAt(slice, at)) !== undefined &&
+      value.startsWith(reference.decoded, index)
+    ) {
+      // A character reference decodes to fewer characters than it spells: `&amp;](\[[t]]`
+      // keeps its `\[` escaped behind it (the nightly `pool` sweep, 2026-12-11).
+      at += reference.length;
+      index += reference.decoded.length - 1;
     } else if (slice[at] === value[index]) {
       at += 1;
     } else {
@@ -865,6 +876,21 @@ function escapedCharacters(
     }
   }
   return escaped;
+}
+
+/** The character reference spelled at `at`, with what it decodes to, if one is there. */
+function referenceAt(
+  slice: string,
+  at: number,
+): { length: number; decoded: string } | undefined {
+  if (slice[at] !== "&") return undefined;
+  const spelled =
+    /^&(?:#[0-9]{1,7};?|#[xX][0-9a-fA-F]{1,6};?|[A-Za-z][A-Za-z0-9]{0,31};?)/u.exec(
+      slice.slice(at),
+    )?.[0];
+  if (spelled === undefined) return undefined;
+  const decoded = decodeHtml(spelled);
+  return decoded === spelled ? undefined : { length: spelled.length, decoded };
 }
 
 /** Nodes whose children are a label, where a bracket is content and opens nothing. */
@@ -1713,7 +1739,12 @@ function splitTarget(url: string): { path: string; heading: string } {
   const hash = url.indexOf("#");
   const path = hash === -1 ? url : url.slice(0, hash);
   const heading = hash === -1 ? "" : url.slice(hash + 1);
-  return { path: percentDecode(path), heading: percentDecode(heading) };
+  // A no-break space resolves as a space, as in a wikilink: `[](<u⍽v>)` links to `u v`
+  // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-11).
+  return {
+    path: percentDecode(path).replace(/\u00a0/gu, " "),
+    heading: percentDecode(heading).replace(/\u00a0/gu, " "),
+  };
 }
 
 function percentDecode(value: string): string {
