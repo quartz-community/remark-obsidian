@@ -403,8 +403,8 @@ const isVaultTarget = (url: string): boolean =>
   url !== "" && !url.includes(":") && !url.startsWith("//");
 
 /** Source spans of the constructs inside `block`, whose brackets are their own. */
-function constructSpans(block: Node): [number, number][] {
-  const spans: [number, number][] = [];
+function constructSpans(block: Node): [number, number, string][] {
+  const spans: [number, number, string][] = [];
   visit(block, (node: Node) => {
     if (node === block) return;
     if (
@@ -419,7 +419,8 @@ function constructSpans(block: Node): [number, number][] {
     }
     const start = node.position?.start?.offset;
     const end = node.position?.end?.offset;
-    if (start !== undefined && end !== undefined) spans.push([start, end]);
+    if (start !== undefined && end !== undefined)
+      spans.push([start, end, node.type]);
     return SKIP;
   });
   return spans;
@@ -450,6 +451,10 @@ function bracketStillOpen(
   for (let index = from; index < at; index++) {
     const span = skip.find(([start, end]) => start <= index && index < end);
     if (span) {
+      // A wikilink's closer still closes an opener outstanding before it: `[ [[a]] \[^1]` and
+      // `[[[[a#h]] b` / `\[^1]` register nothing, while `[[a]] [ \[^1]`, `[ $a$ \[^1]` and
+      // `` [ `c` \[^1] `` register `1` (recorded, 1.15.0; the differential fuzz, 2026-12-11).
+      if (span[2] === "wikilink" && depth > 0) return false;
       index = span[1] - 1;
       continue;
     }
