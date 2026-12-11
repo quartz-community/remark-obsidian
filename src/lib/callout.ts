@@ -2,6 +2,7 @@ import type { Blockquote, Paragraph, Root, RootContent, Text } from "mdast";
 import type { Node } from "unist";
 import { visit } from "./visit.js";
 import type { Callout } from "./types.js";
+import { calloutTypeParts } from "./callout-type.js";
 import { type LineMap, mapLines, shiftByMap, splitLines } from "./line-map.js";
 
 /**
@@ -20,6 +21,15 @@ import { type LineMap, mapLines, shiftByMap, splitLines } from "./line-map.js";
 // unclosed `[!` as ordinary prose and reports the text `[!n note]`.
 // `\r` too: under `strict` a title-less `> [!note]` over a `\r\n` line ending formed no callout.
 export const MARKER = /^\[!([^\]\r\n]+)\]([-+]?)(?=[ \t\r\n]|$)[ \t]?/;
+
+/** Sets a callout's type and metadata from its marker's raw type. */
+export function setCalloutType(callout: Callout, raw: string): void {
+  const parts = calloutTypeParts(raw);
+  callout.calloutType = parts.calloutType;
+  if (parts.calloutMetadata !== undefined)
+    callout.calloutMetadata = parts.calloutMetadata;
+  else delete callout.calloutMetadata;
+}
 
 /**
  * A marker binds to `>` plus at most one space. `>  [!note]` is a quote, not
@@ -555,7 +565,7 @@ export function calloutTransform(
       ];
       const callout = node as unknown as Callout;
       callout.type = "callout";
-      callout.calloutType = (calloutType ?? "").trim();
+      setCalloutType(callout, calloutType ?? "");
       callout.title = "";
       callout.collapsed = fold === "-" ? true : fold === "+" ? false : null;
       return;
@@ -1052,7 +1062,7 @@ export function calloutTransform(
 
     const callout = node as unknown as Callout;
     callout.type = "callout";
-    callout.calloutType = (calloutType ?? "").trim();
+    setCalloutType(callout, calloutType ?? "");
     callout.title = title;
     callout.collapsed = fold === "-" ? true : fold === "+" ? false : null;
   });

@@ -88,7 +88,13 @@ export interface CalloutData extends Data {
 
 export interface Callout extends Parent {
   type: "callout";
+  /** The type, up to the first `|`: `[!note|wide]` is a `note`. */
   calloutType: string;
+  /**
+   * What follows the first `|` in the marker, Obsidian's callout metadata (its
+   * `data-callout-metadata`): `[!note|wide]` holds `wide`. Absent when the marker has no `|`.
+   */
+  calloutMetadata?: string;
   title: string;
   collapsed: boolean | null;
   data?: CalloutData;
