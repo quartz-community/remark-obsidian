@@ -2474,6 +2474,13 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // changes nothing (recorded, 1.15.0; the `structure` differential trial, 2026-12-11).
       if (code.some(([from, to]) => from < match.index && match.index < to))
         continue;
+      // Nor a `[^x]` straight after a bracket pair that is no footnote label: `%%[i][^1]%%` holds
+      // no reference, as `[x][^9]` holds none outside a comment (recorded, 1.15.0; the nightly
+      // `structure` sweep, 2026-12-11).
+      if (match[1] !== undefined && value[match.index - 1] === "]") {
+        const opener = value.lastIndexOf("[", match.index - 2);
+        if (opener !== -1 && value[opener + 1] !== "^") continue;
+      }
       const formulas = inFormulas.get(match[0]) ?? 0;
       if (formulas > 0) {
         inFormulas.set(match[0], formulas - 1);
@@ -2595,7 +2602,9 @@ function adjacentBlockFollows(
   if (here === undefined || next === undefined) return false;
   // A blank line under any line ending: `^x` / `\r\r` / `[x` drops the identifier's paragraph
   // as `\n\n` does (recorded, 1.15.0; the `wide` differential trial, 2026-12-11).
-  return !/(?:\r\n?|\n)(?:\r\n?|\n)/u.test(source.slice(here, next));
+  // One `\r\n` is one line ending, not `\r` then `\n`: `^abc-123` / `> >` under `\r\n` keeps the
+  // identifier's paragraph (the nightly `wide` sweep, 2026-12-11).
+  return !source.slice(here, next).replace(/\r\n?/gu, "\n").includes("\n\n");
 }
 
 /** Inline wrappers an identifier scan reads straight through. */
