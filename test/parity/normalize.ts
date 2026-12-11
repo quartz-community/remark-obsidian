@@ -2587,7 +2587,14 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // Nor a `[^x]` straight after a bracket pair that is no footnote label: `%%[i][^1]%%` holds
       // no reference, as `[x][^9]` holds none outside a comment (recorded, 1.15.0; the nightly
       // `structure` sweep, 2026-12-11).
-      if (match[1] !== undefined && value[match.index - 1] === "]") {
+      // A wikilink's closer is no such pair: `%%[[a\]][^1]b]]%%` indexes `1` (recorded, 1.15.0;
+      // the nightly `structure` sweep, 2026-12-12).
+      const afterWikilink = code.some(([, to]) => to === match.index);
+      if (
+        match[1] !== undefined &&
+        value[match.index - 1] === "]" &&
+        !afterWikilink
+      ) {
         const opener = value.lastIndexOf("[", match.index - 2);
         if (opener !== -1 && value[opener + 1] !== "^") continue;
       }
