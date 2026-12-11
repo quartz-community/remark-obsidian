@@ -10,6 +10,7 @@
 
 import { load } from "js-yaml";
 import { decodeNamedCharacterReference } from "decode-named-character-reference";
+import { characterEntitiesLegacy } from "character-entities-legacy";
 import type { Root } from "mdast";
 import type { Node } from "unist";
 import { SKIP, visit } from "unist-util-visit";
@@ -179,7 +180,14 @@ function textOf(
     afterDisplay = false;
     switch (child.type) {
       case "text": {
-        const value = (child as ValueNode).value;
+        const from = child.position?.start?.offset;
+        const to = child.position?.end?.offset;
+        const value = rendersAs(
+          (child as ValueNode).value,
+          from === undefined || to === undefined
+            ? undefined
+            : source?.slice(from, to),
+        );
         out += LINE_OPENERS.has(child) ? value.trimStart() : value;
         // Whitespace alone after display math leaves it in force for a line ending next.
         if (wasDisplay && /^[^\S\r\n]+$/u.test(value)) afterDisplay = true;
@@ -293,7 +301,7 @@ function textOf(
           for (const grandchild of children) walk(grandchild);
           out += source.slice(last, to);
         } else {
-          out += source.slice(from, to);
+          out += imageReferenceSpelling(child, source, from, to);
         }
         return;
       }
@@ -376,6 +384,106 @@ const DISPLAY_INLINE_MATH = "\u27e8math\u27e9\u0000";
 const BLOCK_GAP = "\u0001";
 
 /** Labels the document defines, so a dangling reference can be told from a live one. */
+/**
+ * How an undefined reference with no placed children renders: an image reference shows its alt
+ * text decoded and its label as written (`![a\\!b][nope]` reads `![a!b][nope]`; recorded, 1.15.0;
+ * the nightly `pool` sweep, 2026-12-11), anything else its source.
+ */
+function imageReferenceSpelling(
+  node: Node,
+  source: string,
+  from: number,
+  to: number,
+): string {
+  const spelled = source.slice(from, to);
+  if (node.type !== "imageReference") return spelled;
+  const { alt, referenceType } = node as unknown as {
+    alt?: string | null;
+    referenceType?: string;
+  };
+  if (alt == null) return spelled;
+  const tail =
+    referenceType === "shortcut"
+      ? "]"
+      : spelled.slice(spelled.lastIndexOf("[", spelled.length - 2) - 1);
+  return `![${alt}${tail}`;
+}
+
+/**
+ * A text's characters as Obsidian's renderer shows them, where remark-parse 8 decoded a
+ * character reference that is none: rp8 reads `&am;` as `&` and decodes a bare `&` after a
+ * reference as that reference (`&#35;tag &=x5B;` reads `#tag #=x5B;`), while the renderer
+ * decodes as CommonMark does and shows `&am;` and `&=x5B;` (recorded, 1.15.0; the nightly `pool`
+ * sweep, 2026-12-11). `legacy` keeps rp8's reading by decision, so the projection reads such a
+ * text's rendering off its source. A single line only, where the slice is the text itself.
+ */
+function rendersAs(value: string, spelled: string | undefined): string {
+  if (
+    spelled === undefined ||
+    !spelled.includes("&") ||
+    /[\r\n]/u.test(spelled)
+  )
+    return value;
+  let decoded = "";
+  let rest = spelled;
+  // A backslash escape is the character itself, decoding nothing: `\&am;` shows `&am;`.
+  for (const match of spelled.matchAll(/\\([!-/:-@[-`{-~])/gu)) {
+    const at = spelled.length - rest.length;
+    decoded += decodeHtml(spelled.slice(at, match.index)) + match[1];
+    rest = spelled.slice(match.index + match[0].length);
+  }
+  decoded += decodeHtml(rest);
+  return decoded === value ? value : decoded;
+}
+
+/** HTML's legacy names, which a browser decodes without a semicolon, longest first. */
+const LEGACY_NAMES = [...characterEntitiesLegacy].sort(
+  (a, b) => b.length - a.length,
+);
+
+/**
+ * Character references decoded as a browser decodes text: a numeric reference with or without its
+ * semicolon (U+FFFD out of range), a named one with its semicolon, and with none the longest
+ * legacy name opening the run (`&amp` and `&copyx` decode, `&am;` does not).
+ */
+function decodeHtml(text: string): string {
+  return text.replace(
+    /&(?:#(\d+);?|#[Xx]([\dA-Fa-f]+);?|([A-Za-z][A-Za-z\d]*)(;?))/gu,
+    (
+      whole: string,
+      decimal?: string,
+      hex?: string,
+      name?: string,
+      semicolon?: string,
+    ): string => {
+      if (name !== undefined) {
+        if (semicolon) {
+          const named = decodeNamedCharacterReference(name);
+          if (named !== false) return named;
+        }
+        const legacy = LEGACY_NAMES.find((candidate) =>
+          name.startsWith(candidate),
+        );
+        if (legacy === undefined) return whole;
+        const named = decodeNamedCharacterReference(legacy);
+        return named === false ? whole : named + whole.slice(1 + legacy.length);
+      }
+      const code = Number.parseInt(
+        (decimal ?? hex)!,
+        decimal === undefined ? 16 : 10,
+      );
+      if (
+        !Number.isFinite(code) ||
+        code === 0 ||
+        code > 0x10ffff ||
+        (code >= 0xd800 && code <= 0xdfff)
+      )
+        return "\uFFFD";
+      return String.fromCodePoint(code);
+    },
+  );
+}
+
 export function definedReferences(tree: Node): Set<string> {
   const defined = new Set<string>();
   visit(tree, "definition", (node: Node) => {
@@ -590,13 +698,24 @@ function dropLabelOpeners(
         }
       }
     }
-    if (depth > 0 || !closed) continue;
+    if (!closed) continue;
+    // An outer `[` still open does not matter once the `]` closed a pair with text in it:
+    // `[a[b\]][c` renders `[a[b]]c`, the label being `[b\]]` (recorded, 1.15.0; the nightly
+    // `pool` sweep, 2026-12-11). An empty pair closes itself and opens nothing, which is what
+    // `[ref[][]` measured.
+    if (depth > 0 && opener === at - 2) continue;
     // A pair that is no label opens none after it: a footnote's `[^]` and a pair holding a
     // bracket. `[^][a`, `[^][[a]`, `[[]][[a` and `[[]][a` render as written, where `[x][a`
     // renders `[x]a` (recorded, 1.15.0; the differential fuzz, 2026-11-07) -- the pairs the
     // wikilink rule already exempts.
     const pair = out.slice(opener + 1, at - 1);
-    if (pair.startsWith("^") || /[[\]]/u.test(pair)) continue;
+    // Only an unescaped bracket counts: `[a\]][c` renders `[a]]c` (the nightly `pool` sweep).
+    let bracketed = false;
+    for (let index = opener + 1; index < at - 1; index++) {
+      if ((out[index] === "[" || out[index] === "]") && !escaped[index])
+        bracketed = true;
+    }
+    if (pair.startsWith("^") || bracketed) continue;
     // Nor the second pair of a reference: `[x][][[a` and `[x][][a` render as written, where
     // `[x][a` renders `[x]a` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
     if (opener > 0 && out[opener - 1] === "]" && !escaped[opener - 1]) continue;
@@ -916,7 +1035,12 @@ export function mdastText(
         {
           const from = node.position?.start?.offset;
           const to = node.position?.end?.offset;
-          const value = (node as ValueNode).value;
+          const value = rendersAs(
+            (node as ValueNode).value,
+            from === undefined || to === undefined
+              ? undefined
+              : source?.slice(from, to),
+          );
           parts.push(
             inLabel
               ? value
@@ -1114,7 +1238,7 @@ export function mdastText(
           parts.push(source.slice(last, to));
           return;
         }
-        parts.push(source.slice(from, to));
+        parts.push(imageReferenceSpelling(node, source, from, to));
         return;
       }
       case "break":
@@ -1881,7 +2005,9 @@ export function projectMdast(
         path: node.path,
         heading: node.heading,
         embedded: node.embedded,
-        ...(writtenTargets && node.heading === "" && written.endsWith("#")
+        // A heading of backslashes or whitespace resolves empty and keeps its `#` too: `[[a#\]]`
+        // and `[[a#\ ]]` are recorded as `a#` (1.15.0; the nightly `pool` sweep, 2026-12-11).
+        ...(writtenTargets && node.heading === "" && /#[\\\s]*$/u.test(written)
           ? { emptyFragment: true }
           : {}),
       });

@@ -88,11 +88,18 @@ import type { GoldenCase } from "./types.js";
  * comment and any whitespace stop the look-back after display math, a block id after a colour
  * marker or a reference-like pair is free, a task's box is no indent, an undefined reference
  * splits nothing, a nested definition's inline note renders once, and a comment's formula hides
- * its labels. Left: Obsidian's own `data-heading` under `\r\n` (a garbled source slice).
+ * its labels. Left: a heading opening a titled callout in a task item, whose `data-heading`
+ * Obsidian slices from the start of the note (its defect, line endings aside; set aside since).
  * 17 more from the first nightly run with the wider spaces: Prism lower-cases a language it names
- * (`A` is `a`), and behind a byte order mark the rendered heading names are set aside (Obsidian's
- * `data-heading` loses characters there; the cache does not).
+ * (`A` is `a`), and behind a byte order mark the rendered heading names are set aside (the
+ * recorder's detached renderer cuts `data-heading` short there; Reading view does not).
  * 8 more from the next run (seed 9327344): a reference's second pair opens no label (`[x][][[a`).
+ * 24 more from nightly run 48776457166's `pool` and grammar seeds: a label is found from the
+ * innermost `[` a `]` closes, an outer `[` still open or not (`[a[b\\]][c` reads `[a[b]]c`), with
+ * escaped brackets counting for nothing; an undefined image reference shows its alt decoded; and
+ * an empty wikilink heading of backslashes keeps its `#` in the cache (`[[a#\\]]` is `a#`).
+ * 19 more from nightly run 48779137329: a text's references render by the browser's rules where
+ * remark-parse 8 decoded one that is none (`&am;`), and the task-callout heading is set aside.
  * 9 more from seed 13003499 (`pool`): a callout type ends at its first `|`, the rest its metadata
  * (`src`, the parse change).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
@@ -106,7 +113,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(935);
+    expect(Object.keys(golden.cases)).toHaveLength(983);
   });
 
   it("matches every recorded document", () => {
