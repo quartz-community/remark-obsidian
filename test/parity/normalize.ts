@@ -2468,7 +2468,17 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     if (node.type !== "comment") return;
     const value = String((node as unknown as { value: string }).value);
     const notes = inlineNoteSpans(value);
-    const code = [...codeSpanRanges(value), ...wikilinkRanges(value)];
+    // A closed HTML comment hides its references too, an unclosed one does not:
+    // `%%x <!-- [^a] -->%%` indexes nothing, `%%` / `x <!--[^a]` indexes `a` (recorded, 1.15.0;
+    // the nightly `pool` sweep, 2026-12-11).
+    const htmlComments = [...value.matchAll(/<!--[\s\S]*?-->/gu)].map(
+      (match): [number, number] => [match.index, match.index + match[0].length],
+    );
+    const code = [
+      ...codeSpanRanges(value),
+      ...wikilinkRanges(value),
+      ...htmlComments,
+    ];
     // Nor what a formula holds: `%%$a [^1] b$%%` and `%%$a ^[] b$%%` report nothing, `%%$a$ ^[]%%`
     // reports `""` (recorded, 1.15.0; the `structure` differential trial, 2026-12-11). Read off
     // the comment's parsed formulas, one skip per label found in one.
