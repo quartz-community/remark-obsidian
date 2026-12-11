@@ -85,6 +85,7 @@ const ENTITIES: ReadonlyArray<readonly [RegExp, string]> = [
   [/&gt;/g, ">"],
   [/&quot;/g, '"'],
   [/&#0*39;/g, "'"],
+  [/&nbsp;/g, "\u00a0"],
   [/&amp;/g, "&"],
 ];
 
@@ -177,7 +178,12 @@ export function structureFromMdast(tree: Root): Structure {
       return;
     }
     if (node.type === "code") {
-      codeLang.push((node as CodeNode).lang ?? "");
+      // Prism names the language by the info string's word characters up to the first
+      // whitespace JavaScript counts, which CommonMark's split on spaces and tabs left in:
+      // `a⍽b`, `js⍽b` and `a\u2003b` are `language-a` / `language-js`, while `⍽a`, `a&b⍽c` and
+      // `é⍽b` keep the whole string (recorded, 1.15.0; the differential fuzz, 2026-12-11).
+      const lang = (node as CodeNode).lang ?? "";
+      codeLang.push(/^([\w-]+)\s/u.exec(lang)?.[1] ?? lang);
       return;
     }
     // The detached renderer paints frontmatter as a `language-yaml` fence,

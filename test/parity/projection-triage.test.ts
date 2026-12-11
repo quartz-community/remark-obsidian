@@ -58,6 +58,9 @@ import type { GoldenCase } from "./types.js";
  * checkbox inside its first paragraph, which `oracle.e2e.ts` read as unchecked for every box.
  * 15 more from seed 75999837 (run 11): with a label defined twice, a reference in the text renders
  * the last definition and one inside an inline note's body the first.
+ * 16 more from seeds 96557680 and 96557736 (run 12): Prism names a code block's language by its
+ * word characters up to the first whitespace JavaScript counts (`a⍽b` is `a`), and the recorder
+ * now decodes `&nbsp;` in the class.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -69,7 +72,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(620);
+    expect(Object.keys(golden.cases)).toHaveLength(636);
   });
 
   it("matches every recorded document", () => {
