@@ -664,7 +664,14 @@ function bracketStillOpen(
       // A wikilink's closer still closes an opener outstanding before it: `[ [[a]] \[^1]` and
       // `[[[[a#h]] b` / `\[^1]` register nothing, while `[[a]] [ \[^1]`, `[ $a$ \[^1]` and
       // `` [ `c` \[^1] `` register `1` (recorded, 1.15.0; the differential fuzz, 2026-12-11).
-      if (span[2] === "wikilink" && depth > 0) return false;
+      // A link's or an image's too: `[x [l](u) \[^1]` and `[[l](u), \[^1]` register nothing (the nightly
+      // grammar sweep, 2026-12-11). Only one ending before the identifier, not one holding it.
+      if (
+        (span[2] === "wikilink" ||
+          ((span[2] === "link" || span[2] === "image") && span[1] <= at)) &&
+        depth > 0
+      )
+        return false;
       index = span[1] - 1;
       continue;
     }
