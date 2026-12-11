@@ -68531,6 +68531,76 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/950": {
+   "id": "triage/nightly-2026-12/950",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "10. ___\n\n    [^2]: > [!tip]-\n\n        ___\n\n    > > [!note] ![[`日本語`]]\n> > ## $$$$y^2$$ ^blk](%%<mailto:a@e.test>%% \\  \n    > > %%note%%\n> >\n    > >   2) \\~~del~~\n    >\n    > >       [link](u)\n    > >     [[**strong\n    > >\n",
+   "obsidian": {
+    "html": "<ol start=\"10\">\n<li dir=\"auto\">\n<hr>\n<blockquote dir=\"auto\">\n<div class=\"callout\" data-callout=\"note\" data-callout-fold=\"\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-pencil\"><path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"></path><path d=\"m15 5 4 4\"></path></svg></div><div class=\"callout-title-inner\"><span class=\"internal-embed is-loaded file-embed mod-empty\" src=\"`日本語`\" alt=\"`日本語`\">“`日本語`” is not created yet. Click to create.</span></div></div><div class=\"callout-content\">\n<h2 data-heading=\"$$y^2$$ ^blk](%%&lt;mailto:a@e.test&gt;%% \\\" dir=\"auto\"><span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"\" display=\"true\" class=\"TEX-N\"></mjx-math></mjx-container></span>y^2$$ ^blk]( \\ &nbsp;</h2>\n<p dir=\"auto\"></p>\n<ol start=\"2\">\n<li dir=\"auto\">~~del~~</li>\n</ol>\n</div></div>\n<blockquote dir=\"auto\">\n<pre><code>  [link](u)\n[[**strong\n</code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n</blockquote>\n</blockquote>\n</li>\n</ol>",
+    "projections": {
+     "text": "`日本語` ⟨math⟩y^2$$ ^blk]( \\ ~~del~~ [link](u) [[**strong",
+     "math": [
+      {
+       "display": true,
+       "tex": ""
+      }
+     ],
+     "links": [
+      {
+       "path": "`日本語`",
+       "heading": "",
+       "embedded": true
+      }
+     ],
+     "tags": [],
+     "headings": [
+      "2:$$y^2$$ ^blk](%%<mailto:a@e.test>%% \\"
+     ],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "10. ___\n\n    [^2]: > [!tip]-\n\n        ___\n\n    > > [!note] ![[`日本語`]]\n> > ## $$$$y^2$$ ^blk](%%<mailto:a@e.test>%% \\  \n    > > %%note%%\n> >\n    > >   2) \\~~del~~\n    >\n    > >       [link](u)\n    > >     [[**strong\n    > >"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [
+      "`日本語`"
+     ],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "2@2:4-4:11"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-14:7"
+     ],
+     "links": [],
+     "embeds": [
+      "![[`日本語`]]=>`日本語`|`日本語`@6:16-6:26"
+     ],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-14:7",
+      "-|parent:-10@10:8-10:21"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }
