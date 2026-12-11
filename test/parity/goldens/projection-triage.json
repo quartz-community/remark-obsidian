@@ -71759,6 +71759,343 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1011": {
+   "id": "triage/nightly-2026-12/1011",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "> | Beta | 日本語 | x |\n> | :-- | - | --: |\n] ^[[^2]]\tx ^blk | ~alpha~ | \\< |\n\n[^2]: > > [!todo]- ![alt](https:/\n    >\n    > > ~~~python\n    > > ~~~\n    >\n\n    #1a. ^[word]\n",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n<table>\n<thead>\n<tr>\n<th align=\"left\">Beta</th>\n<th>日本語</th>\n<th align=\"right\">x</th>\n</tr>\n</thead>\n</table>\n<p>] <sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup>\tx ^blk | ~alpha~ | &lt; |</p>\n</blockquote>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><sup id=\"fnref-2\"><a href=\"#fn-2\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">2</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n<li data-footnote-id=\"fn-2\" id=\"fn-2\" dir=\"auto\">word<a class=\"footnote-backref footnote-link\" href=\"#fnref-2\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-2\" dir=\"auto\">\n<blockquote dir=\"auto\">\n<div class=\"callout is-collapsible\" data-callout=\"todo\" data-callout-fold=\"-\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-check-circle-2\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"m9 12 2 2 4-4\"></path></svg></div><div class=\"callout-title-inner\">![alt](https:/</div></div></div>\n<blockquote dir=\"auto\">\n<pre class=\"language-python\"><code class=\"language-python is-loaded\"></code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n</blockquote>\n</blockquote>\n<p><a class=\"tag\" href=\"#1a\" target=\"_blank\" rel=\"noopener nofollow\">#1a</a>. <sup class=\"footnote-ref\" data-footnote-id=\"fnref-2\" id=\"fnref-2\"><a class=\"footnote-link\" href=\"#fn-2\" data-footref=\"[inline1\" target=\"_blank\" rel=\"noopener nofollow\">[2]</a></sup><a href=\"#fnref-2\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></p>\n</li>\n</ol>\n</div>",
+    "projections": {
+     "text": "Beta 日本語 x ] ⟨fn⟩ x ^blk | ~alpha~ | < |",
+     "math": [],
+     "links": [],
+     "tags": [
+      "1a"
+     ],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "blockquote",
+       "text": "> | Beta | 日本語 | x |\n> | :-- | - | --: |\n] ^[[^2]]\tx ^blk | ~alpha~ | \\< |"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^2]: > > [!todo]- ![alt](https:/\n    >\n    > > ~~~python\n    > > ~~~\n    >\n\n    #1a. ^[word]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [
+      "1a"
+     ],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@2:4-2:8",
+      "2@4:0-10:16",
+      "[inline1@10:11-10:15"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "blockquote@0:0-2:33",
+      "footnoteDefinition@4:0-10:16",
+      "text@11:0-11:0",
+      "element@11:0-11:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [
+      "#1a@10:4-10:7"
+     ],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1012": {
+   "id": "triage/nightly-2026-12/1012",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "x ^[[^2]]\n\n[^2]: > > [!todo]- T\n    >\n    > > ~~~python\n    > > ~~~\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">x <sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><sup id=\"fnref-2\"><a href=\"#fn-2\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">2</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-2\" dir=\"auto\">\n<blockquote dir=\"auto\">\n<div class=\"callout is-collapsible\" data-callout=\"todo\" data-callout-fold=\"-\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-check-circle-2\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"m9 12 2 2 4-4\"></path></svg></div><div class=\"callout-title-inner\">T</div></div></div>\n<blockquote dir=\"auto\">\n<pre class=\"language-python\"><code class=\"language-python is-loaded\"></code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n</blockquote>\n</blockquote>\n<p><a href=\"#fnref-2\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></p>\n</li>\n</ol>\n</div>",
+    "projections": {
+     "text": "x ⟨fn⟩",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "x ^[[^2]]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^2]: > > [!todo]- T\n    >\n    > > ~~~python\n    > > ~~~"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:4-0:8",
+      "2@2:0-5:11"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:9",
+      "footnoteDefinition@2:0-5:11",
+      "text@6:0-6:0",
+      "element@6:0-6:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1013": {
+   "id": "triage/nightly-2026-12/1013",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "x ^[[^2]]\n\n[^2]: > [!todo]- T\n    > ~~~python\n    > ~~~\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">x <sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><sup id=\"fnref-2\"><a href=\"#fn-2\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">2</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-2\" dir=\"auto\">\n<div class=\"callout is-collapsible is-collapsed\" data-callout=\"todo\" data-callout-fold=\"-\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-check-circle-2\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"m9 12 2 2 4-4\"></path></svg></div><div class=\"callout-title-inner\">T</div><div class=\"callout-fold is-collapsed\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-chevron-down\"><path d=\"m6 9 6 6 6-6\"></path></svg></div></div><div class=\"callout-content\" style=\"display: none;\">\n<pre class=\"language-python\"><code class=\"language-python is-loaded\"></code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n</div></div>\n<p><a href=\"#fnref-2\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></p>\n</li>\n</ol>\n</div>",
+    "projections": {
+     "text": "x ⟨fn⟩",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "x ^[[^2]]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^2]: > [!todo]- T\n    > ~~~python\n    > ~~~"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:4-0:8",
+      "2@2:0-4:9"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:9",
+      "footnoteDefinition@2:0-4:9",
+      "text@5:0-5:0",
+      "element@5:0-5:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1014": {
+   "id": "triage/nightly-2026-12/1014",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "x ^[[^2]]\n\n[^2]: > > T\n    > > ~~~python\n    > > ~~~\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">x <sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><sup id=\"fnref-2\"><a href=\"#fn-2\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">2</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-2\" dir=\"auto\">\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<p>T</p>\n<pre class=\"language-python\"><code class=\"language-python is-loaded\"></code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n</blockquote>\n</blockquote>\n<p><a href=\"#fnref-2\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></p>\n</li>\n</ol>\n</div>",
+    "projections": {
+     "text": "x ⟨fn⟩",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "x ^[[^2]]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^2]: > > T\n    > > ~~~python\n    > > ~~~"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:4-0:8",
+      "2@2:0-4:11"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:9",
+      "footnoteDefinition@2:0-4:11",
+      "text@5:0-5:0",
+      "element@5:0-5:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1015": {
+   "id": "triage/nightly-2026-12/1015",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "x ^[[^2]]\n\n[^2]: > ~~~python\n    > ~~~\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">x <sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><sup id=\"fnref-2\"><a href=\"#fn-2\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">2</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-2\" dir=\"auto\">\n<blockquote dir=\"auto\">\n<pre class=\"language-python\"><code class=\"language-python is-loaded\"></code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n</blockquote>\n<p><a href=\"#fnref-2\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></p>\n</li>\n</ol>\n</div>",
+    "projections": {
+     "text": "x ⟨fn⟩",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "x ^[[^2]]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^2]: > ~~~python\n    > ~~~"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:4-0:8",
+      "2@2:0-3:9"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:9",
+      "footnoteDefinition@2:0-3:9",
+      "text@4:0-4:0",
+      "element@4:0-4:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }

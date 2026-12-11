@@ -37,8 +37,39 @@ export const STRUCTURE_KEYS = [
  * table or fence inside a definition arrives there too, so the whole section
  * goes before anything is counted.
  */
-const FOOTNOTE_SECTION =
-  /<(section|div)\b[^>]*\bclass="[^"]*\bfootnotes\b[^"]*"[\s\S]*?<\/\1>/gi;
+const FOOTNOTE_OPENER =
+  /<(section|div)\b[^>]*\bclass="[^"]*\bfootnotes\b[^"]*"[^>]*>/giu;
+
+/**
+ * Remove every rendered footnotes container, balanced: a callout inside a definition holds
+ * `div`s of its own, and stopping at the first `</div>` left the rest of the list behind (a
+ * `~~~python` fence in a callout in a definition; the nightly `wide` sweep, 2026-12-11).
+ */
+function stripFootnoteSections(html: string): string {
+  let out = "";
+  let from = 0;
+  FOOTNOTE_OPENER.lastIndex = 0;
+  for (;;) {
+    FOOTNOTE_OPENER.lastIndex = from;
+    const open = FOOTNOTE_OPENER.exec(html);
+    if (!open) break;
+    out += html.slice(from, open.index);
+    const tag = open[1]!.toLowerCase();
+    const pattern = new RegExp(`<(/?)${tag}\\b[^>]*>`, "giu");
+    pattern.lastIndex = open.index + open[0].length;
+    let depth = 1;
+    let end = html.length;
+    for (let match = pattern.exec(html); match; match = pattern.exec(html)) {
+      depth += match[1] === "/" ? -1 : 1;
+      if (depth === 0) {
+        end = match.index + match[0].length;
+        break;
+      }
+    }
+    from = end;
+  }
+  return out + html.slice(from);
+}
 
 /**
  * Remove every `internal-embed` span, with the note it expanded to.
@@ -118,7 +149,7 @@ const LIST = /<(ol|ul)\b([^>]*)>/gi;
 const START = /\bstart="(\d+)"/i;
 
 export function structureFromHtml(raw: string): Structure {
-  const html = stripEmbeds(raw.replace(FOOTNOTE_SECTION, ""));
+  const html = stripEmbeds(stripFootnoteSections(raw));
   const tableAlign: string[] = [];
   for (const table of html.match(TABLE) ?? []) {
     const cells: string[] = [];
