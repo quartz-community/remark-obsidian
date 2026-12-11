@@ -284,6 +284,12 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
         applyTextTransform(golden.markdown),
       );
       if (rawHtmlOpen) divergences = [];
+      // An image reference with empty alt text renders its alt as the string `null`: `![][x]`
+      // shows `![null][x]`, `![][` shows `![null]` (recorded, 1.15.0; the nightly `pool` sweep,
+      // 2026-12-11). Obsidian's defect, so the rendered text is set aside for such a note.
+      if (golden.obsidian.projections.text.includes("![null]")) {
+        divergences = divergences.filter((d) => d.key !== "text");
+      }
       if (golden.obsidian.meta) {
         divergences = divergences.concat(
           diffMeta(
