@@ -415,6 +415,29 @@ function imageReferenceSpelling(
  * off them, which a later re-read would undo (`&lt;b ^x` reads `<b`; the nightly `wide` sweep).
  */
 function renderReferences(tree: Root, source: string): Root {
+  // rp8 decodes `&#xD;` as a line ending, splitting the text into unplaced texts and a break.
+  // A one-line paragraph of only those is read off its own source instead: `&#35;tag &=x5B;&#xD;`
+  // shows `#tag &=x5B;` and a space (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-11).
+  visit(tree, (node: Node) => {
+    if (node.type !== "paragraph" && node.type !== "heading") return;
+    const children = (node as { children?: Node[] }).children ?? [];
+    if (
+      children.length === 0 ||
+      !children.every(
+        (child) => child.type === "text" || child.type === "break",
+      ) ||
+      children.every((child) => child.position !== undefined)
+    )
+      return;
+    const from = node.position?.start?.offset;
+    const to = node.position?.end?.offset;
+    if (from === undefined || to === undefined) return;
+    const spelled = source.slice(from, to);
+    if (/[\r\n]/u.test(spelled) || node.type === "heading") return;
+    (node as unknown as { children: Node[] }).children = [
+      { type: "text", value: rendersAs("", spelled) || spelled } as Node,
+    ];
+  });
   visit(tree, "text", (node: Node) => {
     const from = node.position?.start?.offset;
     const to = node.position?.end?.offset;
@@ -1274,6 +1297,10 @@ export function mdastText(
           // `<!--` has no `>` for that pattern to match.
           // Inline it adds no word boundary either: `words<!-- c -->, x` reads `words, x`
           // (recorded, 1.15.0; the `wide` differential trial, 2026-12-11).
+          // A bogus comment first, as the browser reads in order: `<![CDATA[` ends at the first `>`,
+          // which may be a later comment's (`<![CDATA[` / `<!-- c --> |` shows `|`; recorded,
+          // 1.15.0; the nightly `wide` sweep, 2026-12-11).
+          .replace(/<!\[CDATA\[[^>]*>/g, phrasing ? "" : " ")
           .replace(/<!--[\s\S]*?(?:-->|$)/g, phrasing ? "" : " ");
         // A tag contributes nothing to `textContent`, so it is removed rather
         // than separated: `a<br>b` reads `ab`. Replacing one with a space
