@@ -2050,7 +2050,11 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
  * The tight class also keeps the pattern off `^[`, which opens an inline
  * footnote -- the first attempt ate `^[[note]` and three other footnote cases.
  */
-const TRAILING_BLOCK_ID = /(?:^|[ \t])\^[A-Za-z0-9-]+$/u;
+// Any whitespace JavaScript counts may stand before the caret, a line ending aside: `a⍽^blk`,
+// `a\u2003^blk` and `a\u3000^blk` render `a` (recorded, 1.15.0; the differential fuzz, 2026-12-11).
+const TRAILING_BLOCK_ID = /(?:^|[^\S\r\n])\^[A-Za-z0-9-]+$/u;
+// A paragraph of an identifier alone goes only behind spaces and tabs: `⍽^blk` keeps an empty
+// paragraph (recorded, 1.15.0).
 const ONLY_BLOCK_ID = /^[ \t]*\^[A-Za-z0-9-]+[ \t]*$/u;
 /**
  * The same identifier behind a bracket, which only counts when the bracket is escaped.
