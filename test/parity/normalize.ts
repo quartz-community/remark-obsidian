@@ -526,7 +526,12 @@ const LINE_OPENERS = new WeakSet<Node>();
 
 function indexLineOpeners(tree: Node, source: string): void {
   visitParents(tree, (node: Node, ancestors: Node[]) => {
-    if (node.type !== "inlineMath" && node.type !== "text") return;
+    if (
+      node.type !== "inlineMath" &&
+      node.type !== "text" &&
+      node.type !== "highlight"
+    )
+      return;
     const block = [...ancestors]
       .reverse()
       .find((a) => a.type === "paragraph" || a.type === "heading");
@@ -541,7 +546,7 @@ function indexLineOpeners(tree: Node, source: string): void {
       // `··$\u00a0x$` and `- a` / `···$\u00a0x$` keep `&nbsp;x`, where `a` / `$\u00a0x$` and
       // `1. a` / `····$\u00a0x$` render `x` (recorded, 1.15.0; the differential fuzz,
       // 2026-12-11). Text drops it either way (`==a` / `··\u00a0b==` reads `a\nb`).
-      (node.type === "text" ||
+      (node.type !== "inlineMath" ||
         indentPastContainers(source, at, ancestors) === "")
     ) {
       LINE_OPENERS.add(node);
@@ -2060,11 +2065,13 @@ export function projectMdast(
       // undisturbed root and are not restricted this way.
       if (inFootnote.has(node)) return;
       const split = splits.get(node)?.highlight;
-      highlights.push(
-        stripColourMarker(
-          split ?? textOf(node, defined, source, linkDefinitions),
-        ),
+      const shown = stripColourMarker(
+        split ?? textOf(node, defined, source, linkDefinitions),
       );
+      // Opening a continuation line, the marker goes first and then the line's leading
+      // whitespace: `x` / `==🔴 a==` reports `a`, where `==🔴 a==` alone reports ` a` (recorded,
+      // 1.15.0; the nightly `pool` sweep, 2026-12-11).
+      highlights.push(LINE_OPENERS.has(node) ? shown.trimStart() : shown);
       return;
     }
     if (node.type === "inlineMath") {
@@ -2220,6 +2227,12 @@ function wikilinkRanges(value: string): [number, number][] {
   const spans: [number, number][] = [];
   let at = 0;
   while ((at = value.indexOf("[[", at)) !== -1) {
+    // Straight after a bracket pair it is no wikilink: `%%[t][[^a]]%%` indexes `a` (recorded,
+    // 1.15.0; the nightly `pool` sweep, 2026-12-11), as `a [x][[w]] b` holds no link.
+    if (at > 0 && value[at - 1] === "]") {
+      at += 1;
+      continue;
+    }
     const close = value.indexOf("]]", at + 2);
     if (close === -1) break;
     spans.push([at, close + 2]);
