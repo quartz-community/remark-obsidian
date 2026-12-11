@@ -69,6 +69,7 @@ import type { GoldenCase } from "./types.js";
  * one ending a link's text, render stripped (`[x` / `^blk] y` reads `[x ] y`).
  * 19 more from run 53 (seeds 61542340-61542532): a footnote marker inside a link splits the
  * emphasis around it too, the marker staying in the first half (`[_a ^[x] b_](u)`).
+ * 10 more from seed 46938179 (run 56): display math swallows a line ending inside emphasis too.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -80,7 +81,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(714);
+    expect(Object.keys(golden.cases)).toHaveLength(724);
   });
 
   it("matches every recorded document", () => {
