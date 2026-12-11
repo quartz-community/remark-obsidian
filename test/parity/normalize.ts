@@ -824,8 +824,16 @@ function dropLabelOpeners(
     // nothing defines, and renders whole -- `a [text][^9] b` shows `[text][^9]`. A tree from
     // remark-parse 8 never holds that as text, since its reader makes a reference node of
     // every such pair; a CommonMark tree does, so the rule has to say which labels it means.
-    const end = out.indexOf("]", at + 1);
-    const inner = out.indexOf("[", at + 1);
+    // Unescaped brackets only: `[x][a\]` and `[x][^1\]` leave the label open and render `[x]a]`
+    // and `[x]^1]` (recorded, 1.15.0; the nightly grammar sweep, 2026-12-11).
+    const unescaped = (bracket: string): number => {
+      for (let index = at + 1; index < out.length; index++) {
+        if (out[index] === bracket && !escaped[index]) return index;
+      }
+      return -1;
+    };
+    const end = unescaped("]");
+    const inner = unescaped("[");
     if (end !== -1 && (inner === -1 || inner > end)) continue;
     out = out.slice(0, at) + out.slice(at + 1);
   }
