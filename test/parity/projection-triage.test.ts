@@ -93,6 +93,10 @@ import type { GoldenCase } from "./types.js";
  * (`A` is `a`), and behind a byte order mark the rendered heading names are set aside (Obsidian's
  * `data-heading` loses characters there; the cache does not).
  * 8 more from the next run (seed 9327344): a reference's second pair opens no label (`[x][][[a`).
+ * 24 more from nightly run 48776457166's `pool` and grammar seeds: a label is found from the
+ * innermost `[` a `]` closes, an outer `[` still open or not (`[a[b\\]][c` reads `[a[b]]c`), with
+ * escaped brackets counting for nothing; an undefined image reference shows its alt decoded; and
+ * an empty wikilink heading of backslashes keeps its `#` in the cache (`[[a#\\]]` is `a#`).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -104,7 +108,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(926);
+    expect(Object.keys(golden.cases)).toHaveLength(950);
   });
 
   it("matches every recorded document", () => {
