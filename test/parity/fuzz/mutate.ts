@@ -5,6 +5,7 @@ import { Rng } from "./random.js";
 
 export { edit, POOL } from "./edit.js";
 import { structure } from "./structure.js";
+import { wide } from "./wide.js";
 
 /**
  * The grammar's documents, each with one to three small character edits.
@@ -36,4 +37,5 @@ export const GENERATORS: Readonly<Record<string, (seed: number) => string>> = {
   mutant,
   structure,
   pool,
+  wide,
 };

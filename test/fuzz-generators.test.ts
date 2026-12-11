@@ -6,6 +6,7 @@ import { generate } from "./parity/fuzz/generate.js";
 import { GENERATORS, mutant, POOL } from "./parity/fuzz/mutate.js";
 import { pool } from "./parity/fuzz/pool.js";
 import { structure } from "./parity/fuzz/structure.js";
+import { wide } from "./parity/fuzz/wide.js";
 
 /**
  * The fuzz seed spaces are reproductions: a census baseline, the per-push gate's recorded seeds
@@ -47,11 +48,18 @@ describe("fuzz generators", () => {
     );
   });
 
+  it("keeps wide's documents, seed for seed", () => {
+    expect(digest(wide)).toBe(
+      "e74451ecf9a1e831789d1ce04548bb9e2fa5df9a03e6e54beaf2e286aac6004a",
+    );
+  });
+
   it("names every seed space for the census", () => {
     expect(GENERATORS.grammar).toBe(generate);
     expect(GENERATORS.mutant).toBe(mutant);
     expect(GENERATORS.structure).toBe(structure);
     expect(GENERATORS.pool).toBe(pool);
+    expect(GENERATORS.wide).toBe(wide);
   });
 
   // Container shapes the grammar's one-prefix-per-block cannot write: a quote three deep inside
