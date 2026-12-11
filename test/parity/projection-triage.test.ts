@@ -65,6 +65,8 @@ import type { GoldenCase } from "./types.js";
  * 14 more from seed 87344815 (run 27): any whitespace JavaScript counts frees a block id (`a⍽^blk`).
  * 18 more from seed 13520346 (run 37): a wikilink after an outstanding `[` closes it for an
  * escaped `\[^id]` (`[ [[a]] \[^1]` registers nothing).
+ * 16 more from seed 54574564 (run 44): an id after a line ending inside a bracket pair, and
+ * one ending a link's text, render stripped (`[x` / `^blk] y` reads `[x ] y`).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -76,7 +78,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(679);
+    expect(Object.keys(golden.cases)).toHaveLength(695);
   });
 
   it("matches every recorded document", () => {

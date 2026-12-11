@@ -2208,7 +2208,8 @@ function stripWrappedBlockIds(tree: Root): WeakSet<Node> {
   visit(tree, (node: Node, _index, parent) => {
     const host = (parent as Node | undefined)?.type;
     if (node.type !== "text" || host === undefined) return;
-    if (!ID_WRAPPERS.has(host) && host !== "tableCell") return;
+    if (!ID_WRAPPERS.has(host) && host !== "tableCell" && host !== "link")
+      return;
     // Only the host's last child: `| ^blk[[w]] |`, `| x ^blk *y* |` and `==a ^blk [[w]]==`
     // keep their `^blk`, while `==a ^blk== b` strips it (recorded, 1.15.0; the differential
     // fuzz, 2026-10-31).
@@ -2217,6 +2218,16 @@ function stripWrappedBlockIds(tree: Root): WeakSet<Node> {
     const value = (node as ValueNode).value;
     const match = TRAILING_BLOCK_ID.exec(value);
     if (!match) return;
+    // A link's text too, after whitespace or a line ending: `[x ^blk](u)` and `[x` / `^blk](u)`
+    // render `x` (recorded, 1.15.0; the differential fuzz, 2026-12-11). Unmeasured after another
+    // construct, so a caret opening the text needs a line ending before it there.
+    if (
+      host === "link" &&
+      match.index === 0 &&
+      value[0] === "^" &&
+      siblings[siblings.length - 2]?.type !== "break"
+    )
+      return;
     // The whitespace before the `^` stays: `==a ^blk==` renders `a `.
     (node as ValueNode).value = value.slice(0, value.lastIndexOf("^"));
     taken.add(node);
@@ -2252,6 +2263,40 @@ function stripLabelBlockIds(tree: Root, source: string): void {
     if (decodeEscapes(slice) !== text.value) return;
     const stripped = slice.replace(LABEL_BLOCK_ID, "[$1]");
     if (stripped !== slice) text.value = decodeEscapes(stripped);
+  });
+  // Across a line ending, which splits the text at a `break`: `[x` / `^blk] y` renders `[x ] y`,
+  // while `[x` / `^blk z] y`, `![x` / `^blk] y` and `[x` / `\^blk] y` keep it (recorded, 1.15.0;
+  // the differential fuzz, 2026-12-11). Read as one text, the line ending as a space.
+  visit(tree, "break", (_node: Node, index, parent) => {
+    const siblings = (parent as { children?: Node[] } | undefined)?.children;
+    if (index === undefined || !siblings) return;
+    const before = siblings[index - 1] as ValueNode | undefined;
+    const after = siblings[index + 1] as ValueNode | undefined;
+    if (before?.type !== "text" || after?.type !== "text") return;
+    if (!/^\^[A-Za-z0-9-]+\]/u.test(after.value)) return;
+    const slices = [before, after].map((text) => {
+      const from = text.position?.start?.offset;
+      const to = text.position?.end?.offset;
+      return from === undefined || to === undefined
+        ? undefined
+        : source.slice(from, to);
+    });
+    if (
+      slices.some(
+        (slice, at) =>
+          slice === undefined ||
+          decodeEscapes(slice) !== [before, after][at]!.value,
+      )
+    )
+      return;
+    const joined = `${slices[0]} ${slices[1]}`;
+    const caret = slices[0]!.length + 1;
+    for (const match of joined.matchAll(LABEL_BLOCK_ID)) {
+      const idAt = match.index + 1 + match[1]!.length;
+      if (idAt !== caret) continue;
+      after.value = after.value.slice(after.value.indexOf("]"));
+      return;
+    }
   });
 }
 
