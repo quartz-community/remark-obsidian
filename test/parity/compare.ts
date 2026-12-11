@@ -260,7 +260,12 @@ function taskCalloutHeading(tree: Node): boolean {
       ((node as { title?: string }).title ?? "") !== ""
     ) {
       const body = children.filter((child) => child.type !== "calloutTitle");
-      if (body[0]?.type === "heading") found = true;
+      // Or through the quotes opening the body: `> [!note]+ T` / `> > **strong**` / `> > ===`
+      // in a task names the heading `rong**` (the nightly `structure` sweep, 2026-12-12).
+      let first: Node | undefined = body[0];
+      while (first?.type === "blockquote")
+        first = (first as { children?: Node[] }).children?.[0];
+      if (first?.type === "heading") found = true;
     }
     const task =
       inTask ||
