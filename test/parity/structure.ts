@@ -182,7 +182,9 @@ export function structureFromMdast(tree: Root): Structure {
       // whitespace JavaScript counts, which CommonMark's split on spaces and tabs left in:
       // `a⍽b`, `js⍽b` and `a\u2003b` are `language-a` / `language-js`, while `⍽a`, `a&b⍽c` and
       // `é⍽b` keep the whole string (recorded, 1.15.0; the differential fuzz, 2026-12-11).
-      const lang = (node as CodeNode).lang ?? "";
+      // Whitespace ENDING it goes too, a no-break space included, while leading whitespace stays:
+      // `a~⍽` renders `language-a~`, `⍽a~⍽` `language-&nbsp;a~`.
+      const lang = ((node as CodeNode).lang ?? "").trimEnd();
       codeLang.push(/^([\w-]+)\s/u.exec(lang)?.[1] ?? lang);
       return;
     }

@@ -61,6 +61,7 @@ import type { GoldenCase } from "./types.js";
  * 16 more from seeds 96557680 and 96557736 (run 12): Prism names a code block's language by its
  * word characters up to the first whitespace JavaScript counts (`a⍽b` is `a`), and the recorder
  * now decodes `&nbsp;` in the class.
+ * 11 more from seed 4365284 (run 18): trailing whitespace ends no language (`a~⍽` is `a~`).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -72,7 +73,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(636);
+    expect(Object.keys(golden.cases)).toHaveLength(647);
   });
 
   it("matches every recorded document", () => {
