@@ -44,6 +44,31 @@ import type { GoldenCase } from "./types.js";
  *   - a `[^x]` in an inline note's text renders the definition (twice, if the text references
  *     it too), and an inline note inside `%%` still renders its body;
  *   - an anchor inside a link splits the emphasis around it (HTML's adoption agency).
+ * 14 more came from the 2026-12-11 night runs (seed 76845253) and its probes (1.15.0):
+ * whitespace that makes no hard break -- a tab, a no-break space -- between display math and
+ * a line ending goes with that line ending (`x $$u$$⇥` / `w` reads `x ⟨math⟩w`).
+ * 21 more from seed 31848763 of the same night: a `[^1]` inside a `%%` comment inside an inline
+ * note renders no definition, and a comment's `[^1]` inside an inline note is not indexed (an
+ * escaped `]` balancing nothing there).
+ * 32 more from seed 71446686: a formula opening a continuation line loses a leading no-break
+ * space only where nothing but its containers' prefixes stands before it (`a` / `··$⍽x$` keeps
+ * `&nbsp;x`); text loses it either way.
+ * 3 more from seed 21356412 (run 8), a quoted spelling of the display-math whitespace rule.
+ * 20 more from seed 61562584 (run 10), recorded after a RECORDER fix: a loose list puts a task's
+ * checkbox inside its first paragraph, which `oracle.e2e.ts` read as unchecked for every box.
+ * 15 more from seed 75999837 (run 11): with a label defined twice, a reference in the text renders
+ * the last definition and one inside an inline note's body the first.
+ * 16 more from seeds 96557680 and 96557736 (run 12): Prism names a code block's language by its
+ * word characters up to the first whitespace JavaScript counts (`a⍽b` is `a`), and the recorder
+ * now decodes `&nbsp;` in the class.
+ * 11 more from seed 4365284 (run 18): trailing whitespace ends no language (`a~⍽` is `a~`).
+ * 14 more from seed 87344815 (run 27): any whitespace JavaScript counts frees a block id (`a⍽^blk`).
+ * 18 more from seed 13520346 (run 37): a wikilink after an outstanding `[` closes it for an
+ * escaped `\[^id]` (`[ [[a]] \[^1]` registers nothing).
+ * 16 more from seed 54574564 (run 44): an id after a line ending inside a bracket pair, and
+ * one ending a link's text, render stripped (`[x` / `^blk] y` reads `[x ] y`).
+ * 19 more from run 53 (seeds 61542340-61542532): a footnote marker inside a link splits the
+ * emphasis around it too, the marker staying in the first half (`[_a ^[x] b_](u)`).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -55,7 +80,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(516);
+    expect(Object.keys(golden.cases)).toHaveLength(714);
   });
 
   it("matches every recorded document", () => {

@@ -128,10 +128,16 @@ const CAPTURE = async (
     // its own input carries no `checked` attribute at all, so the golden contradicted
     // the html stored beside it. The input is a direct child of the `li`, which is
     // what makes the narrower selector exact rather than merely safer.
+    // In a LOOSE list the input sits inside the item's first paragraph instead:
+    // `- [x] x` / blank / `- b` renders `<li …><p><input … checked="">x</p>`, which the
+    // direct-child selector alone recorded unchecked for every box character (the
+    // differential fuzz, 2026-12-11).
     const tasks = Array.from(root.querySelectorAll("li[data-task]")).map(
       (el) => ({
         char: el.getAttribute("data-task") || " ",
-        checked: !!el.querySelector(":scope > input[type=checkbox]:checked"),
+        checked: !!el.querySelector(
+          ":scope > input[type=checkbox]:checked, :scope > p:first-child > input[type=checkbox]:checked",
+        ),
       }),
     );
 
