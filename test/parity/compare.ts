@@ -1,4 +1,3 @@
-import type { Node } from "unist";
 import { PROFILES, type ProfileName } from "./chain.js";
 import { metaOurs, projectOurs } from "./normalize.js";
 import { applyTextTransform, parseOurs } from "./chain.js";
@@ -182,30 +181,18 @@ function diffProjections(
 }
 
 /**
- * Whether the tree holds a heading Obsidian names wrongly: the first block of a titled callout
- * straight inside a task item. Reading view gives it a `data-heading` sliced from the start of
- * the note (`- [ ] > [!note] T` / `  > ### heading` names it `- [ ] > [!note] T\n  > ### he`;
- * fine without the box, without the title, or with a line before the heading; 1.15.0, its own
- * defect, reported upstream). The rendered heading names are set aside for such a note.
+ * Whether Obsidian named a heading with a slice of the note rather than the heading: a name that
+ * crosses a line break into a quote or list marker, or holds a blank line, which no heading can.
+ * Reading view does this for a heading opening a titled callout in a task item
+ * (`- [ ] > [!note] T` / `  > ### heading` is named `- [ ] > [!note] T\n  > ### he`; checked live,
+ * 1.15.0, reported upstream), and recordings show the same slicing under a callout in a footnote
+ * definition (`aïv\n\n>`). Its defect, so the rendered heading names are set aside for such a note.
  */
-function taskCalloutHeading(tree: Node): boolean {
-  let found = false;
-  const walk = (node: Node, parent?: Node): void => {
-    if (found) return;
-    const children = (node as { children?: Node[] }).children ?? [];
-    if (
-      node.type === "callout" &&
-      parent?.type === "listItem" &&
-      (parent as { checked?: boolean | null }).checked != null &&
-      ((node as { title?: string }).title ?? "") !== ""
-    ) {
-      const body = children.filter((child) => child.type !== "calloutTitle");
-      if (body[0]?.type === "heading") found = true;
-    }
-    for (const child of children) walk(child, node);
-  };
-  walk(tree);
-  return found;
+function slicedHeadingName(golden: GoldenCase): boolean {
+  const headings = golden.obsidian.projections.headings;
+  return (headings ?? []).some((name) =>
+    /\n[ \t]*(?:>|[-*+][ \t]|\d{1,9}[.)][ \t])|\n[ \t]*\n/u.test(name),
+  );
 }
 
 /**
@@ -227,7 +214,7 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
       // `a b` (checked live, 1.15.0). A recording artifact with no rule to reproduce, so the
       // rendered heading names are set aside there; `meta.headings` still compares.
       const tree = parseOurs(golden.markdown, profile);
-      if (golden.markdown.startsWith("\ufeff") || taskCalloutHeading(tree)) {
+      if (golden.markdown.startsWith("\ufeff") || slicedHeadingName(golden)) {
         divergences = divergences.filter((d) => d.key !== "headings");
       }
       if (golden.obsidian.meta) {
