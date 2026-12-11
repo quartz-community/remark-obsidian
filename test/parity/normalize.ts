@@ -1526,7 +1526,10 @@ export function projectMdast(
         const to = text.position?.end?.offset;
         if (from === undefined || to === undefined) return;
         if (source.slice(from, to) !== value) return;
-        for (const match of value.matchAll(/\[\^([^[\]\s]+)\]/gu)) {
+        // A label may hold `[` (footnote rule 3), so `[^[^1]` is one label, `[^1`, and the `[^1]`
+        // inside it references nothing: `^[[^[^1]]]` over `[^1]: - [ ] x` renders no task
+        // (recorded, 1.15.0; the differential fuzz, 2026-12-11).
+        for (const match of value.matchAll(/\[\^([^\]\s]+)\]/gu)) {
           const id = match[1]!.toLowerCase();
           if (!lastDefinition.has(id) || noteReferences.has(id)) continue;
           noteReferences.set(id, NOTE_BODY_RANK + from + match.index);
