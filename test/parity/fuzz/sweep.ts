@@ -75,7 +75,9 @@ const { cases, mathTex } = recordBatch(recordable);
  * every recorded case). That is vault resolution, outside this package, and `fuzz/embed/64` is
  * triaged `out-of-scope` for it; on 2026-10-28 it was 6 of the 19 causes a sweep reported.
  */
-const SELF_EMBED = /!\[\[\s*(?:#[^\]]*)?\]\]/u;
+// A Markdown image of a heading in the same note embeds it too: `![word](#h)` rendered its
+// formula six times (the nightly `wide` sweep, 2026-12-11).
+const SELF_EMBED = /!\[\[\s*(?:#[^\]]*)?\]\]|!\[[^\]]*\]\(\s*<?#/u;
 
 const failures = new Map<string, string>();
 let crashes = 0;
