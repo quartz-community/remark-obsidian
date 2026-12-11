@@ -74,6 +74,11 @@ import type { GoldenCase } from "./types.js";
  * `^[[^[^1]]]` references `[^1`, not `1`.
  * 12 more from seed 79138688 (run 64): the look-back for whitespace after display math stops at
  * a block's end (`$$y$$` / blank / `%%x%%` / `b` reads `⟨math⟩ b`).
+ * 22 more from the first `wide` differential trial (seeds 0-199): an undefined reference inside
+ * an emphasis or a highlight renders as written (`*[x][x]*`), and a setext heading under lone `\r`
+ * endings is named without its underline.
+ * 30 more from the first `structure` trial: a definition nested in one that does not render still
+ * renders (`[^1]: [^1]: x` / `#a/b`), and any whitespace before a quote's `>` is its prefix.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -85,7 +90,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(745);
+    expect(Object.keys(golden.cases)).toHaveLength(797);
   });
 
   it("matches every recorded document", () => {

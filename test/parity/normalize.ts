@@ -164,6 +164,8 @@ function textOf(
   node: Node,
   defined?: ReadonlySet<string>,
   source?: string,
+  /** The note's link definitions: a reference to none renders as written. */
+  references?: ReadonlySet<string>,
 ): string {
   let out = "";
   /** Whether the last thing written was display math, whose line ending the renderer drops. */
@@ -247,6 +249,42 @@ function textOf(
       case "footnote":
         out += "\u27e8fn\u27e9";
         return;
+      // A reference nothing defines renders its brackets and label as written, around its
+      // text, as in `mdastText`: `==[a][nope]==` reports the highlight `[a][nope]` (recorded,
+      // 1.15.0; the `wide` differential trial, 2026-12-11).
+      case "linkReference":
+      case "imageReference": {
+        const identifier = String(
+          (child as unknown as { identifier: string }).identifier,
+        );
+        const from = child.position?.start?.offset;
+        const to = child.position?.end?.offset;
+        if (
+          references === undefined ||
+          source === undefined ||
+          from === undefined ||
+          to === undefined ||
+          references.has(identifier)
+        )
+          break;
+        const children = (child as { children?: Node[] }).children ?? [];
+        const first = children[0]?.position?.start?.offset;
+        const last = children[children.length - 1]?.position?.end?.offset;
+        if (
+          child.type === "linkReference" &&
+          first !== undefined &&
+          last !== undefined &&
+          from <= first &&
+          last <= to
+        ) {
+          out += source.slice(from, first);
+          for (const grandchild of children) walk(grandchild);
+          out += source.slice(last, to);
+        } else {
+          out += source.slice(from, to);
+        }
+        return;
+      }
       default:
         break;
     }
@@ -807,9 +845,17 @@ export function mdastText(
    * and all.
    */
   startsInLabel = false,
+  /**
+   * The note's link definitions, where `tree` is only part of it: an emphasis walked alone
+   * holds none of the note's definitions (`*[x][x]*` over `[x]: /u` is a link).
+   */
+  noteReferences?: ReadonlySet<string>,
 ): string {
   const parts: string[] = [];
-  const references = source === undefined ? undefined : definedReferences(tree);
+  const references =
+    source === undefined
+      ? undefined
+      : (noteReferences ?? definedReferences(tree));
 
   const strip = (value: string): string => value.replace(/\u0000/gu, "");
 
@@ -1301,7 +1347,12 @@ export function headingName(node: Node, source: string): string {
   // Setext: the underline is inside the node's span but outside its name. Inside a
   // container the slice keeps the block prefix, so `para\n> ===` must lose the
   // whole final line, marker included.
-  const underlined = raw.replace(/\r?\n[ \t]*(?:>[ \t]*)*[=-]+[ \t]*$/, "");
+  // After any line ending: `a` / `==` with lone `\r` endings is named `a` (recorded, 1.15.0; the
+  // `wide` differential trial, 2026-12-11).
+  const underlined = raw.replace(
+    /(?:\r\n?|\n)[ \t]*(?:>[ \t]*)*[=-]+[ \t]*$/,
+    "",
+  );
   // A heading keeps a trailing block identifier, always. There used to be a strip
   // here with a carve-out for the case where it ate everything, because `^blk\n---`
   // is named `^blk`; the carve-out was the clue that the rule was wrong rather than
@@ -1469,6 +1520,8 @@ export function projectMdast(
   const writtenTargets = options.writtenTargets ?? false;
   const math: MathItem[] = [];
   const defined = definedFootnotes(tree);
+  /** The note's link definitions, for a reference inside an emphasis or a highlight. */
+  const linkDefinitions = definedReferences(tree);
   /** Table cells `alignTableCells` truncated: hidden, but their footnotes render. */
   const surplus = SURPLUS_CELLS.get(tree) ?? [];
   const roots: Node[] = [tree, ...surplus];
@@ -1712,8 +1765,24 @@ export function projectMdast(
     // the reference, not on the node.
     if (node.type === "footnoteDefinition") {
       const id = String((node as unknown as { identifier: string }).identifier);
+      // A definition nested in one that does not render still renders itself:
+      // `[^1]: [^1]: x` / `#a/b` over `[^1]` renders the tag (recorded, 1.15.0; the
+      // `structure` differential trial, 2026-12-11).
+      const renderNested = (): void => {
+        visit(node, "footnoteDefinition", (inner: Node) => {
+          if (inner === node) return;
+          const innerId = String(
+            (inner as unknown as { identifier: string }).identifier,
+          );
+          if (referenced.has(innerId) && renderedAt(inner).length > 0) {
+            visit(inner, handle);
+            return SKIP;
+          }
+        });
+      };
       if (skipUnreferenced && !referenced.has(id)) {
         skipped.push(node);
+        renderNested();
         return SKIP;
       }
       // Duplicates: only the LAST definition for a label is rendered. The recorded
@@ -1724,6 +1793,7 @@ export function projectMdast(
       // A reference inside an inline note's body renders the FIRST definition instead.
       if (skipUnreferenced && renderedAt(node).length === 0) {
         skipped.push(node);
+        renderNested();
         return SKIP;
       }
     }
@@ -1742,7 +1812,7 @@ export function projectMdast(
       }
       const kind = node.type === "strong" ? "strong" : "em";
       emphasis.push(
-        `${kind}:${mdastText(node, defined, undefined, inLabelNode.has(node))}`,
+        `${kind}:${mdastText(node, defined, source, inLabelNode.has(node), linkDefinitions)}`,
       );
       return;
     }
@@ -1822,7 +1892,9 @@ export function projectMdast(
       if (inFootnote.has(node)) return;
       const split = splits.get(node)?.highlight;
       highlights.push(
-        stripColourMarker(split ?? textOf(node, defined, source)),
+        stripColourMarker(
+          split ?? textOf(node, defined, source, linkDefinitions),
+        ),
       );
       return;
     }
@@ -2509,13 +2581,20 @@ function indentPastContainers(
   };
   for (const container of ancestors) {
     if (container.type === "blockquote" || container.type === "callout") {
-      let spaces = 0;
-      while (source[cursor] === " " && spaces < 3) {
+      // Any spaces and tabs before the `>`, as remark-parse 8 reads a quote's line: `> $$y$$` /
+      // `⇥> b` and `> $$y$$` / `····> b` continue the quote and read `⟨math⟩b` (recorded,
+      // 1.15.0; the `structure` differential trial, 2026-12-11). Not a marker, nothing is taken.
+      const before = cursor;
+      const beforeColumn = column;
+      while (source[cursor] === " " || source[cursor] === "\t") {
+        column += source[cursor] === "\t" ? 4 - (column % 4) : 1;
         cursor += 1;
-        column += 1;
-        spaces += 1;
       }
-      if (source[cursor] !== ">") break;
+      if (source[cursor] !== ">") {
+        cursor = before;
+        column = beforeColumn;
+        break;
+      }
       cursor += 1;
       column += 1;
       if (source[cursor] === " ") {
