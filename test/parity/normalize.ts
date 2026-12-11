@@ -733,6 +733,9 @@ function dropLabelOpeners(
   let out = before.text + value;
   for (let at = out.length - 1; at >= Math.max(1, offset); at--) {
     if (out[at] !== "[" || out[at - 1] !== "]") continue;
+    // An escaped `[` opens nothing to drop: `*\^[inline]*\[[t` renders `^[inline][[t` (recorded,
+    // 1.15.0; the nightly `structure` sweep, 2026-12-11).
+    if (escaped[at]) continue;
     // A `]` the source escaped closes nothing: `a ^[i\][b` renders `a ^[i][b` (recorded,
     // 1.15.0; the differential fuzz, 2026-10-29). The value is decoded, so the source says.
     if (escaped[at - 1]) continue;
@@ -1098,7 +1101,8 @@ export function mdastText(
       ) {
         // Their text counts, their markers do not: `[*a*` / `][b` renders `[a ]b` (recorded,
         // 1.15.0; the nightly `pool` sweep, 2026-12-11).
-        const inner = plainText(child);
+        // Their brackets do not: `*[x]*[a` keeps its `[` (recorded, 1.15.0).
+        const inner = plainText(child).replace(/[[\]]/gu, "x");
         text += inner;
         for (let index = 0; index < inner.length; index++) escaped.push(false);
       } else {
