@@ -142,16 +142,38 @@ function textOf(
 
   /** Where `out` ended at that display math, so whitespace after it can go with the line ending. */
   let displayEnd = -1;
+  /** The texts and line breaks so far, with their escapes, for the label-opener rule. */
+  const before = { text: "", escaped: [] as boolean[] };
 
   const walk = (child: Node): void => {
     const wasDisplay = afterDisplay;
     afterDisplay = false;
     switch (child.type) {
       case "text": {
-        const value = (child as ValueNode).value;
+        const raw = (child as ValueNode).value;
+        const from = child.position?.start?.offset;
+        const to = child.position?.end?.offset;
+        const flags = escapedCharacters(
+          raw,
+          from === undefined || to === undefined
+            ? undefined
+            : source?.slice(from, to),
+        );
+        // A `[` straight after a closed pair opens a label here too: `==[x][b==` reports the
+        // highlight `[x]b` (recorded, 1.15.0; the probe sweep, 2026-12-12), as `mdastText` drops it.
+        const value = dropLabelOpeners(raw, flags, { ...before });
+        before.text += raw;
+        for (let index = 0; index < raw.length; index++)
+          before.escaped.push(flags[index] ?? false);
         out += LINE_OPENERS.has(child) ? value.trimStart() : value;
-        // Whitespace alone after display math leaves it in force for a line ending next.
-        if (wasDisplay && /^[^\S\r\n]+$/u.test(value)) afterDisplay = true;
+        // Whitespace alone after display math leaves it in force for a line ending next, when it
+        // is written as whitespace (`$$x$$&nbsp;··` / `b` keeps its space, as in `mdastText`).
+        if (
+          wasDisplay &&
+          /^[^\S\r\n]+$/u.test(value) &&
+          !spelledReference(child, source)
+        )
+          afterDisplay = true;
         return;
       }
       // A code span renders each line ending as a space and keeps the spaces around it, as
@@ -160,6 +182,8 @@ function textOf(
         out += (child as ValueNode).value.replace(/\r\n|\r|\n/gu, " ");
         return;
       case "break": {
+        before.text += "\n";
+        before.escaped.push(false);
         // Display math swallows the line ending after it, and the next line's leading
         // whitespace is what stands in for it: `==, $$y^2` / `y^2$$` / `===` reads `, ⟨math⟩=`
         // and `==a $$x$$` / `·b==` reads `a ⟨math⟩ b`, where `==a $x$` / `b==` keeps its
@@ -419,21 +443,18 @@ function renderReferences(tree: Root, source: string): Root {
     if (from === undefined || to === undefined) return;
     const text = node as ValueNode;
     const spelled = source.slice(from, to);
-    // A bare web address is literal text, where a backslash escapes nothing but a reference still
-    // decodes: `https://e.test/p&amp;\[x` shows `https://e.test/p&\[x` (recorded, 1.15.0; the
-    // nightly grammar sweep, 2026-12-11). Its text starts where the link does, or one past an
-    // autolink's `<` (`<https://e.test/a&amp;\[b>` too).
+    // A bare web address is literal text, shown as remark-parse 8 read it: a backslash escapes
+    // nothing, `https://e.test/p&amp;\[x` shows `https://e.test/p&\[x` (recorded, 1.15.0; the
+    // nightly grammar sweep, 2026-12-11), and a reference it does not decode stays, as `&#1` in
+    // `&#1a@e.test` (the probe sweep, 2026-12-12). Its text starts where the link does, or one past
+    // an autolink's `<` (`<https://e.test/a&amp;\[b>` too).
     const linkFrom = (parent as Node | undefined)?.position?.start?.offset;
     const literal =
       (parent as Node | undefined)?.type === "link" &&
       linkFrom !== undefined &&
       (linkFrom === from ||
         (linkFrom === from - 1 && source[linkFrom] === "<"));
-    text.value = literal
-      ? spelled.includes("&") && !/[\r\n]/u.test(spelled)
-        ? decodeHtml(spelled)
-        : text.value
-      : rendersAs(text.value, spelled);
+    if (!literal) text.value = rendersAs(text.value, spelled);
   });
   return tree;
 }
@@ -891,6 +912,10 @@ function escapedCharacters(
     ) {
       // A character reference decodes to fewer characters than it spells: `&amp;](\[[t]]`
       // keeps its `\[` escaped behind it (the nightly `pool` sweep, 2026-12-11).
+      // And what it decodes to is no markup: `[]&#91;` / `[l](u)` keeps its `[` (recorded,
+      // 1.15.0; the probe sweep, 2026-12-12), as an escaped one does.
+      for (let offset = 0; offset < reference.decoded.length; offset++)
+        escaped[index + offset] = true;
       at += reference.length;
       index += reference.decoded.length - 1;
     } else if (slice[at] === value[index]) {
@@ -1258,6 +1283,10 @@ export function mdastText(
                   earlier.get(node),
                 ),
           );
+          // Whitespace spelled as a reference is no whitespace to the line ending after display
+          // math: `$$x$$&nbsp;··` / `b` keeps its space (recorded, 1.15.0; the probe sweep,
+          // 2026-12-12). An empty part stops that look-back, as a comment does.
+          if (spelledReference(node, source)) parts.push("");
         }
         return;
       // A code span is literal, so its brackets are content and no label opens in it.
@@ -2900,6 +2929,17 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
     taken.add(node);
   });
   return taken;
+}
+
+/** Whether a whitespace-only text is spelled as a character reference rather than written. */
+function spelledReference(node: Node, source: string | undefined): boolean {
+  const value = (node as ValueNode).value;
+  if (!/^[^\S\r\n]+$/u.test(value)) return false;
+  const from = node.position?.start?.offset;
+  const to = node.position?.end?.offset;
+  if (source === undefined || from === undefined || to === undefined)
+    return false;
+  return source.slice(from, to).includes("&");
 }
 
 /**
