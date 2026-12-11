@@ -3135,10 +3135,12 @@ function indentPastContainers(
         column += source[cursor] === "\t" ? 4 - (column % 4) : 1;
         cursor += 1;
       }
+      // A lazy line has no `>`, but the containers inside the quote still strip theirs: `> - a
+      // $$x$$` / `·b` reads `a ⟨math⟩b` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
       if (source[cursor] !== ">") {
         cursor = before;
         column = beforeColumn;
-        break;
+        continue;
       }
       cursor += 1;
       column += 1;
