@@ -44,6 +44,9 @@ import type { GoldenCase } from "./types.js";
  *   - a `[^x]` in an inline note's text renders the definition (twice, if the text references
  *     it too), and an inline note inside `%%` still renders its body;
  *   - an anchor inside a link splits the emphasis around it (HTML's adoption agency).
+ * 14 more came from the 2026-12-11 night runs (seed 76845253) and its probes (1.15.0):
+ * whitespace that makes no hard break -- a tab, a no-break space -- between display math and
+ * a line ending goes with that line ending (`x $$u$$⇥` / `w` reads `x ⟨math⟩w`).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -55,7 +58,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(516);
+    expect(Object.keys(golden.cases)).toHaveLength(530);
   });
 
   it("matches every recorded document", () => {

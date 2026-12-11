@@ -169,6 +169,9 @@ function textOf(
   /** Whether the last thing written was display math, whose line ending the renderer drops. */
   let afterDisplay = false;
 
+  /** Where `out` ended at that display math, so whitespace after it can go with the line ending. */
+  let displayEnd = -1;
+
   const walk = (child: Node): void => {
     const wasDisplay = afterDisplay;
     afterDisplay = false;
@@ -176,6 +179,8 @@ function textOf(
       case "text": {
         const value = (child as ValueNode).value;
         out += LINE_OPENERS.has(child) ? value.trimStart() : value;
+        // Whitespace alone after display math leaves it in force for a line ending next.
+        if (wasDisplay && /^[\t  ]+$/u.test(value)) afterDisplay = true;
         return;
       }
       // A code span renders each line ending as a space and keeps the spaces around it, as
@@ -192,7 +197,7 @@ function textOf(
         if (wasDisplay && source !== undefined) {
           const indent = breakIndent(child, source);
           if (indent !== undefined) {
-            out += indent;
+            out = out.slice(0, displayEnd) + indent;
             return;
           }
         }
@@ -216,6 +221,7 @@ function textOf(
         afterDisplay =
           (child as unknown as { data?: { display?: boolean } }).data
             ?.display === true;
+        displayEnd = out.length;
         return;
       // Renders nothing, and it carries its parsed body as children.
       case "comment":
@@ -1036,10 +1042,21 @@ export function mdastText(
         // is a block-level element, so the `<br>` beside it contributes nothing to
         // `textContent`. The next line's leading whitespace survives it (see the
         // `inlineMath` case above).
-        if (parts[parts.length - 1] === DISPLAY_INLINE_MATH) {
-          const indent =
-            source === undefined ? undefined : breakIndent(node, source);
-          if (indent !== undefined && indent === "") return;
+        // Whitespace between the math and the line ending goes with it: `x $$u$$⇥` / `w` and
+        // `x $$u$$·⍽` / `w` read `x ⟨math⟩w` (recorded, 1.15.0; the differential fuzz,
+        // 2026-12-11). Two spaces make a hard break, already a `break` of their own.
+        {
+          let at = parts.length - 1;
+          while (at >= 0 && parts[at] !== "" && /^[\t  ]+$/u.test(parts[at]!))
+            at -= 1;
+          if (parts[at] === DISPLAY_INLINE_MATH) {
+            const indent =
+              source === undefined ? undefined : breakIndent(node, source);
+            if (indent !== undefined && indent === "") {
+              parts.length = at + 1;
+              return;
+            }
+          }
         }
         parts.push("\n");
         return;
