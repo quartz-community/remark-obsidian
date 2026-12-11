@@ -185,7 +185,10 @@ export function structureFromMdast(tree: Root): Structure {
       // Whitespace ENDING it goes too, a no-break space included, while leading whitespace stays:
       // `a~⍽` renders `language-a~`, `⍽a~⍽` `language-&nbsp;a~`.
       const lang = ((node as CodeNode).lang ?? "").trimEnd();
-      codeLang.push(/^([\w-]+)\s/u.exec(lang)?.[1] ?? lang);
+      // And lower-cases a name it matches: `A`, `&#65;` and `Ab-C` render `language-a`,
+      // `language-ab-c`, while `A&b` and `é` stay as written (the nightly `wide` sweep).
+      const named = /^([\w-]+)(?:\s|$)/u.exec(lang)?.[1];
+      codeLang.push(named === undefined ? lang : named.toLowerCase());
       return;
     }
     // The detached renderer paints frontmatter as a `language-yaml` fence,

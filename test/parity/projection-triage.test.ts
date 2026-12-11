@@ -89,6 +89,9 @@ import type { GoldenCase } from "./types.js";
  * marker or a reference-like pair is free, a task's box is no indent, an undefined reference
  * splits nothing, a nested definition's inline note renders once, and a comment's formula hides
  * its labels. Left: Obsidian's own `data-heading` under `\r\n` (a garbled source slice).
+ * 17 more from the first nightly run with the wider spaces: Prism lower-cases a language it names
+ * (`A` is `a`), and behind a byte order mark the rendered heading names are set aside (Obsidian's
+ * `data-heading` loses characters there; the cache does not).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -100,7 +103,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(901);
+    expect(Object.keys(golden.cases)).toHaveLength(918);
   });
 
   it("matches every recorded document", () => {
