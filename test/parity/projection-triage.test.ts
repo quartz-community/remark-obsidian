@@ -93,6 +93,8 @@ import type { GoldenCase } from "./types.js";
  * (`A` is `a`), and behind a byte order mark the rendered heading names are set aside (Obsidian's
  * `data-heading` loses characters there; the cache does not).
  * 8 more from the next run (seed 9327344): a reference's second pair opens no label (`[x][][[a`).
+ * 9 more from seed 13003499 (`pool`): a callout type ends at its first `|`, the rest its metadata
+ * (`src`, the parse change).
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -104,7 +106,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(926);
+    expect(Object.keys(golden.cases)).toHaveLength(935);
   });
 
   it("matches every recorded document", () => {

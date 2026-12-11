@@ -10,6 +10,7 @@ import { decodeString } from "micromark-util-decode-string";
 import { normalizeIdentifier } from "micromark-util-normalize-identifier";
 
 import { countByteOrderMark } from "../lib/byte-order-mark.js";
+import { calloutTypeParts } from "../lib/callout-type.js";
 import { edgeRun } from "../lib/edge-run.js";
 import { calloutMarkerTransform } from "../lib/callout-marker.js";
 import { mathDisplayTransform } from "../lib/math-display.js";
@@ -654,7 +655,7 @@ function convert(
       return [
         {
           type: "callout",
-          calloutType: marker[1]!.trim(),
+          ...calloutTypeParts(marker[1]!),
           title,
           collapsed:
             marker[2] === "-" ? true : marker[2] === "+" ? false : null,
