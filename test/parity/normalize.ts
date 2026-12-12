@@ -3159,7 +3159,11 @@ function stripLabelBlockIds(tree: Root, source: string): void {
           child.type === "highlight" ||
           // A comment too: `[[a#` / `%%note%%` / `^blk](~~%` renders `[[a# ](~~%` (recorded,
           // 1.15.0; the nightly `structure` sweep, 2026-12-12).
-          child.type === "comment")
+          child.type === "comment" ||
+          // And math and code, whose brackets still count: `[x $y$ ^blk] z` and `[x \`c\` ^blk] z`
+          // render `[x ⟨math⟩ ] z` and `[x c ] z`, `[x $[a]$ ^blk] z` keeps it (the probe sweep).
+          child.type === "inlineMath" ||
+          child.type === "inlineCode")
       ) {
         joined += slice;
         continue;
@@ -3407,7 +3411,7 @@ function indentPastContainers(
       cursor += 1;
     }
   };
-  for (const container of ancestors) {
+  for (const [level, container] of ancestors.entries()) {
     if (container.type === "blockquote" || container.type === "callout") {
       // Any spaces and tabs before the `>`, as remark-parse 8 reads a quote's line: `> $$y$$` /
       // `⇥> b` and `> $$y$$` / `····> b` continue the quote and read `⟨math⟩b` (recorded,
@@ -3444,6 +3448,14 @@ function indentPastContainers(
         width -= box[0].length;
       if (width === 3 && /^\d\./u.test(source.slice(start, start + 2)))
         width = 4;
+      // remark-parse 8 strips the smallest indent among the item's lines, where one is below its
+      // width: a lazy `·x $$y$$` under `- a` leaves `··b` one space, so `- a` / `·x $$y$$` / `··b`
+      // reads `a x ⟨math⟩ b` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-12). A line
+      // with no indent at all changes nothing here (`- a` / `x $$y$$` / `··b` reads `⟨math⟩b`).
+      width = Math.min(
+        width,
+        smallestItemIndent(source, container, ancestors.slice(0, level)),
+      );
       skipColumns(width);
     }
   }
@@ -3455,6 +3467,31 @@ function indentPastContainers(
   if (end === source.length || source[end] === "\n" || source[end] === "\r")
     return indent.replace(/ {2,}$/u, "");
   return indent;
+}
+
+/** The smallest positive indent among a list item's later lines, past its outer containers. */
+function smallestItemIndent(
+  source: string,
+  item: Node,
+  outer: readonly Node[],
+): number {
+  const from = item.position?.start?.offset;
+  const to = item.position?.end?.offset;
+  if (from === undefined || to === undefined) return Infinity;
+  let smallest = Infinity;
+  for (
+    let line = nextLineStart(source, from);
+    line !== -1 && line < to;
+    line = nextLineStart(source, line)
+  ) {
+    const end = /\r|\n|$/u.exec(source.slice(line))!.index + line;
+    if (source.slice(line, end).trim() === "") continue;
+    const indent = indentPastContainers(source, line, outer);
+    let columns = 0;
+    for (const char of indent) columns += char === "\t" ? 4 - (columns % 4) : 1;
+    if (columns > 0) smallest = Math.min(smallest, columns);
+  }
+  return smallest;
 }
 
 function indexBreakIndents(tree: Node, source: string): void {
