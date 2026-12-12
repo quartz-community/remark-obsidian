@@ -2841,6 +2841,10 @@ const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
  */
 // Not behind a reference's second half, where the `[` after it is kept: `*[x][][^1*` shows
 // `[x][][^1` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+/** A block identifier straight after a bracket pair, with a collapsed or full label after it. */
+const AFTER_PAIR =
+  /(?<!\\)!?\[(?!\^)(?:[^[\]\\]+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
+
 const AFTER_DROPPED_OPENER =
   /(?<![\\\]])\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
 
@@ -3058,7 +3062,13 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
         from === undefined || to === undefined || sourceText === undefined
           ? ""
           : sourceText.slice(from, to);
-      if (freedByEscape(spelled) || AFTER_DROPPED_OPENER.test(spelled))
+      // And straight after a bracket pair, as in a block's own text: `| ==%%[x][]^blk== |`
+      // reports the highlight `%%[x][]` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+      if (
+        freedByEscape(spelled) ||
+        AFTER_DROPPED_OPENER.test(spelled) ||
+        AFTER_PAIR.test(spelled)
+      )
         match = /\^[A-Za-z0-9-]+$/u.exec(value);
     }
     if (!match) return;
@@ -3428,10 +3438,7 @@ function stripBlockIds(tree: Root, source: string): Root {
             : source.slice(start, stop);
         // The closer may be escaped, and a collapsed or full label may follow: `[a\]^x` renders
         // `[a]`, `[\\]^x` renders `[]` and `[a b][]^x` renders `[a b][]` (recorded, 1.15.0; the nightly sweeps).
-        const pair =
-          /(?<!\\)!?\[(?!\^)(?:[^[\]\\]+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u.exec(
-            spelled,
-          );
+        const pair = AFTER_PAIR.exec(spelled);
         if (pair && value.endsWith(pair[1]!)) {
           (last as ValueNode).value = value.slice(0, -pair[1]!.length);
           continue;
