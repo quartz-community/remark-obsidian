@@ -402,7 +402,23 @@ function imageReferenceSpelling(
     referenceType === "shortcut"
       ? "]"
       : spelled.slice(spelled.lastIndexOf("[", spelled.length - 2) - 1);
-  return `![${alt}${tail}`;
+  return `![${alt}${labelAsRead(node, tail)}`;
+}
+
+/**
+ * A reference's `][label]` as the renderer shows it. Sliced from the source, a label over lines
+ * keeps their container prefixes, which the reader strips: `>` / `·![[*em` / `*]][link` /
+ * `>·····link](u)` reads `…][link link](u)` (recorded, 1.15.0; the nightly `structure` sweep,
+ * 2026-12-12). remark-parse 8's `label` is the label as read.
+ */
+function labelAsRead(node: Node, tail: string): string {
+  const { label, referenceType } = node as unknown as {
+    label?: string | null;
+    referenceType?: string;
+  };
+  if (referenceType !== "full" || label == null || !/[\r\n]/u.test(tail))
+    return tail;
+  return `][${label}]`;
 }
 
 /**
@@ -1544,7 +1560,7 @@ export function mdastText(
         ) {
           parts.push(source.slice(from, first));
           for (const child of children) walk(child, phrasing, true);
-          parts.push(source.slice(last, to));
+          parts.push(labelAsRead(node, source.slice(last, to)));
           return;
         }
         parts.push(imageReferenceSpelling(node, source, from, to));
