@@ -7937,6 +7937,19 @@ describe("strict: a tag before attention opening with a literal web address", ()
     }
   });
 
+  it("keeps an address inside a link's text in angles", () => {
+    // The nightly invariants (seed 11489260): written bare, `[*<https://e.test>*, l](u)` read
+    // back as emphasis of text, since GFM forms no literal inside a link.
+    for (const md of [
+      "[i.pn\n*<https://e.test>*, link](u). #a/b\n",
+      "[*<https://e.test>*, l](u)\n",
+    ]) {
+      const written = format(md);
+      expect(written).toContain("<https://e.test>");
+      expect(format(written)).toBe(written);
+    }
+  });
+
   it("keeps the tag before nested attention opening with one", () => {
     // The nightly invariants (seed 40081145): the encoder judged the outer `**` alone, followed
     // by the inner one, and spent itself on the tag's last letter (`#ta&#x67;****…`).
