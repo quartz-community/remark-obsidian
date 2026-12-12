@@ -2232,33 +2232,26 @@ export function projectMdast(
     }
     // After the definitions, and outer before inner, so a note's rank overwrites theirs.
     // In tiers: what the top-level notes and the definitions the text references hold, in the
-    // order of their numbers; then the notes inside those definitions; then the definitions only
-    // a note's body references (`NOTE_BODY_RANK`); then the notes inside notes; and nothing
-    // inside a third inline note. Recorded (1.15.0; the nightly `structure` sweep, 2026-12-12):
+    // order of their numbers (a note inside a definition numbered where it is written, like any
+    // other); then the definitions only a note's body references (`NOTE_BODY_RANK`); then the
+    // notes inside notes; and nothing inside a third inline note. Recorded (1.15.0; the nightly
+    // `structure` sweep, 2026-12-12):
     // `^[^[[[a]]]] ^[[[b]]]` reports `b a`, `^[[[a]] ^[[[c]]]] ^[[[b]]]` reports `a b c`,
     // `[^1] ^[[^2] ^[[[a]]]]` over `[^1]: [[b]] ^[[[c]]]` and `[^2]: [[d]]` reports `b c d a`, and
-    // `^[x ^[y ^[[[a]]]]]` reports nothing.
+    // `^[x ^[y ^[[[a]]]]]` reports nothing, and `[^1]: ^[[[x]]] [[y]] [^1]`, the definition
+    // numbered at its own reference after the note, reports `x y`.
     for (const root of roots) {
       visitParents(root, "footnote", (note: Node, ancestors: Node[]) => {
         const notes = ancestors.filter(
           (node) => node.type === "footnote",
         ).length;
-        const inDefinition = ancestors.some(
-          (node) =>
-            node.type === "footnoteDefinition" && footnoteRank.has(node),
-        );
         if (notes >= 2) {
           visit(note, (inner: Node) => {
             unrendered.add(inner);
           });
           return SKIP;
         }
-        const tier =
-          notes > 0
-            ? 2 * NOTE_BODY_RANK
-            : inDefinition
-              ? NOTE_BODY_RANK / 2
-              : 0;
+        const tier = notes > 0 ? 2 * NOTE_BODY_RANK : 0;
         const rank =
           tier + (note.position?.start?.offset ?? Number.POSITIVE_INFINITY);
         visit(note, (inner: Node) => {
