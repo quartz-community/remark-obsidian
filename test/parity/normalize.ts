@@ -166,7 +166,7 @@ function textOf(
         for (let index = 0; index < raw.length; index++)
           before.escaped.push(flags[index] ?? false);
         out += LINE_OPENERS.has(child)
-          ? lineOpenerShown(value, from, to, source)
+          ? lineOpenerShown(value, from, to, source, LINE_INDENT.get(child))
           : value;
         // Whitespace alone after display math leaves it in force for a line ending next, when it
         // is written as whitespace (`$$x$$&nbsp;··` / `b` keeps its space, as in `mdastText`).
@@ -614,6 +614,8 @@ function renderedTex(value: string): string {
  * `&nbsp;x`).
  */
 const LINE_OPENERS = new WeakSet<Node>();
+/** Each line opener's indent past its containers' prefixes. */
+const LINE_INDENT = new WeakMap<Node, string>();
 
 function indexLineOpeners(tree: Node, source: string): void {
   visitParents(tree, (node: Node, ancestors: Node[]) => {
@@ -639,9 +641,10 @@ function indexLineOpeners(tree: Node, source: string): void {
       // 2026-12-11). Text drops it either way (`==a` / `··\u00a0b==` reads `a\nb`).
       (node.type !== "inlineMath" ||
         indentPastContainers(source, at, ancestors) === "") &&
-      !afterDisplayMath(node, ancestors)
+      !afterDisplayMath(node, ancestors, source)
     ) {
       LINE_OPENERS.add(node);
+      LINE_INDENT.set(node, indentPastContainers(source, at, ancestors));
     }
   });
 }
@@ -651,12 +654,19 @@ function indexLineOpeners(tree: Node, source: string): void {
  * starts there for the renderer, and `$$x$$` / `$\u00a0$` keeps `&nbsp;` (recorded, 1.15.0; the
  * nightly `structure` sweep, 2026-12-11).
  */
-function afterDisplayMath(node: Node, ancestors: Node[]): boolean {
+function afterDisplayMath(
+  node: Node,
+  ancestors: Node[],
+  source: string,
+): boolean {
   const parent = ancestors[ancestors.length - 1] as
     { children?: Node[] } | undefined;
   const siblings = parent?.children ?? [];
   let index = siblings.indexOf(node) - 1;
   if (siblings[index]?.type !== "break") return false;
+  // A backslash break keeps its line ending, so a line starts there after all: `==$$ $$\` /
+  // `&#9;==` reports `⟨math⟩\n` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+  if (backslashBreak(siblings[index]!, source)) return false;
   index -= 1;
   while (
     siblings[index]?.type === "text" &&
@@ -2978,15 +2988,18 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
 
 /**
  * A highlight's text opening a continuation line, as the renderer shows it: the whitespace written
- * there goes, then one more whitespace character a reference spelled. `==a` / `\u00a0\u00a0b==`
- * reads `a\nb`, `&nbsp;&nbsp;b` keeps one no-break space, `&#x20;&#x20;b` one space and `&nbsp; b`
- * its space (recorded, 1.15.0; the probe sweep, 2026-12-12). Without the source, all of it.
+ * there goes, and where none was written past the containers, one whitespace character a reference
+ * spelled. `==a` / `\u00a0\u00a0b==` reads `a\nb`, `&nbsp;&nbsp;b` keeps one no-break space and
+ * `&nbsp; b` its space, while `\t&nbsp;b`, `·&nbsp;b` and `\u00a0&nbsp;b` keep the spelled one,
+ * as does `- ==a` / `···&nbsp;&nbsp;b==` where `··&nbsp;&nbsp;b` keeps one (recorded, 1.15.0; the
+ * probe sweep, 2026-12-12). Without the source, all of it.
  */
 function lineOpenerShown(
   value: string,
   from: number | undefined,
   to: number | undefined,
   source: string | undefined,
+  indent = "",
 ): string {
   if (source === undefined || from === undefined || to === undefined)
     return value.trimStart();
@@ -3007,7 +3020,8 @@ function lineOpenerShown(
   const after = /^[^\S\r\n]*/u.exec(spelled.slice(at))![0].length;
   const leading = /^[^\S\r\n]*/u.exec(value)![0].length;
   const written = Math.max(0, leading - references - after);
-  return value.slice(written + (references > 0 ? 1 : 0));
+  const spent = references > 0 && written === 0 && indent === "";
+  return value.slice(written + (spent ? 1 : 0));
 }
 
 /** Whether a whitespace-only text is spelled as a character reference rather than written. */
