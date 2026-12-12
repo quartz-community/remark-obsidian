@@ -2785,7 +2785,11 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // `structure` sweep, 2026-12-11).
       // A wikilink's closer is no such pair: `%%[[a\]][^1]b]]%%` indexes `1` (recorded, 1.15.0;
       // the nightly `structure` sweep, 2026-12-12).
-      const afterWikilink = code.some(([, to]) => to === match.index);
+      // An empty `[[]]` is no wikilink, only a pair: `%%a [[]][^1]%%` indexes nothing (recorded,
+      // 1.15.0; the nightly `structure` sweep, 2026-12-12).
+      const afterWikilink = code.some(
+        ([from, to]) => to === match.index && value.slice(from, to) !== "[[]]",
+      );
       if (
         match[1] !== undefined &&
         value[match.index - 1] === "]" &&
