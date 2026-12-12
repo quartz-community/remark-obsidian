@@ -474,7 +474,12 @@ function rendersAs(value: string, spelled: string | undefined): string {
   // reference running into one is never read: `[&copya@e.test](u)` shows `&copya@e.test`, where
   // `[&copya](u)` shows `©a` and `[&copy;a@e.test](u)` `©a@e.test` (recorded, 1.15.0; the probe
   // sweep, 2026-12-12). Its `&` is held back from the decoder.
-  spelled = spelled.replace(EMAIL_AFTER_AMPERSAND, "\ue000");
+  // Counted as a run, so `[\\\\&copya@e.test](u)` holds an unescaped one.
+  spelled = spelled.replace(
+    EMAIL_AFTER_AMPERSAND,
+    (whole: string, slashes: string) =>
+      slashes.length % 2 === 1 ? whole : `${slashes}\ue000`,
+  );
   let decoded = "";
   let rest = spelled;
   // A backslash escape is the character itself, decoding nothing: `\&am;` shows `&am;`.
@@ -489,8 +494,10 @@ function rendersAs(value: string, spelled: string | undefined): string {
 }
 
 /** An `&` whose reference runs into an email address's local part and domain. */
+// An escaped `&` is no reference at all, and its escape still goes: `[\&a@e.test](u)` shows
+// `&a@e.test` (recorded, 1.15.0; the probe sweep, 2026-12-12).
 const EMAIL_AFTER_AMPERSAND =
-  /&(?=#?[A-Za-z0-9._+-]*@[A-Za-z0-9-]+\.[A-Za-z0-9])/gu;
+  /(\\*)&(?=#?[A-Za-z0-9._+-]*@[A-Za-z0-9-]+\.[A-Za-z0-9])/gu;
 
 /** HTML's legacy names, which a browser decodes without a semicolon, longest first. */
 const LEGACY_NAMES = [...characterEntitiesLegacy].sort(
