@@ -3691,11 +3691,12 @@ function indentPastContainers(
         continue;
       }
       cursor += 1;
-      column += 1;
-      if (source[cursor] === " ") {
-        cursor += 1;
-        column += 1;
-      }
+      if (source[cursor] === " ") cursor += 1;
+      // remark-parse 8 reads what follows the marker as content of its own, so tab stops restart
+      // there: `···> > - - a $$x$$` / `···> > ⇥⇥⇥b` reads `a ⟨math⟩ b`, where counted from the line's
+      // start the tabs reached the item's content exactly (recorded, 1.15.0; the nightly
+      // `structure` sweep, 2026-12-12).
+      column = 0;
     } else if (container.type === "listItem") {
       const start = container.position?.start?.offset;
       const first = (container as { children?: Node[] }).children?.[0]?.position
