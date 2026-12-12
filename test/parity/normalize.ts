@@ -736,6 +736,20 @@ function afterDisplayMath(
 const isVaultTarget = (url: string): boolean =>
   url !== "" && !url.includes(":") && !url.startsWith("//");
 
+/**
+ * Whether a destination percent-decodes. A link's that does not is external: `[a](u%E2%82)` records
+ * no link (1.15.0; the nightly `pool` sweep, 2026-12-13), as `%zz` was recorded before. An image's
+ * is still an embed (`![a](u%E2.png)` embeds `u%E2.png`).
+ */
+function decodes(url: string): boolean {
+  try {
+    decodeURI(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Source spans of the constructs inside `block`, whose brackets are their own. */
 function constructSpans(block: Node): [number, number, string][] {
   const spans: [number, number, string][] = [];
@@ -1889,6 +1903,20 @@ export function headingName(node: Node, source: string): string {
  * author did not write. `decodeURIComponent` throws on a malformed escape, and a
  * lone `%` is ordinary in a filename, so the raw text stands in when it does.
  */
+/**
+ * A destination ending in an empty `#` keeps it in the cache's target, as a wikilink's does:
+ * `[a](#)` and `[a](u#)` are recorded as `#` and `u#` (1.15.0; the nightly `pool` sweep,
+ * 2026-12-13).
+ */
+function emptyFragmentOf(
+  url: string,
+  writtenTargets: boolean | undefined,
+): { emptyFragment?: true } {
+  return writtenTargets && url.trim().endsWith("#")
+    ? { emptyFragment: true }
+    : {};
+}
+
 function splitTarget(url: string): { path: string; heading: string } {
   // Trimmed whole first, a no-break space included: `[a](< u v >)` links to `u v` and
   // `[a](<u# h >)` to `u` under ` h` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-12).
@@ -1904,10 +1932,15 @@ function splitTarget(url: string): { path: string; heading: string } {
   };
 }
 
+/**
+ * As `decodeURI`, not `decodeURIComponent`: an escaped reserved character stays escaped. `[a](u%2Fv)`,
+ * `[a](u%23)` and `[a](u%3Fv)` link to `u%2Fv`, `u%23` and `u%3Fv`, while `%20`, `%25`, `%5E` and
+ * UTF-8 sequences decode (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+ */
 function percentDecode(value: string): string {
   if (!value.includes("%")) return value;
   try {
-    return decodeURIComponent(value);
+    return decodeURI(value);
   } catch {
     return value;
   }
@@ -2432,7 +2465,11 @@ export function projectMdast(
     if (isType<ImageNode>(node, "image")) {
       const url = node.url ?? "";
       if (isVaultTarget(url)) {
-        place(node, "links", { ...splitTarget(url), embedded: true });
+        place(node, "links", {
+          ...splitTarget(url),
+          embedded: true,
+          ...emptyFragmentOf(url, writtenTargets),
+        });
       }
       return;
     }
@@ -2442,8 +2479,12 @@ export function projectMdast(
     // absolute URL stays an ordinary external link and is not a vault link.
     if (isType<ImageNode>(node, "link")) {
       const url = node.url ?? "";
-      if (isVaultTarget(url)) {
-        place(node, "links", { ...splitTarget(url), embedded: false });
+      if (isVaultTarget(url) && decodes(url)) {
+        place(node, "links", {
+          ...splitTarget(url),
+          embedded: false,
+          ...emptyFragmentOf(url, writtenTargets),
+        });
       }
       // Children still walk: a wikilink or tag can sit inside the label.
     }
