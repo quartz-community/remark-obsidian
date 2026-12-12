@@ -2684,6 +2684,16 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         )
           continue;
       }
+      // Nor one an inline link's destination follows, which makes it a link: `%%[^1](u)%%` and
+      // `%%[^1](<u>)%%` index nothing, `%%[^1] (u)%%` and `%%[^1](u%%` index `1` (recorded,
+      // 1.15.0; the probe sweep, 2026-12-12).
+      if (
+        match[1] !== undefined &&
+        /^\((?:<[^<>\n]*>|[^\s()]*)(?:\s+(?:"[^"]*"|'[^']*'))?\)/u.test(
+          value.slice(match.index + match[0].length),
+        )
+      )
+        continue;
       // Nor inside a bare web address, which takes it: `%%https://e.test/p]([^1]%%` and
       // `%%www.e.test/[^1]%%` index nothing (recorded, 1.15.0; the nightly `structure` sweep,
       // 2026-12-11).
