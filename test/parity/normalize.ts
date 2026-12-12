@@ -2693,10 +2693,13 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         const opener = value.lastIndexOf("[", match.index - 2);
         // Unless that pair is a reference's second half: `%%[x][][^1]: x%%` indexes `1`
         // (recorded, 1.15.0; the probe sweep, 2026-12-12), as `[x][][^1]` does outside one.
+        // Nor an inline note's: `%%^[n][^1]: x%%` indexes `1` too (recorded, 1.15.0; the probe
+        // sweep, 2026-12-12).
         if (
           opener !== -1 &&
           value[opener + 1] !== "^" &&
-          value[opener - 1] !== "]"
+          value[opener - 1] !== "]" &&
+          !(value[opener - 1] === "^" && value[opener - 2] !== "\\")
         )
           continue;
       }
