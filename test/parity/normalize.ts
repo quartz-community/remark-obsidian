@@ -910,6 +910,9 @@ function dropLabelOpeners(
         bracketed = true;
     }
     if (pair.startsWith("^") || bracketed) continue;
+    // Nor an inline note's opener, `^[`, where no note forms: `^[$[[l](u)$][a` keeps its `[`
+    // (recorded, 1.15.0; the nightly grammar sweep, 2026-12-12).
+    if (opener > 0 && out[opener - 1] === "^" && !escaped[opener - 1]) continue;
     // Nor the second pair of a reference: `[x][][[a` and `[x][][a` render as written, where
     // `[x][a` renders `[x]a` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
     if (opener > 0 && out[opener - 1] === "]" && !escaped[opener - 1]) continue;
