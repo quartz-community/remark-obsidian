@@ -92,9 +92,17 @@ function opensWithStrike(node: { type: string } | undefined): boolean {
   // left-flanking, so `strict` opens it after the tag as written, but the encoder judges the
   // outer marker alone, followed by the inner one, and spent itself on the tag's last letter
   // (`#a&#x61;***a***`, about 40 grammar and mutant census seeds).
-  return (
-    depth > 1 && at?.type === "text" && /^[\p{L}\p{N}]/u.test(at.value ?? "")
-  );
+  if (depth > 1 && at?.type === "text" && /^[\p{L}\p{N}]/u.test(at.value ?? ""))
+    return true;
+  // So does a literal web address there, which the writer leaves bare where it opens attention
+  // (`autolink-literal-to-markdown.ts`): `#tag****https://e.test/p****` came back
+  // `#ta&#x67;****…` (the nightly invariants, seed 40081145).
+  if (depth > 1 && at?.type === "link") {
+    const link = at as { url?: string; children?: Array<{ value?: string }> };
+    const text = link.children?.length === 1 ? link.children[0]!.value : "";
+    return text === link.url && /^[\p{L}\p{N}]/u.test(text ?? "");
+  }
+  return false;
 }
 
 export function tagToMarkdown(
