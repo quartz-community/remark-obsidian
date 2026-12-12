@@ -19,18 +19,47 @@ on:
         description: "First seed; defaults to a random base so runs do not repeat"
         required: false
       count:
-        description: "How many seeds to sweep"
+        description: "How many seeds each shard sweeps"
         required: false
         default: "500"
+      shards:
+        description: "How many shards sweep at once, each from its own base (base + shard x 1,000,000)"
+        required: false
+        default: "12"
 
 permissions:
   contents: read
   issues: write
 
 jobs:
+  # One base per run, and one shard per million seeds above it, so every shard explores its own
+  # ground and a run is reproducible from its base alone. Twelve shards when dispatched, one for
+  # the nightly schedule. `max-parallel` leaves room in the organisation's 20 concurrent jobs for
+  # pull request CI and the census.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.plan.outputs.base }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - id: plan
+        run: |
+          BASE="${{ inputs.from }}"
+          if [ -z "$BASE" ]; then BASE=$(( (RANDOM << 15 | RANDOM) % 100000000 )); fi
+          N="${{ inputs.shards || '1' }}"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "shards=$(seq 0 $((N - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
+          echo "Base $BASE, $N shard(s)" >> "$GITHUB_STEP_SUMMARY"
+
   fuzz:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
 
     steps:
       - uses: actions/checkout@v4
@@ -64,14 +93,13 @@ jobs:
           sleep 2
           pgrep -x herbstluftwm >/dev/null || { echo "herbstluftwm is not running"; exit 1; }
 
-      # A fresh base each night, so successive runs explore new ground rather
-      # than re-confirming the same seeds. The chosen base is echoed into the
-      # summary and the issue, which is what makes the run reproducible.
+      # A fresh base each run, so successive runs explore new ground rather than re-confirming the
+      # same seeds, and a million seeds between shards. The shard's first seed is echoed into the
+      # summary and the issue, which is what makes it reproducible.
       - name: Choose a seed range
         id: range
         run: |
-          FROM="${{ inputs.from }}"
-          if [ -z "$FROM" ]; then FROM=$(( (RANDOM << 15 | RANDOM) % 100000000 )); fi
+          FROM=$(( ${{ needs.plan.outputs.base }} + ${{ matrix.shard }} * 1000000 ))
           COUNT="${{ inputs.count || '500' }}"
           echo "from=$FROM" >> "$GITHUB_OUTPUT"
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
@@ -154,19 +182,37 @@ jobs:
             invariant-report.txt
             charclass-report.txt
 
+      - name: Fail the run when anything disagreed
+        if: steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0' || steps.wide.outputs.status != '0'
+        run: exit 1
+
+  # One comment for the whole run, from every failing shard's reports, on the rolling issue. The
+  # shards cannot each comment: two finding no open issue at once would open two.
+  report:
+    needs: [plan, fuzz]
+    if: always() && needs.fuzz.result == 'failure' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fuzz-*
+          path: reports
+
       - name: Open an issue naming the seeds
-        if: (steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0' || steps.wide.outputs.status != '0') && github.event_name == 'schedule'
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('node:fs');
-            const report = [
-              fs.readFileSync('invariant-report.txt', 'utf8'),
-              fs.readFileSync('charclass-report.txt', 'utf8'),
-              fs.readFileSync('fuzz-report.txt', 'utf8'),
-              fs.readFileSync('wide-report.txt', 'utf8'),
-            ].join('\n').slice(0, 55000);
-            const from = '${{ steps.range.outputs.from }}';
+            const path = require('node:path');
+            const files = ['invariant-report.txt', 'charclass-report.txt', 'fuzz-report.txt', 'wide-report.txt'];
+            const report = fs.readdirSync('reports').sort().map((dir) => {
+              const from = dir.replace(/^fuzz-/, '');
+              const parts = files
+                .map((file) => path.join('reports', dir, file))
+                .filter((file) => fs.existsSync(file))
+                .map((file) => fs.readFileSync(file, 'utf8'));
+              return [`## Shard from ${from}`, '', ...parts].join('\n');
+            }).join('\n\n').slice(0, 55000);
             // One rolling issue, not one a night: each run comments on the open one.
             const open = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
@@ -175,15 +221,14 @@ jobs:
               labels: 'fuzz',
             });
             const body = [
-                'A nightly fuzz sweep broke an invariant or disagreed with Obsidian (invariants, then character classes, then the differential sweep over the grammar and the wider seed spaces).',
+                'A fuzz sweep broke an invariant or disagreed with Obsidian (invariants, then character classes, then the differential sweep over the grammar and the wider seed spaces).',
                 '',
-                'Generation is deterministic, so every seed below reproduces exactly:',
+                'Generation is deterministic, so every seed below reproduces exactly from its shard\'s first seed:',
                 '',
                 '```bash',
-                'npx tsx --conditions=development test/parity/fuzz/sweep.ts \\',
-                `  ${from} ${{ steps.range.outputs.count }}`,
+                'npx tsx --conditions=development test/parity/fuzz/sweep.ts <from> ${{ inputs.count || '500' }}',
                 '# and, for the wider spaces:',
-                `# ... sweep.ts ${from} 200 --generator wide|structure|pool`,
+                '# ... sweep.ts <from> 200 --generator wide|structure|pool',
                 '```',
                 '',
                 'Each form below is already minimal and can be pasted straight',
@@ -213,7 +258,3 @@ jobs:
                 labels: ['fuzz'],
               });
             }
-
-      - name: Fail the run when anything disagreed
-        if: steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0' || steps.wide.outputs.status != '0'
-        run: exit 1
