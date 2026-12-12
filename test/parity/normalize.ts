@@ -2806,8 +2806,10 @@ const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
  * renders `[x]` and registers `1`, in emphasis and highlights too, while `[x][^1 b` keeps it
  * (recorded, 1.15.0; the probe sweep, 2026-12-12).
  */
+// Not behind a reference's second half, where the `[` after it is kept: `*[x][][^1*` shows
+// `[x][][^1` (recorded, 1.15.0; the probe sweep, 2026-12-12).
 const AFTER_DROPPED_OPENER =
-  /(?<!\\)\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
+  /(?<![\\\]])\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
 
 /**
  * Whether a trailing `^id` follows an escaped punctuation character, read off the source with the
