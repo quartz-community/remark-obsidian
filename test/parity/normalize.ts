@@ -3195,15 +3195,23 @@ function stripLabelBlockIds(tree: Root, source: string): void {
   visit(tree, (host: Node) => {
     const siblings = (host as { children?: Node[] }).children;
     if (!siblings) return;
-    let run: { node: ValueNode; slice: string; at: number }[] = [];
+    let run: {
+      node: ValueNode;
+      slice: string;
+      at: number;
+      read: (spelled: string) => string;
+    }[] = [];
     let joined = "";
     const flush = (): void => {
-      if (run.length > 1) {
+      if (
+        run.length > 1 ||
+        (run.length === 1 && joined.length > run[0]!.slice.length)
+      ) {
         for (const match of joined.matchAll(LABEL_BLOCK_ID)) {
           const idAt = match.index + 1 + match[1]!.length;
           const owner = run.filter((part) => part.at <= idAt).at(-1);
           if (!owner || owner.at <= match.index) continue;
-          const valueAt = decodeEscapes(
+          const valueAt = owner.read(
             owner.slice.slice(0, idAt - owner.at),
           ).length;
           const id = /^\^[A-Za-z0-9-]+/u.exec(owner.node.value.slice(valueAt));
@@ -3218,7 +3226,7 @@ function stripLabelBlockIds(tree: Root, source: string): void {
     };
     for (const child of siblings) {
       if (child.type === "break") {
-        if (run.length > 0) joined += " ";
+        if (joined !== "") joined += " ";
         continue;
       }
       const from = child.position?.start?.offset;
@@ -3231,7 +3239,7 @@ function stripLabelBlockIds(tree: Root, source: string): void {
       // stripped: `[[ta` / `==mark== \[^1]]` renders `[[ta mark []]` (recorded, 1.15.0; the
       // nightly `structure` sweep, 2026-12-11).
       if (
-        run.length > 0 &&
+        joined !== "" &&
         slice !== undefined &&
         (child.type === "emphasis" ||
           child.type === "strong" ||
@@ -3248,15 +3256,25 @@ function stripLabelBlockIds(tree: Root, source: string): void {
         joined += slice;
         continue;
       }
-      if (
-        child.type !== "text" ||
-        slice === undefined ||
-        decodeEscapes(slice) !== (child as ValueNode).value
-      ) {
+      // A text spelled other than it reads, a reference's, still carries the pair on, though
+      // nothing is stripped from it: `^[[[&copy` / `*e*\` / `^blk]` renders `^[[[© e ]` (recorded,
+      // 1.15.0; the probe sweep, 2026-12-12).
+      if (child.type !== "text" || slice === undefined) {
         flush();
         continue;
       }
-      run.push({ node: child as ValueNode, slice, at: joined.length });
+      // Its value read off the source, escapes and then references decoded: `[x` / `&amp; ^blk] y`
+      // renders `[x & ] y` (the probe sweep).
+      const value = (child as ValueNode).value;
+      const read = [
+        decodeEscapes,
+        (spelled: string) => decodeHtml(decodeEscapes(spelled)),
+      ].find((reads) => reads(slice) === value);
+      if (read === undefined) {
+        joined += slice;
+        continue;
+      }
+      run.push({ node: child as ValueNode, slice, at: joined.length, read });
       joined += slice;
     }
     flush();
