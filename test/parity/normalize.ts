@@ -2341,8 +2341,24 @@ export function projectMdast(
             (inner as unknown as { identifier: string }).identifier,
           );
           if (referenced.has(innerId) && renderedAt(inner).length > 0) {
-            visit(inner, "footnote", (note: Node) => {
-              walkedNotes.add(note);
+            // Not the notes of a definition nested in it that does not render, which the walk
+            // skips and the pass over `skipped` collects: `[^1]: [^1]: x` /
+            // `········[^3]: [^1]` / `············^[[[a]]]` renders `a` (recorded, 1.15.0; the
+            // nightly `structure` sweep, 2026-12-12).
+            visit(inner, (note: Node) => {
+              if (
+                note !== inner &&
+                note.type === "footnoteDefinition" &&
+                !(
+                  referenced.has(
+                    String(
+                      (note as unknown as { identifier: string }).identifier,
+                    ),
+                  ) && renderedAt(note).length > 0
+                )
+              )
+                return SKIP;
+              if (note.type === "footnote") walkedNotes.add(note);
             });
             visit(inner, handle);
             return SKIP;
@@ -2539,6 +2555,8 @@ export function projectMdast(
       // its own rank: `[^1]: > ^[[` / `····^[![[i.png|100]]] img.png]]` renders the embed once
       // (recorded, 1.15.0), where a second walk over the inner note reported it twice.
       visit(node, handle);
+      // A definition skipped inside a skipped one is listed too; its notes render once.
+      walkedNotes.add(node);
       return SKIP;
     });
   }
