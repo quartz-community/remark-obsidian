@@ -2781,7 +2781,9 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // `%%www.e.test/[^1]%%` index nothing (recorded, 1.15.0; the nightly `structure` sweep,
       // 2026-12-11).
       // An empty inline note too: `%%` / `https://e.test/p^[]` indexes nothing (the probe sweep).
-      if (/(?:https?:\/\/|www\.)\S*$/iu.test(value.slice(0, match.index)))
+      // An address in angle brackets ends at its `>`: `%%<https://e.test/q>[^1]: x%%` indexes `1`
+      // (recorded, 1.15.0; the probe sweep, 2026-12-12).
+      if (/(?:https?:\/\/|www\.)[^\s<>]*$/iu.test(value.slice(0, match.index)))
         continue;
       const formulas = inFormulas.get(match[0]) ?? 0;
       if (formulas > 0) {
