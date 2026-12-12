@@ -407,8 +407,12 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
         applyTextTransform(golden.markdown),
       );
       if (rawHtmlOpen) divergences = [];
+      // The highlights too, a `<mark>` being re-opened the same way: `==<a>` / `^==` then
+      // `==</a>` / `[^a]==` reports an empty second highlight (the probe sweep, 2026-12-12).
       if (misnestedFormatting(tree)) {
-        divergences = divergences.filter((d) => d.key !== "emphasis");
+        divergences = divergences.filter(
+          (d) => d.key !== "emphasis" && d.key !== "highlights",
+        );
       }
       // An image reference with empty alt text renders its alt as the string `null`: `![][x]`
       // shows `![null][x]`, `![][` shows `![null]` (recorded, 1.15.0; the nightly `pool` sweep,
