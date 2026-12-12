@@ -47,7 +47,9 @@ function trimParts(
   // `trimStart`/`trimEnd` rather than `/^\s+/` and `/\s+$/`: same characters, and
   // the lint rule rejects the trailing form as quadratic. `container-lazy.ts`
   // records the same substitution.
-  if (first !== undefined) node[first] = node[first].trimStart();
+  // Only the path opens the body: with none, the heading keeps its leading whitespace, the `#`
+  // standing before it (`[[# h]]` links to the heading ` h`; recorded, 1.15.0).
+  if (first === "path") node[first] = node[first].trimStart();
   if (last !== undefined) node[last] = node[last].trimEnd();
 }
 
@@ -115,9 +117,10 @@ export function wikilinkFromMarkdown(): Extension {
         // to `|a`, heading `b`).
         if (found.alias && whitespaceTarget(node.path, found.heading)) {
           const body = `${node.path}|${node.alias}`.trim();
+          // The body opens with `|` now, so no `|` splits it (`syntax/wikilink.ts`).
           let split = -1;
           for (let i = 0; i < body.length; i++) {
-            if (body[i] === "#" || (body[i] === "|" && i > 0)) {
+            if (body[i] === "#") {
               split = i;
               break;
             }
@@ -128,18 +131,7 @@ export function wikilinkFromMarkdown(): Extension {
           found.alias = false;
           if (split !== -1 && body[split] === "#") {
             found.heading = true;
-            const pipe = body.indexOf("|", split + 1);
-            node.heading = body.slice(
-              split + 1,
-              pipe === -1 ? undefined : pipe,
-            );
-            if (pipe !== -1) {
-              found.alias = true;
-              node.alias = body.slice(pipe + 1);
-            }
-          } else if (split !== -1) {
-            found.alias = true;
-            node.alias = body.slice(split + 1);
+            node.heading = body.slice(split + 1);
           }
           node.path = node.path.replace(UNESCAPE, "$1");
           node.heading = node.heading.replace(UNESCAPE, "$1");
@@ -214,7 +206,15 @@ export function wikilinkFromMarkdown(): Extension {
               // `[[a#b#c]]` reads `a > b > c`. Only the destination splits on
               // the first one -- `heading` stays `b#c` because that is what a
               // consumer resolves against.
-              [written, ...writtenHeading.split("#")]
+              // With no path the heading's leading whitespace, which it keeps, is not
+              // displayed: `[[#⇥blk\]]` displays `blk\` (recorded, 1.15.0).
+              [
+                written,
+                ...(written === ""
+                  ? writtenHeading.trimStart()
+                  : writtenHeading
+                ).split("#"),
+              ]
                 .filter(Boolean)
                 .join(" > ");
         this.exit(token);

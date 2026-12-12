@@ -78,6 +78,10 @@ function tokenize(
 ): State {
   let hasPath = false;
   let pathChars = 0;
+  // A body opening with `|` holds no alias: every `|` in it is an ordinary character, while a
+  // `#` still opens the heading, which then runs to the closer. `[[||b]]` links to `||b` and
+  // `[[|a#b|c]]` to `|a` under `b|c` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-12).
+  let pipeLed = false;
   let hasHeading = false;
   let hasAlias = false;
 
@@ -123,6 +127,7 @@ function tokenize(
     // link whose target is `|b`. Obsidian only splits where the split leaves a
     // target behind, and declining here made the whole construct fail instead.
     if (code === PIPE) {
+      pipeLed = true;
       pathChars++;
       effects.consume(code);
       return path;
@@ -151,7 +156,7 @@ function tokenize(
       return headingMarker(code);
     }
 
-    if (code === PIPE) {
+    if (code === PIPE && !pipeLed) {
       effects.exit("wikilinkPath");
       return aliasMarker(code);
     }
@@ -194,7 +199,7 @@ function tokenize(
   }
 
   function pathEscape(code: Code): State | undefined {
-    if (code === PIPE) {
+    if (code === PIPE && !pipeLed) {
       effects.exit("wikilinkPath");
       return aliasMarker(code);
     }
@@ -243,7 +248,7 @@ function tokenize(
       hasHeading = true;
       return closeFirst(code);
     }
-    if (code === PIPE) {
+    if (code === PIPE && !pipeLed) {
       hasHeading = true;
       return aliasMarker(code);
     }
@@ -259,7 +264,7 @@ function tokenize(
       return headingEscape;
     }
 
-    if (code === PIPE) {
+    if (code === PIPE && !pipeLed) {
       effects.exit("wikilinkHeading");
       return aliasMarker(code);
     }
@@ -313,7 +318,7 @@ function tokenize(
   }
 
   function headingEscape(code: Code): State | undefined {
-    if (code === PIPE) {
+    if (code === PIPE && !pipeLed) {
       effects.exit("wikilinkHeading");
       return aliasMarker(code);
     }
