@@ -164,9 +164,13 @@ const UNESCAPE = /\\(#)/g;
 function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
   const embedded = raw.startsWith("!");
   const inner = raw.slice(embedded ? 3 : 2, -2);
+  // A body opening with `|` holds no alias: no `|` splits it, while a `#` still opens the
+  // heading, which runs to the closer (`[[||b]]` links to `||b`, `[[|a#b|c]]` to `|a` under
+  // `b|c`; recorded, 1.15.0).
+  const pipeLed = inner.startsWith("|");
   let split = -1;
   for (let i = 0; i < inner.length; i++) {
-    if (inner[i] === "#" || (inner[i] === "|" && i > 0)) {
+    if (inner[i] === "#" || (inner[i] === "|" && !pipeLed)) {
       split = i;
       break;
     }
@@ -177,7 +181,7 @@ function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
     node.path = inner.slice(0, split);
     if (inner[split] === "#") {
       parts.heading = true;
-      const pipe = inner.indexOf("|", split + 1);
+      const pipe = pipeLed ? -1 : inner.indexOf("|", split + 1);
       node.heading = inner.slice(split + 1, pipe === -1 ? undefined : pipe);
       if (pipe !== -1) {
         parts.alias = true;
@@ -198,7 +202,9 @@ function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
   const order = (["path", "heading", "alias"] as const).filter((k) => parts[k]);
   const first = order[0];
   const last = order[order.length - 1];
-  if (first) node[first] = node[first].trimStart();
+  // Only the path opens the body: with none, the heading keeps its leading whitespace
+  // (`[[# h]]` links to the heading ` h`; recorded, 1.15.0).
+  if (first === "path") node[first] = node[first].trimStart();
   if (last) node[last] = node[last].trimEnd();
   const written = node.path;
   const writtenHeading = node.heading;
@@ -230,7 +236,17 @@ function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
     ? node.path
     : parts.alias
       ? node.alias
-      : [written, ...writtenHeading.split("#")].filter(Boolean).join(" > ");
+      : // With no path the heading's leading whitespace, which it keeps, is not displayed:
+        // `[[#⇥blk\]]` displays `blk\` (recorded, 1.15.0).
+        [
+          written,
+          ...(written === ""
+            ? writtenHeading.trimStart()
+            : writtenHeading
+          ).split("#"),
+        ]
+          .filter(Boolean)
+          .join(" > ");
   return {
     type: "wikilink",
     value,

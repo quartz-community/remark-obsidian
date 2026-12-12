@@ -7950,3 +7950,43 @@ describe("strict: a tag before attention opening with a literal web address", ()
     }
   });
 });
+
+describe("wikilinks: a leading `|` and a heading with no path", () => {
+  // Recorded on 1.15.0 (the nightly `pool` sweep, 2026-12-12).
+  const parts = (md: string, preset: "legacy" | "strict") => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset });
+    const out: string[][] = [];
+    visit(
+      processor.runSync(processor.parse(md), md),
+      "wikilink",
+      (node: any) => {
+        out.push([node.path, node.heading, node.alias, node.value]);
+      },
+    );
+    return out;
+  };
+
+  for (const preset of ["legacy", "strict"] as const) {
+    it(`a body opening with \`|\` holds no alias (${preset})`, () => {
+      expect(parts("[[||b]]\n", preset)).toEqual([["||b", "", "", "||b"]]);
+      expect(parts("[[ ||b]]\n", preset)).toEqual([["||b", "", "", "||b"]]);
+      expect(parts("[[|a#b|c]]\n", preset)).toEqual([
+        ["|a", "b|c", "", "|a > b|c"],
+      ]);
+      // Controls: one leading `|`, and a `|` after a path.
+      expect(parts("[[|b]]\n", preset)).toEqual([["|b", "", "", "|b"]]);
+      expect(parts("[[a||b]]\n", preset)).toEqual([["a", "", "|b", "|b"]]);
+    });
+
+    it(`a heading with no path keeps its leading whitespace (${preset})`, () => {
+      expect(parts("[[# h]]\n", preset)).toEqual([["", " h", "", "h"]]);
+      expect(parts("[[#  h  |a]]\n", preset)).toEqual([["", "  h", "a", "a"]]);
+      expect(parts("[[#\th\\]]\n", preset)).toEqual([["", "\th", "", "h\\"]]);
+      // Control: after a path the heading's whitespace was always kept.
+      expect(parts("[[a# h]]\n", preset)).toEqual([["a", " h", "", "a >  h"]]);
+    });
+  }
+});
