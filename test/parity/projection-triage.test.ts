@@ -28,7 +28,8 @@ import type { GoldenCase } from "./types.js";
  * an undefined reference renders the text between its brackets; `[^]` and a pair holding a
  * bracket open no label; display math swallows a highlight's line ending; `metadataCache`
  * indexes an empty `^[]` inside `%%`. Left out: six
- * self-embeds (out of scope, as `fuzz/sweep.ts` skips them).
+ * self-embeds (out of scope; `fuzz/sweep.ts` sets aside those that agree once the embed names
+ * another note).
  *
  * 327 more (`triage/nightly-2026-12/*`) came from every disagreement the nightly runs reported
  * from 2026-10-28 to 2026-12-10, re-checked on `main` (33 of 59 still differed), their full seeds
