@@ -2710,7 +2710,17 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         value[match.index - 1] === "]" &&
         !afterWikilink
       ) {
-        const opener = value.lastIndexOf("[", match.index - 2);
+        // The `[` that `]` closes, matched by depth: a stray `]` closes nothing, and the `[^x]` after
+        // it is a reference (`%%[l](u)` / `]` / `]][^1]%%` indexes `1`; recorded, 1.15.0; the probe
+        // sweep, 2026-12-12).
+        let opener = -1;
+        for (let depth = 0, back = match.index - 1; back >= 0; back--) {
+          if (value[back] === "]") depth += 1;
+          else if (value[back] === "[" && --depth === 0) {
+            opener = back;
+            break;
+          }
+        }
         // Unless that pair is a reference's second half: `%%[x][][^1]: x%%` indexes `1`
         // (recorded, 1.15.0; the probe sweep, 2026-12-12), as `[x][][^1]` does outside one.
         // Nor an inline note's: `%%^[n][^1]: x%%` indexes `1` too (recorded, 1.15.0; the probe
