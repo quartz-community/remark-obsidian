@@ -3227,7 +3227,17 @@ const decodeEscapes = (value: string): string =>
   value.replace(/\\([!-/:-@[-`{-~])/gu, "$1");
 
 function stripLabelBlockIds(tree: Root, source: string): void {
+  // Nothing inside a link's text, where brackets are content: `[[\` / `·^blk]](u)` keeps `^blk`
+  // (recorded, 1.15.0; the probe sweep, 2026-12-12), as `[[x]^blk](u)` does.
+  const inLabel = new WeakSet<Node>();
+  visit(tree, (node: Node) => {
+    if (node.type !== "link" && node.type !== "linkReference") return;
+    visit(node, (inner: Node) => {
+      if (inner !== node) inLabel.add(inner);
+    });
+  });
   visit(tree, "text", (node: Node) => {
+    if (inLabel.has(node)) return;
     const text = node as ValueNode;
     const from = text.position?.start?.offset;
     const to = text.position?.end?.offset;
@@ -3252,6 +3262,12 @@ function stripLabelBlockIds(tree: Root, source: string): void {
   // differential fuzz and the nightly sweeps, 2026-12-11). A run of texts and breaks is read as
   // one text, each line ending as a space.
   visit(tree, (host: Node) => {
+    if (
+      host.type === "link" ||
+      host.type === "linkReference" ||
+      inLabel.has(host)
+    )
+      return;
     const siblings = (host as { children?: Node[] }).children;
     if (!siblings) return;
     let run: {
