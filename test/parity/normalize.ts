@@ -458,6 +458,11 @@ function renderReferences(tree: Root, source: string): Root {
       linkFrom !== undefined &&
       (linkFrom === from ||
         (linkFrom === from - 1 && source[linkFrom] === "<"));
+    // A text still spelled with its backslash escapes was never decoded, as remark-parse 8 leaves
+    // an image reference nothing defines: `![foo\[bar]` shows `![foo[bar]` (recorded, 1.15.0; the
+    // nightly `pool` sweep, 2026-12-12). A decoded text has lost them, so it never equals its spelling.
+    if (!literal && text.value === spelled && /\\[!-/:-@[-`{-~]/u.test(spelled))
+      text.value = decodeEscapes(spelled);
     if (!literal) text.value = rendersAs(text.value, spelled);
   });
   return tree;
