@@ -190,6 +190,11 @@ function opensAttentionBare(link: Link, text: string): boolean {
   }
   const end = text.at(-1)!;
   if (!/[a-z\d/]/iu.test(end)) return false;
+  // Never inside a link's text, where GFM forms no literal: `[*<https://e.test>*, l](u)` came back
+  // `[*https://e.test*, l](u)`, emphasis of text (the nightly invariants, seed 11489260).
+  for (let up = parentOf.get(link); up; up = parentOf.get(up)) {
+    if (up.type === "link" || up.type === "linkReference") return false;
+  }
   // Opens attention: the first child at every level up to the outermost.
   let node: Node = link;
   let opens = false;
