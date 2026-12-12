@@ -210,11 +210,10 @@ function calloutHeading(tree: Node): boolean {
   const walk = (node: Node): void => {
     if (found) return;
     const children = (node as { children?: Node[] }).children ?? [];
-    if (
-      node.type === "callout" &&
-      ((node as { title?: string }).title ?? "") !== ""
-    ) {
-      const body = children.filter((child) => child.type !== "calloutTitle");
+    if (node.type === "callout" && hasTitleLine(node)) {
+      const body = children.filter(
+        (child) => child.type !== "calloutTitle" && child.type !== "comment",
+      );
       if (body[0]?.type === "heading") found = true;
     }
     for (const child of children) walk(child);
@@ -249,17 +248,29 @@ function headingNamesCutShort(
   return differs;
 }
 
+/**
+ * Whether a callout has a title line, written or not empty: `> [!note] %%` keeps its title line
+ * though the comment leaves the title empty, and the defect below slices it the same
+ * (`- [ ] > [!note] %%` / `> [[a|]]··` / `> =` names `a|]]`; the probe sweep, 2026-12-12).
+ */
+function hasTitleLine(node: Node): boolean {
+  return (
+    ((node as { title?: string }).title ?? "") !== "" ||
+    ((node as { children?: Node[] }).children ?? []).some(
+      (child) => child.type === "calloutTitle",
+    )
+  );
+}
+
 function taskCalloutHeading(tree: Node): boolean {
   let found = false;
   const walk = (node: Node, inTask: boolean): void => {
     if (found) return;
     const children = (node as { children?: Node[] }).children ?? [];
-    if (
-      node.type === "callout" &&
-      inTask &&
-      ((node as { title?: string }).title ?? "") !== ""
-    ) {
-      const body = children.filter((child) => child.type !== "calloutTitle");
+    if (node.type === "callout" && inTask && hasTitleLine(node)) {
+      const body = children.filter(
+        (child) => child.type !== "calloutTitle" && child.type !== "comment",
+      );
       // Or through the quotes opening the body: `> [!note]+ T` / `> > **strong**` / `> > ===`
       // in a task names the heading `rong**` (the nightly `structure` sweep, 2026-12-12).
       let first: Node | undefined = body[0];
