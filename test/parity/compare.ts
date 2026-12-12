@@ -295,12 +295,61 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
       const open =
         /<!--(?![\s\S]*-->)/u.test(value) ||
         /<(script|style|textarea|title)\b(?![\s\S]*<\/\1\s*>)/iu.test(value) ||
-        (/<a\b[^>]*>/iu.test(value) &&
-          !/<\/a\s*>/iu.test(value + source.slice(end)));
+        // After the last opener: `</a>` / `<a>` holds a closer only before it (the probe sweep).
+        anchorLeftOpen(value, source.slice(end));
       if (open && source.slice(end).trim() !== "") found = true;
     }
     for (const child of (node as { children?: Node[] }).children ?? [])
       walk(child);
+  };
+  walk(tree);
+  return found;
+}
+
+/** Whether the last raw `<a>` in `value` is closed nowhere after it, in `value` or `rest`. */
+function anchorLeftOpen(value: string, rest: string): boolean {
+  let last = -1;
+  for (const match of value.matchAll(/<a\b[^>]*>/giu)) last = match.index;
+  return last !== -1 && !/<\/a\s*>/iu.test(value.slice(last) + rest);
+}
+
+/** Formatting elements, which the browser re-opens when a tag closes them out of order. */
+const FORMATTING_TAG =
+  /<(\/?)(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)\b[^>]*>/giu;
+
+/**
+ * Whether a raw formatting tag crosses an emphasis boundary: opened inside `*…*` and closed
+ * after it, or the reverse. The browser's adoption agency then splits the emphasis and re-opens
+ * it around the tag, which adds empty `em` and `strong` elements (`*<b>*e*</b>` / `_u_` / `]*`
+ * reports `em:` twice; recorded, 1.15.0; the probe sweep, 2026-12-12). That is HTML parsing, so
+ * the emphasis projection is set aside for such a note.
+ */
+function misnestedFormatting(tree: Node): boolean {
+  let found = false;
+  const walk = (node: Node): void => {
+    if (found) return;
+    const children = (node as { children?: Node[] }).children ?? [];
+    if (
+      node.type === "emphasis" ||
+      node.type === "strong" ||
+      node.type === "delete" ||
+      node.type === "highlight"
+    ) {
+      const open: string[] = [];
+      for (const child of children) {
+        if (child.type !== "html") continue;
+        for (const match of String(
+          (child as { value?: string }).value ?? "",
+        ).matchAll(FORMATTING_TAG)) {
+          const name = match[2]!.toLowerCase();
+          if (match[1] === "") open.push(name);
+          else if (open[open.length - 1] === name) open.pop();
+          else found = true;
+        }
+      }
+      if (open.length > 0) found = true;
+    }
+    for (const child of children) walk(child);
   };
   walk(tree);
   return found;
@@ -342,6 +391,9 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
         applyTextTransform(golden.markdown),
       );
       if (rawHtmlOpen) divergences = [];
+      if (misnestedFormatting(tree)) {
+        divergences = divergences.filter((d) => d.key !== "emphasis");
+      }
       // An image reference with empty alt text renders its alt as the string `null`: `![][x]`
       // shows `![null][x]`, `![][` shows `![null]` (recorded, 1.15.0; the nightly `pool` sweep,
       // 2026-12-11). Obsidian's defect, so the rendered text is set aside for such a note.

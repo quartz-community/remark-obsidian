@@ -165,7 +165,11 @@ function textOf(
         before.text += raw;
         for (let index = 0; index < raw.length; index++)
           before.escaped.push(flags[index] ?? false);
-        out += LINE_OPENERS.has(child) ? value.trimStart() : value;
+        // remark-parse 8 has taken the spaces and tabs; the renderer drops what is left before a
+        // space: `==\*··` / `&nbsp; **s**==` reports `*\n s` (recorded, 1.15.0; the probe sweep).
+        out += LINE_OPENERS.has(child)
+          ? value.replace(/^[^\S \t\r\n]+/u, "")
+          : value;
         // Whitespace alone after display math leaves it in force for a line ending next, when it
         // is written as whitespace (`$$x$$&nbsp;··` / `b` keeps its space, as in `mdastText`).
         if (
@@ -205,11 +209,13 @@ function textOf(
       }
       case "wikilink": {
         const link = child as WikilinkNode;
+        // `??`, as in `mdastText`: a written empty alias renders as nothing, `==[[a|]] [x]==`
+        // reports ` [x]` (recorded, 1.15.0; the probe sweep, 2026-12-12).
         out += link.embedded
           ? embedDisplay(link, source)
-          : link.value ||
-            link.alias ||
-            [link.path, link.heading].filter(Boolean).join(" > ");
+          : (link.value ??
+            link.alias ??
+            [link.path, link.heading].filter(Boolean).join(" > "));
         return;
       }
       case "tag":
@@ -2958,12 +2964,18 @@ function spelledFree(
   match: RegExpExecArray,
   source: string | undefined,
 ): boolean {
-  if (match[0][0] === "^") return true;
   const from = node.position?.start?.offset;
   const to = node.position?.end?.offset;
   if (source === undefined || from === undefined || to === undefined)
     return true;
-  return source.slice(from, to).endsWith(match[0]);
+  const spelled = source.slice(from, to);
+  if (!spelled.endsWith(match[0])) return false;
+  // Nor is an escaped caret an identifier: `*a` / `\^blk*` keeps `^blk`, though the text it
+  // leaves opens with the caret (recorded, 1.15.0; the probe sweep, 2026-12-12).
+  let slashes = 0;
+  const caret = spelled.length - match[0].length + match[0].indexOf("^");
+  while (spelled[caret - 1 - slashes] === "\\") slashes += 1;
+  return slashes % 2 === 0;
 }
 
 /**
@@ -3136,6 +3148,9 @@ function stripBlockIds(tree: Root, source: string): Root {
         // content, so dropping the block here cost six cases on `sections`.
         host.chain.length === 0 &&
         ONLY_BLOCK_ID.test(value) &&
+        // Not an escaped caret: `\^blk` alone is a paragraph holding `^blk` (recorded, 1.15.0;
+        // the probe sweep, 2026-12-12).
+        source[pointOf(last, "start") ?? -1] !== "\\" &&
         (child as { position?: { start?: { column?: number } } }).position
           ?.start?.column === 1 &&
         // Obsidian starts an indented paragraph at its line (` ^blk` is `paragraph@0:0`),
