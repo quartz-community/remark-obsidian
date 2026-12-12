@@ -285,8 +285,17 @@ function taskCalloutHeading(tree: Node): boolean {
  */
 function unclosedRawHtml(tree: Node, source: string): boolean {
   let found = false;
-  const walk = (node: Node): void => {
+  const walk = (node: Node, inNote = false): void => {
     if (found) return;
+    // A raw anchor inside an inline note nests in the note's own anchor, which the browser
+    // repairs: a task after it can read unchecked (`***word****$$a$$*⇥![a *b*](<a b.png>)···` /
+    // `- [X] a ^[<a href="u">x</a>]`; recorded, 1.15.0; the nightly `wide` sweep, 2026-12-12).
+    if (
+      inNote &&
+      node.type === "html" &&
+      /<a\b/iu.test(String((node as { value?: string }).value ?? ""))
+    )
+      found = true;
     if (node.type === "html") {
       const value = String((node as { value?: string }).value ?? "");
       const end = node.position?.end?.offset ?? source.length;
@@ -338,7 +347,7 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
       if (html && less) found = true;
     }
     for (const child of (node as { children?: Node[] }).children ?? [])
-      walk(child);
+      walk(child, inNote || node.type === "footnote");
   };
   walk(tree);
   return found;
