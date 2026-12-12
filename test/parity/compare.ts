@@ -299,6 +299,22 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
         anchorLeftOpen(value, source.slice(end));
       if (open && source.slice(end).trim() !== "") found = true;
     }
+    // A link label holding raw HTML hands its text to the browser as markup, a literal `<`
+    // included, which then opens a tag: `[&lt;x#t<!-- h -->](u)` and
+    // `[<!-- h --> <https://e.test/q> x](u)` render an empty paragraph (recorded, 1.15.0; the
+    // probe sweep, 2026-12-12).
+    if (node.type === "link" || node.type === "linkReference") {
+      const label = (node as { children?: Node[] }).children ?? [];
+      if (
+        label.some((child) => child.type === "html") &&
+        label.some(
+          (child) =>
+            child.type === "text" &&
+            String((child as { value?: string }).value ?? "").includes("<"),
+        )
+      )
+        found = true;
+    }
     for (const child of (node as { children?: Node[] }).children ?? [])
       walk(child);
   };
