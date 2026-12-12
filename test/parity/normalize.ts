@@ -2560,6 +2560,12 @@ function wikilinkRanges(value: string): [number, number][] {
     }
     const close = value.indexOf("]]", at + 2);
     if (close === -1) break;
+    // Within its line: `[[^1]: x··` / `[x][]](u)` holds no wikilink, and `1` is indexed (recorded,
+    // 1.15.0; the probe sweep, 2026-12-12).
+    if (/[\r\n]/u.test(value.slice(at, close))) {
+      at += 2;
+      continue;
+    }
     spans.push([at, close + 2]);
     at = close + 2;
   }
@@ -3319,6 +3325,13 @@ function stripBlockIds(tree: Root, source: string): Root {
         // Nor with whitespace after it, which keeps it text as for a longer paragraph: `^blk ⇥`
         // alone is a paragraph holding `^blk` (recorded, 1.15.0; the probe sweep, 2026-12-12).
         !/[ \t]/u.test(source[(pointOf(child, "end") ?? 0) - 1] ?? "") &&
+        // Nor with anything spelled after it: `^blk&#9;` alone is a paragraph too (the probe sweep).
+        ONLY_BLOCK_ID.test(
+          source.slice(
+            pointOf(last, "start") ?? 0,
+            pointOf(child, "end") ?? source.length,
+          ),
+        ) &&
         (child as { position?: { start?: { column?: number } } }).position
           ?.start?.column === 1 &&
         // Obsidian starts an indented paragraph at its line (` ^blk` is `paragraph@0:0`),
