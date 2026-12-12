@@ -1589,6 +1589,8 @@ export function mdastText(
       // walked, which keeps every other construct inside the highlight -- a
       // wikilink, math, a bare reference -- handled exactly as it is elsewhere.
       case "highlight": {
+        // An element, which stands between display math and a line ending inside it (below).
+        parts.push("");
         const mark = parts.length;
         for (const child of (node as unknown as { children: Node[] })
           .children) {
@@ -1685,6 +1687,15 @@ export function mdastText(
     const children = (node as { children?: Node[] }).children;
     const inner = phrasing || PHRASING_HOSTS.has(node.type);
     const label = inLabel || LABEL_HOSTS.has(node.type);
+    // An emphasis-like element opening stands between display math before it and a line ending
+    // inside it: `1. $$x$$ *` / `<b>*e*</b>` reads `⟨math⟩ e*` (recorded, 1.15.0; the probe sweep,
+    // 2026-12-12).
+    if (
+      node.type === "emphasis" ||
+      node.type === "strong" ||
+      node.type === "delete"
+    )
+      parts.push("");
     if (children) {
       for (const child of children) {
         walk(child, inner, label);
