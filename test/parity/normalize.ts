@@ -3356,9 +3356,14 @@ function stripLabelBlockIds(tree: Root, source: string): void {
           child.type === "inlineMath" ||
           child.type === "inlineCode" ||
           // And a tag: `[x #t ^blk] y` renders `[x #t ] y`, over lines too (the probe sweep).
-          child.type === "tag")
+          child.type === "tag" ||
+          // And inline HTML: `| [link\](u) \ <br>  \[^1] | c |` renders `[]` there and registers
+          // `1` (recorded, 1.15.0; the nightly grammar sweep, 2026-12-12).
+          child.type === "html")
       ) {
-        joined += slice;
+        // The caret straight after HTML is free, as after whitespace: `[x <br>^blk] y` renders
+        // `[x ] y` (recorded, 1.15.0).
+        joined += child.type === "html" ? `${slice} ` : slice;
         continue;
       }
       // A text spelled other than it reads, a reference's, still carries the pair on, though
