@@ -299,21 +299,43 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
         anchorLeftOpen(value, source.slice(end));
       if (open && source.slice(end).trim() !== "") found = true;
     }
-    // A link label holding raw HTML hands its text to the browser as markup, a literal `<`
-    // included, which then opens a tag: `[&lt;x#t<!-- h -->](u)` and
-    // `[<!-- h --> <https://e.test/q> x](u)` render an empty paragraph (recorded, 1.15.0; the
-    // probe sweep, 2026-12-12).
-    if (node.type === "link" || node.type === "linkReference") {
-      const label = (node as { children?: Node[] }).children ?? [];
-      if (
-        label.some((child) => child.type === "html") &&
-        label.some(
-          (child) =>
-            child.type === "text" &&
-            String((child as { value?: string }).value ?? "").includes("<"),
+    // Inline content holding raw HTML hands its text to the browser as markup, a literal `<`
+    // included, which then opens a tag: `[&lt;x#t<!-- h -->](u)`, `~~\\<a> x <!-- h -->~~` and a
+    // bare `\\<a> x <!-- h -->` render an empty paragraph (recorded, 1.15.0; the probe sweep,
+    // 2026-12-12). HTML parsing, so only the cache's facts are compared for such a note.
+    // So does a tight list item, whose paragraphs are not wrapped: `- \\<a> x` / `··<!-- h -->`
+    // renders an empty list, where the loose one and a quote render the text.
+    const tightItem =
+      node.type === "listItem" &&
+      (node as { spread?: boolean | null }).spread !== true &&
+      ((node as { children?: Node[] }).children ?? []).some(
+        (child) => child.type === "html",
+      );
+    if (
+      node.type === "paragraph" ||
+      node.type === "heading" ||
+      node.type === "tableCell" ||
+      node.type === "calloutTitle" ||
+      tightItem
+    ) {
+      let html = false;
+      let less = false;
+      const inline = (child: Node): void => {
+        if (child.type === "html") html = true;
+        if (
+          child.type === "text" &&
+          /<[A-Za-z!/?]/u.test(
+            String((child as { value?: string }).value ?? ""),
+          )
         )
-      )
-        found = true;
+          less = true;
+        for (const grandchild of (child as { children?: Node[] }).children ??
+          [])
+          inline(grandchild);
+      };
+      for (const child of (node as { children?: Node[] }).children ?? [])
+        inline(child);
+      if (html && less) found = true;
     }
     for (const child of (node as { children?: Node[] }).children ?? [])
       walk(child);
