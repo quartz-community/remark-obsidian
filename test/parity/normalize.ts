@@ -2554,7 +2554,13 @@ function wikilinkRanges(value: string): [number, number][] {
   while ((at = value.indexOf("[[", at)) !== -1) {
     // Straight after a bracket pair it is no wikilink: `%%[t][[^a]]%%` indexes `a` (recorded,
     // 1.15.0; the nightly `pool` sweep, 2026-12-11), as `a [x][[w]] b` holds no link.
-    if (at > 0 && value[at - 1] === "]") {
+    // Unless that `]` closes a wikilink or embed: `%%![[i.png]][[#h]][^1]%%` indexes `1`
+    // (recorded, 1.15.0; the probe sweep, 2026-12-12).
+    if (
+      at > 0 &&
+      value[at - 1] === "]" &&
+      spans[spans.length - 1]?.[1] !== at
+    ) {
       at += 1;
       continue;
     }
