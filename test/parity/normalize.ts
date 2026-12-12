@@ -1641,7 +1641,12 @@ export function mdastText(
         // Undefined only. `[^1](u)` with a `[^1]:` definition parses differently --
         // a real `footnoteReference` followed by the literal `(u)` -- and never
         // reaches here.
-        if (footnoteOnlyLabel(node, source)) return;
+        // Still an element, which stands between display math and a later line ending:
+        // `$$ $$` / `[^a](u)` / `&copy` reads `⟨math⟩ ©` (recorded, 1.15.0; the probe sweep).
+        if (footnoteOnlyLabel(node, source)) {
+          parts.push("");
+          return;
+        }
         if (
           only &&
           only.type === "text" &&
@@ -1684,6 +1689,9 @@ export function mdastText(
         parts[parts.length - 1] = "\u27e8math\u27e9";
       }
     }
+    // A link is an element even with nothing in it: `$$x$$ [](u)` / `b` reads `⟨math⟩ b`
+    // (recorded, 1.15.0; the probe sweep, 2026-12-12).
+    if (node.type === "link") parts.push("");
     if (!phrasing && BLOCK_TYPES.has(node.type)) parts.push(BLOCK_GAP);
   };
 
