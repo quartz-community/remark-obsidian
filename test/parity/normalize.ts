@@ -409,16 +409,14 @@ function imageReferenceSpelling(
  * A reference's `][label]` as the renderer shows it. Sliced from the source, a label over lines
  * keeps their container prefixes, which the reader strips: `>` / `·![[*em` / `*]][link` /
  * `>·····link](u)` reads `…][link link](u)` (recorded, 1.15.0; the nightly `structure` sweep,
- * 2026-12-12). remark-parse 8's `label` is the label as read.
+ * 2026-12-12). Only the quote markers go, read off the source, not remark-parse 8's `label`,
+ * which is decoded: `[foo][ref\[` / `]` keeps its backslash (the nightly `pool` sweep). A `>`
+ * opening a label's later line is always a prefix, since no quote starts inside a label.
  */
 function labelAsRead(node: Node, tail: string): string {
-  const { label, referenceType } = node as unknown as {
-    label?: string | null;
-    referenceType?: string;
-  };
-  if (referenceType !== "full" || label == null || !/[\r\n]/u.test(tail))
-    return tail;
-  return `][${label}]`;
+  const { referenceType } = node as unknown as { referenceType?: string };
+  if (referenceType !== "full" || !/[\r\n]/u.test(tail)) return tail;
+  return tail.replace(/([\r\n])[ \t]*(?:>[ \t]?)+/gu, "$1");
 }
 
 /**
