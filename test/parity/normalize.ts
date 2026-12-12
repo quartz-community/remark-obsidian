@@ -1270,6 +1270,11 @@ export function mdastText(
         // renders `[s ][w]]` (recorded, 1.15.0; the probe sweep, 2026-12-12).
         text += "x";
         escaped.push(false);
+      } else if (child.type === "inlineCode" || child.type === "inlineMath") {
+        // And code and math, whose brackets are their own: `[**s** \`c\`` / `][[#h]]](u)` renders
+        // `[s c ][#h]]](u)` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+        text += "x";
+        escaped.push(false);
       } else {
         text = "";
         escaped = [];
