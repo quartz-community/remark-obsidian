@@ -2750,10 +2750,8 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // Nor inside a bare web address, which takes it: `%%https://e.test/p]([^1]%%` and
       // `%%www.e.test/[^1]%%` index nothing (recorded, 1.15.0; the nightly `structure` sweep,
       // 2026-12-11).
-      if (
-        match[1] !== undefined &&
-        /(?:https?:\/\/|www\.)\S*$/iu.test(value.slice(0, match.index))
-      )
+      // An empty inline note too: `%%` / `https://e.test/p^[]` indexes nothing (the probe sweep).
+      if (/(?:https?:\/\/|www\.)\S*$/iu.test(value.slice(0, match.index)))
         continue;
       const formulas = inFormulas.get(match[0]) ?? 0;
       if (formulas > 0) {
@@ -3206,9 +3204,15 @@ function stripLabelBlockIds(tree: Root, source: string): void {
     // whitespace does (`[[a|b\]]]([\[^1]](u)` renders `]([[]](u)` and registers `1`); only
     // where the value is that source with its escapes decoded.
     const slice = source.slice(from, to);
-    if (decodeEscapes(slice) !== text.value) return;
+    // References decoded too, as the run below reads them: `&#1 [ ^blk]` renders `\u0001 [ ]`
+    // (recorded, 1.15.0; the probe sweep, 2026-12-12).
+    const read = [
+      decodeEscapes,
+      (spelled: string) => decodeHtml(decodeEscapes(spelled)),
+    ].find((reads) => reads(slice) === text.value);
+    if (read === undefined) return;
     const stripped = slice.replace(LABEL_BLOCK_ID, "[$1]");
-    if (stripped !== slice) text.value = decodeEscapes(stripped);
+    if (stripped !== slice) text.value = read(stripped);
   });
   // Across line endings, which split the text at each `break`: `[x` / `^blk] y` renders
   // `[x ] y`, `[!` / `\[^a]x` renders `[! []x` and `[a` / `b` / `^x] y` renders `[a b ] y`, while
