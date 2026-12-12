@@ -321,6 +321,10 @@ const PHRASING_HOSTS = new Set([
   "calloutTitle",
 ]);
 
+/** An inline link's destination, as the comment scan reads one straight after a label. */
+const LINK_DESTINATION =
+  /^\((?:<[^<>\n]*>|[^\s()]*)(?:\s+(?:"[^"]*"|'[^']*'))?\)/u;
+
 /** Past every offset in a note: where what an inline note's body references is numbered. */
 const NOTE_BODY_RANK = 1e12;
 
@@ -2834,14 +2838,27 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         )
           continue;
       }
+      // A label holding `[` whose pair closes one bracket later, before a destination, is a link's
+      // text, and an empty note in it is indexed: `%%[^[]](u)%%` reports `""` where `%%[^[]]%%`
+      // reports nothing (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+      {
+        const after = match.index + match[0].length;
+        if (
+          match[1] !== undefined &&
+          value[after] === "]" &&
+          LINK_DESTINATION.test(value.slice(after + 1))
+        ) {
+          const text = value.slice(match.index + 1, after + 1);
+          for (const _ of text.matchAll(/(?<!\\)\^\[\]/gu)) footnotes.push("");
+          continue;
+        }
+      }
       // Nor one an inline link's destination follows, which makes it a link: `%%[^1](u)%%` and
       // `%%[^1](<u>)%%` index nothing, `%%[^1] (u)%%` and `%%[^1](u%%` index `1` (recorded,
       // 1.15.0; the probe sweep, 2026-12-12).
       if (
         match[1] !== undefined &&
-        /^\((?:<[^<>\n]*>|[^\s()]*)(?:\s+(?:"[^"]*"|'[^']*'))?\)/u.test(
-          value.slice(match.index + match[0].length),
-        )
+        LINK_DESTINATION.test(value.slice(match.index + match[0].length))
       )
         continue;
       // Nor inside a bare web address, which takes it: `%%https://e.test/p]([^1]%%` and
