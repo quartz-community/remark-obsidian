@@ -2,6 +2,7 @@ import { compareCase } from "../compare.js";
 import type { GoldenCase } from "../types.js";
 import { GENERATORS } from "./mutate.js";
 import { recordBatch } from "./record.js";
+import { asNoteFile, nameAnotherNote, SELF_EMBED } from "./self-embed.js";
 import { shrinkAll } from "./shrink.js";
 
 /**
@@ -50,34 +51,28 @@ process.stderr.write(
   `recording ${generatorName} seeds ${from}..${from + count - 1}\n`,
 );
 
-/**
- * A lone UTF-16 surrogate, which no note file can hold: notes are UTF-8, so Obsidian would write
- * U+FFFD in its place. Character-level mutations make them (`pool` splits an emoji's pair), and one
- * in a batch made chromedriver refuse the whole recording ("missing command parameters"), failing
- * the nightly `pool` sweep twice. Such a document is skipped, as a self-embed is.
- */
-const LONE_SURROGATE =
-  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
-
-const documents = seeds.map((seed) => ({
-  id: `${prefix}/${seed}`,
-  markdown: generator(seed),
-}));
-const recordable = documents.filter(
-  (document) => !LONE_SURROGATE.test(document.markdown),
+const documents = seeds.map((seed) => {
+  const generated = generator(seed);
+  const markdown = asNoteFile(generated);
+  return {
+    id: `${prefix}/${seed}`,
+    markdown,
+    rewritten: markdown !== generated,
+  };
+});
+const rewritten = documents.filter((document) => document.rewritten).length;
+// A self-embedding document goes in twice: as written, and with its embeds naming a missing note
+// (`self-embed.ts`).
+const OTHER = "/other-note";
+const recordable = documents.flatMap(({ id, markdown }) =>
+  SELF_EMBED.test(markdown)
+    ? [
+        { id, markdown },
+        { id: id + OTHER, markdown: nameAnotherNote(markdown) },
+      ]
+    : [{ id, markdown }],
 );
-const unwritable = documents.length - recordable.length;
 const { cases, mathTex } = recordBatch(recordable);
-
-/**
- * An embed with no target -- `![[ ]]`, `![[#heading]]` -- embeds the note into itself, and
- * Obsidian then renders the note's tags, math and tasks once per level of the recursion (six in
- * every recorded case). That is vault resolution, outside this package, and `fuzz/embed/64` is
- * triaged `out-of-scope` for it; on 2026-10-28 it was 6 of the 19 causes a sweep reported.
- */
-// A Markdown image of a heading in the same note embeds it too: `![word](#h)` rendered its
-// formula six times (the nightly `wide` sweep, 2026-12-11).
-const SELF_EMBED = /!\[\[\s*(?:#[^\]]*)?\]\]|!\[[^\]]*\]\(\s*<?#/u;
 
 const failures = new Map<string, string>();
 let crashes = 0;
@@ -85,26 +80,40 @@ let selfEmbeds = 0;
 for (const seed of seeds) {
   const golden = cases[`${prefix}/${seed}`] as GoldenCase | undefined;
   if (!golden) continue;
-  if (SELF_EMBED.test(golden.markdown)) {
-    selfEmbeds += 1;
-    continue;
-  }
-  const result = compareCase(golden, mathTex);
+  let result = compareCase(golden, mathTex);
   if (result.matched) continue;
+  let markdown = golden.markdown;
+  const other = cases[`${prefix}/${seed}${OTHER}`] as GoldenCase | undefined;
+  if (other) {
+    // The recursion's own answer is set aside only where naming another note agrees; a document
+    // that differs either way is reported with its embeds naming the missing note, so shrinking
+    // never meets the recursion.
+    result = compareCase(other, mathTex);
+    if (result.matched) {
+      selfEmbeds += 1;
+      continue;
+    }
+    markdown = other.markdown;
+  }
   if (result.crash) crashes += 1;
-  failures.set(String(seed), golden.markdown);
+  failures.set(String(seed), markdown);
 }
 
+const compared = documents.length - selfEmbeds;
 process.stderr.write(
-  `${recordable.length - selfEmbeds - failures.size}/${recordable.length - selfEmbeds} agree` +
+  `${compared - failures.size}/${compared} agree` +
     (crashes > 0 ? `, ${crashes} CRASHED` : "") +
-    (selfEmbeds > 0 ? `, ${selfEmbeds} self-embedding skipped` : "") +
-    (unwritable > 0 ? `, ${unwritable} with a lone surrogate skipped` : "") +
+    (selfEmbeds > 0
+      ? `, ${selfEmbeds} self-embedding set aside (they agree once the embed names another note)`
+      : "") +
+    (rewritten > 0
+      ? `, ${rewritten} with a lone surrogate read as U+FFFD`
+      : "") +
     `\n`,
 );
 
 if (failures.size === 0) {
-  console.log(`fuzz: all ${recordable.length} seeds agree with Obsidian`);
+  console.log(`fuzz: all ${documents.length} seeds agree with Obsidian`);
   process.exit(0);
 }
 

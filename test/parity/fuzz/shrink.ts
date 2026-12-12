@@ -1,5 +1,6 @@
 import { compareCase } from "../compare.js";
 import { recordBatch } from "./record.js";
+import { SELF_EMBED } from "./self-embed.js";
 import { generate } from "./generate.js";
 
 /**
@@ -159,7 +160,10 @@ export function shrinkAll(
     for (const entry of batch) {
       if (taken.has(entry.owner)) continue;
       const golden = cases[entry.id];
-      if (!golden || compareCase(golden, mathTex).matched) continue;
+      // A reduction that embeds the note into itself fails for the recursion alone
+      // (`self-embed.ts`), so it is never kept.
+      if (!golden || SELF_EMBED.test(entry.markdown)) continue;
+      if (compareCase(golden, mathTex).matched) continue;
       current.set(entry.owner, entry.markdown);
       taken.add(entry.owner);
     }
