@@ -3032,6 +3032,15 @@ function trailingIdHost(inner: Node[]):
  */
 function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
   const taken = new WeakSet<Node>();
+  // Nodes inside a link's text, where a bracket pair is content and frees no caret:
+  // `[[x]^blk](u)` and `[*[x]^blk*](u)` keep `^blk` (recorded, 1.15.0; the probe sweep).
+  const inLabel = new WeakSet<Node>();
+  visit(tree, (node: Node) => {
+    if (node.type !== "link" && node.type !== "linkReference") return;
+    visit(node, (inner: Node) => {
+      if (inner !== node) inLabel.add(inner);
+    });
+  });
   visit(tree, (node: Node, _index, parent) => {
     const host = (parent as Node | undefined)?.type;
     if (node.type !== "text" || host === undefined) return;
@@ -3071,7 +3080,7 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
       if (
         freedByEscape(spelled) ||
         AFTER_DROPPED_OPENER.test(spelled) ||
-        AFTER_PAIR.test(spelled)
+        (AFTER_PAIR.test(spelled) && !inLabel.has(node))
       )
         match = /\^[A-Za-z0-9-]+$/u.exec(value);
     }
