@@ -3308,7 +3308,9 @@ function stripLabelBlockIds(tree: Root, source: string): void {
           // And math and code, whose brackets still count: `[x $y$ ^blk] z` and `[x \`c\` ^blk] z`
           // render `[x ⟨math⟩ ] z` and `[x c ] z`, `[x $[a]$ ^blk] z` keeps it (the probe sweep).
           child.type === "inlineMath" ||
-          child.type === "inlineCode")
+          child.type === "inlineCode" ||
+          // And a tag: `[x #t ^blk] y` renders `[x #t ] y`, over lines too (the probe sweep).
+          child.type === "tag")
       ) {
         joined += slice;
         continue;
