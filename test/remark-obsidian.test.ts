@@ -7936,4 +7936,17 @@ describe("strict: a tag before attention opening with a literal web address", ()
       expect(format(written)).toBe(written);
     }
   });
+
+  it("keeps the tag before nested attention opening with one", () => {
+    // The nightly invariants (seed 40081145): the encoder judged the outer `**` alone, followed
+    // by the inner one, and spent itself on the tag's last letter (`#ta&#x67;****…`).
+    for (const md of [
+      "[^1]: > #tag****https://e.test/p**** | #tag\n",
+      "#tag****https://e.test/p****\n",
+    ]) {
+      const written = format(md);
+      expect(tags(written)).toEqual(tags(md));
+      expect(format(written)).toBe(written);
+    }
+  });
 });
