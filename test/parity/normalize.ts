@@ -3627,7 +3627,24 @@ function indentPastContainers(
       const first = (container as { children?: Node[] }).children?.[0]?.position
         ?.start?.offset;
       if (start === undefined || first === undefined) continue;
-      let width = first - start;
+      // In columns, a tab after the marker reaching the next stop: `*⇥$$-  $$` / `···[^` reads
+      // `⟨math⟩[^`, the item's content at column 4 (recorded, 1.15.0; the nightly `pool` sweep,
+      // 2026-12-12).
+      let width = 0;
+      {
+        const lineStart =
+          Math.max(
+            source.lastIndexOf("\n", start - 1),
+            source.lastIndexOf("\r", start - 1),
+          ) + 1;
+        let column = 0;
+        for (let at = lineStart; at < first; at++) {
+          const char = source[at];
+          const next = char === "\t" ? column + 4 - (column % 4) : column + 1;
+          if (at >= start) width += next - column;
+          column = next;
+        }
+      }
       // A task's box is not part of the indent: `- [x] a $$y$$` / `····b` keeps a space (recorded,
       // 1.15.0; the `wide` differential trial, 2026-12-11).
       const box = /\[[^\]]\][ \t]+$/u.exec(source.slice(start, first));
