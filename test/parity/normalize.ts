@@ -2734,6 +2734,25 @@ const MAILTO_PREFIX = /^mailto:/iu;
 const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
 
 /**
+ * A caret straight after a label opener the renderer drops, behind a closed pair, is free: `[x][^1`
+ * renders `[x]` and registers `1`, in emphasis and highlights too, while `[x][^1 b` keeps it
+ * (recorded, 1.15.0; the probe sweep, 2026-12-12).
+ */
+/**
+ * Whether the caret of a trailing `^id` is itself escaped: an odd run of backslashes before it.
+ * `a \\\^blk` shows `\^blk`, where `a \\^blk` frees it (recorded, 1.15.0; the probe sweep).
+ */
+function caretEscaped(spelled: string): boolean {
+  const caret = spelled.search(/\^[A-Za-z0-9-]+$/u);
+  let slashes = 0;
+  while (spelled[caret - 1 - slashes] === "\\") slashes += 1;
+  return slashes % 2 === 1;
+}
+
+const AFTER_DROPPED_OPENER =
+  /(?<!\\)\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
+
+/**
  * Whether a link's label is only a footnote marker, which renders as nothing (see `mdastText`).
  * Spelled `[^`: an escaped caret is plain link text, `[\^1](u)` reads `^1` (recorded, 1.15.0; the
  * nightly `pool` sweep, 2026-12-11). A reference rendered as a link may keep no position on its
@@ -2914,7 +2933,11 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
         from === undefined || to === undefined || sourceText === undefined
           ? ""
           : sourceText.slice(from, to);
-      if (/\\[!-/:-@[-`{-~]\^[A-Za-z0-9-]+$/u.test(spelled))
+      if (
+        (/\\[!-/:-@[-`{-~]\^[A-Za-z0-9-]+$/u.test(spelled) &&
+          !caretEscaped(spelled)) ||
+        AFTER_DROPPED_OPENER.test(spelled)
+      )
         match = /\^[A-Za-z0-9-]+$/u.exec(value);
     }
     if (!match) return;
@@ -3225,7 +3248,9 @@ function stripBlockIds(tree: Root, source: string): Root {
           id &&
           from !== undefined &&
           to !== undefined &&
-          /\\[!-/:-@[-`{-~]\^[A-Za-z0-9-]+$/u.test(source.slice(from, to))
+          ((/\\[!-/:-@[-`{-~]\^[A-Za-z0-9-]+$/u.test(source.slice(from, to)) &&
+            !caretEscaped(source.slice(from, to))) ||
+            AFTER_DROPPED_OPENER.test(source.slice(from, to)))
         ) {
           (last as ValueNode).value = value.slice(0, id.index);
           continue;
