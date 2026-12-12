@@ -367,6 +367,30 @@ function misnestedFormatting(tree: Node): boolean {
   const walk = (node: Node): void => {
     if (found) return;
     const children = (node as { children?: Node[] }).children ?? [];
+    // A paragraph too, whose raw formatting tags must balance within it: an `<a>` left open in
+    // one paragraph and closed inside the next one's emphasis re-opens that emphasis
+    // (`2) \\*\\` / `a@e.test` / `<a>` then `*<a>` / `</a>*` reports `em:` twice; recorded,
+    // 1.15.0; the probe sweep, 2026-12-12).
+    if (node.type === "paragraph" || node.type === "heading") {
+      const open: string[] = [];
+      const tags = (child: Node): void => {
+        if (child.type === "html") {
+          for (const match of String(
+            (child as { value?: string }).value ?? "",
+          ).matchAll(FORMATTING_TAG)) {
+            const name = match[2]!.toLowerCase();
+            if (match[1] === "") open.push(name);
+            else if (open[open.length - 1] === name) open.pop();
+            else found = true;
+          }
+        }
+        for (const grandchild of (child as { children?: Node[] }).children ??
+          [])
+          tags(grandchild);
+      };
+      for (const child of children) tags(child);
+      if (open.length > 0) found = true;
+    }
     if (
       node.type === "emphasis" ||
       node.type === "strong" ||
