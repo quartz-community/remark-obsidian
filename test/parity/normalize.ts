@@ -2675,7 +2675,14 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         !afterWikilink
       ) {
         const opener = value.lastIndexOf("[", match.index - 2);
-        if (opener !== -1 && value[opener + 1] !== "^") continue;
+        // Unless that pair is a reference's second half: `%%[x][][^1]: x%%` indexes `1`
+        // (recorded, 1.15.0; the probe sweep, 2026-12-12), as `[x][][^1]` does outside one.
+        if (
+          opener !== -1 &&
+          value[opener + 1] !== "^" &&
+          value[opener - 1] !== "]"
+        )
+          continue;
       }
       // Nor inside a bare web address, which takes it: `%%https://e.test/p]([^1]%%` and
       // `%%www.e.test/[^1]%%` index nothing (recorded, 1.15.0; the nightly `structure` sweep,
