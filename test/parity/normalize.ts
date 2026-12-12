@@ -3051,9 +3051,13 @@ function trailingIdHost(inner: Node[]):
       // leaves the identifier in a text node whose value is ` [^1`, which the
       // whitespace-anchored pattern cannot match, so the walk stepped into the
       // emphasis behind it and found nothing to strip.
+      // Or one a bracket pair frees: `*a* [Ref][]^abc` strips `^abc` from the tail, where the
+      // walk stepped into the emphasis and found nothing (recorded, 1.15.0; the nightly `wide`
+      // sweep, 2026-12-12).
       if (
         TRAILING_BLOCK_ID.test(value) ||
         BRACKETED_BLOCK_ID.test(value) ||
+        AFTER_PAIR.test(value) ||
         !before ||
         !ID_WRAPPERS.has(before.type)
       ) {
