@@ -2035,11 +2035,16 @@ export function projectMdast(
   const noteReferences = new Map<string, number>();
   for (const root of roots) {
     visit(root, "footnote", (note: Node) => {
+      // The outermost note only; the visit below skips the ones inside it.
       visit(note, (text: Node) => {
         // A `%%` comment inside the note renders nothing, so a `[^1]` there references nothing:
         // `[^1]: - [ ] x` / blank / `^[%%[^1]%%]` renders no task (recorded, 1.15.0; the
         // differential fuzz, 2026-12-11).
         if (text.type === "comment") return SKIP;
+        // Nor in a note nested in this one, nor in the nested note on its own: `x ^[y ^[[^1]]]`
+        // and `x ^[^[[^1]]]` over `[^1]: [[a]]` render no link (recorded, 1.15.0; the probe sweep,
+        // 2026-12-12).
+        if (text.type === "footnote" && text !== note) return SKIP;
         if (text.type !== "text") return;
         const value = (text as ValueNode).value;
         const from = text.position?.start?.offset;
@@ -2061,6 +2066,7 @@ export function projectMdast(
           referenced.add(id);
         }
       });
+      return SKIP;
     });
   }
 
@@ -2377,8 +2383,10 @@ export function projectMdast(
       // the space (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-12).
       const first = (node as { children?: Node[] }).children?.[0];
       highlights.push(
+        // Whitespace on the line only: a line ending straight after the marker stays,
+        // `%<br>%%` / `==🔴` / `etxt==` reports `\netxt` (recorded, 1.15.0; the probe sweep).
         LINE_OPENERS.has(node) && first?.type === "text"
-          ? shown.trimStart()
+          ? shown.replace(/^[^\S\r\n]+/u, "")
           : shown,
       );
       return;
@@ -3283,6 +3291,9 @@ function stripBlockIds(tree: Root, source: string): Root {
         // Not an escaped caret: `\^blk` alone is a paragraph holding `^blk` (recorded, 1.15.0;
         // the probe sweep, 2026-12-12).
         source[pointOf(last, "start") ?? -1] !== "\\" &&
+        // Nor with whitespace after it, which keeps it text as for a longer paragraph: `^blk ⇥`
+        // alone is a paragraph holding `^blk` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+        !/[ \t]/u.test(source[(pointOf(child, "end") ?? 0) - 1] ?? "") &&
         (child as { position?: { start?: { column?: number } } }).position
           ?.start?.column === 1 &&
         // Obsidian starts an indented paragraph at its line (` ^blk` is `paragraph@0:0`),
