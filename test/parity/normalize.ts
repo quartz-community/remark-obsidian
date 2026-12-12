@@ -165,10 +165,8 @@ function textOf(
         before.text += raw;
         for (let index = 0; index < raw.length; index++)
           before.escaped.push(flags[index] ?? false);
-        // remark-parse 8 has taken the spaces and tabs; the renderer drops what is left before a
-        // space: `==\*··` / `&nbsp; **s**==` reports `*\n s` (recorded, 1.15.0; the probe sweep).
         out += LINE_OPENERS.has(child)
-          ? value.replace(/^[^\S \t\r\n]+/u, "")
+          ? lineOpenerShown(value, from, to, source)
           : value;
         // Whitespace alone after display math leaves it in force for a line ending next, when it
         // is written as whitespace (`$$x$$&nbsp;··` / `b` keeps its space, as in `mdastText`).
@@ -2942,6 +2940,40 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
   return taken;
 }
 
+/**
+ * A highlight's text opening a continuation line, as the renderer shows it: the whitespace written
+ * there goes, then one more whitespace character a reference spelled. `==a` / `\u00a0\u00a0b==`
+ * reads `a\nb`, `&nbsp;&nbsp;b` keeps one no-break space, `&#x20;&#x20;b` one space and `&nbsp; b`
+ * its space (recorded, 1.15.0; the probe sweep, 2026-12-12). Without the source, all of it.
+ */
+function lineOpenerShown(
+  value: string,
+  from: number | undefined,
+  to: number | undefined,
+  source: string | undefined,
+): string {
+  if (source === undefined || from === undefined || to === undefined)
+    return value.trimStart();
+  // Counted off the value, whose span may start at an indent the parser already stripped: the
+  // references opening the line, after its written whitespace, are the spelled part.
+  const spelled = source.slice(from, to);
+  let at = /^[^\S\r\n]*/u.exec(spelled)![0].length;
+  let references = 0;
+  for (
+    let reference = referenceAt(spelled, at);
+    reference !== undefined && /^[^\S\r\n]+$/u.test(reference.decoded);
+    reference = referenceAt(spelled, at)
+  ) {
+    references += reference.decoded.length;
+    at += reference.length;
+  }
+  // Whitespace written after the references stays.
+  const after = /^[^\S\r\n]*/u.exec(spelled.slice(at))![0].length;
+  const leading = /^[^\S\r\n]*/u.exec(value)![0].length;
+  const written = Math.max(0, leading - references - after);
+  return value.slice(written + (references > 0 ? 1 : 0));
+}
+
 /** Whether a whitespace-only text is spelled as a character reference rather than written. */
 function spelledReference(node: Node, source: string | undefined): boolean {
   const value = (node as ValueNode).value;
@@ -3056,7 +3088,10 @@ function stripLabelBlockIds(tree: Root, source: string): void {
         (child.type === "emphasis" ||
           child.type === "strong" ||
           child.type === "delete" ||
-          child.type === "highlight")
+          child.type === "highlight" ||
+          // A comment too: `[[a#` / `%%note%%` / `^blk](~~%` renders `[[a# ](~~%` (recorded,
+          // 1.15.0; the nightly `structure` sweep, 2026-12-12).
+          child.type === "comment")
       ) {
         joined += slice;
         continue;
