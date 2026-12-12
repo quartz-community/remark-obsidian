@@ -1451,13 +1451,14 @@ export function mdastText(
           // A comment renders nothing, and an unclosed one swallows the rest
           // of the note. Tag-stripping alone leaves its body behind, because
           // `<!--` has no `>` for that pattern to match.
-          // Inline it adds no word boundary either: `words<!-- c -->, x` reads `words, x`
-          // (recorded, 1.15.0; the `wide` differential trial, 2026-12-11).
+          // It adds no word boundary, inline or in a block: `words<!-- c -->, x` reads `words, x`
+          // (recorded, 1.15.0; the `wide` differential trial, 2026-12-11), and `<a>··` /
+          // `·^blk<!-- h -->~` reads `^blk~` (the probe sweep, 2026-12-12).
           // A bogus comment first, as the browser reads in order: `<![CDATA[` ends at the first `>`,
           // which may be a later comment's (`<![CDATA[` / `<!-- c --> |` shows `|`; recorded,
           // 1.15.0; the nightly `wide` sweep, 2026-12-11).
-          .replace(/<!\[CDATA\[[^>]*>/g, phrasing ? "" : " ")
-          .replace(/<!--[\s\S]*?(?:-->|$)/g, phrasing ? "" : " ");
+          .replace(/<!\[CDATA\[[^>]*>/g, "")
+          .replace(/<!--[\s\S]*?(?:-->|$)/g, "");
         // A tag contributes nothing to `textContent`, so it is removed rather
         // than separated: `a<br>b` reads `ab`. Replacing one with a space
         // invented a word boundary the DOM has no equivalent for.
