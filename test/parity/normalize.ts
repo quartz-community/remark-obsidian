@@ -1265,6 +1265,11 @@ export function mdastText(
         const inner = plainText(child).replace(/[[\]]/gu, "x");
         text += inner;
         for (let index = 0; index < inner.length; index++) escaped.push(false);
+      } else if (child.type === "html") {
+        // Inline HTML carries it on too, as a tag renders nothing: `[<span>s</span>` / `][[w]]`
+        // renders `[s ][w]]` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+        text += "x";
+        escaped.push(false);
       } else {
         text = "";
         escaped = [];
