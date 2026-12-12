@@ -470,6 +470,11 @@ function rendersAs(value: string, spelled: string | undefined): string {
     /[\r\n]/u.test(spelled)
   )
     return value;
+  // remark-parse 8 splits text where an email address starts, a link label included, so a
+  // reference running into one is never read: `[&copya@e.test](u)` shows `&copya@e.test`, where
+  // `[&copya](u)` shows `©a` and `[&copy;a@e.test](u)` `©a@e.test` (recorded, 1.15.0; the probe
+  // sweep, 2026-12-12). Its `&` is held back from the decoder.
+  spelled = spelled.replace(EMAIL_AFTER_AMPERSAND, "\ue000");
   let decoded = "";
   let rest = spelled;
   // A backslash escape is the character itself, decoding nothing: `\&am;` shows `&am;`.
@@ -479,8 +484,13 @@ function rendersAs(value: string, spelled: string | undefined): string {
     rest = spelled.slice(match.index + match[0].length);
   }
   decoded += decodeHtml(rest);
+  decoded = decoded.replaceAll("\ue000", "&");
   return decoded === value ? value : decoded;
 }
+
+/** An `&` whose reference runs into an email address's local part and domain. */
+const EMAIL_AFTER_AMPERSAND =
+  /&(?=#?[A-Za-z0-9._+-]*@[A-Za-z0-9-]+\.[A-Za-z0-9])/gu;
 
 /** HTML's legacy names, which a browser decodes without a semicolon, longest first. */
 const LEGACY_NAMES = [...characterEntitiesLegacy].sort(
