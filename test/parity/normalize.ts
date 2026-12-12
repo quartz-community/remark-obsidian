@@ -1514,6 +1514,10 @@ export function mdastText(
           to === undefined ||
           references.has(String(reference.identifier))
         ) {
+          // A defined image renders an element, which stands between display math and a later
+          // line ending: `$$x$$⇥![ref][x]···` / `\;` reads `⟨math⟩ ;` (recorded, 1.15.0; the
+          // nightly `wide` sweep, 2026-12-12).
+          if (node.type === "imageReference") parts.push("");
           break;
         }
         // The text between the brackets is rendered, though: `[*a*][nope]` shows an `em`,
@@ -1724,6 +1728,14 @@ export function mdastText(
       ) {
         parts[parts.length - 1] = "\u27e8math\u27e9";
       }
+      // Its closing too, whitespace inside it or not: `*==h== $$x$$ *` / `\$*` reads
+      // `h ⟨math⟩ $*` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+      if (
+        node.type === "emphasis" ||
+        node.type === "strong" ||
+        node.type === "delete"
+      )
+        parts.push("");
     }
     // A link is an element even with nothing in it: `$$x$$ [](u)` / `b` reads `⟨math⟩ b`
     // (recorded, 1.15.0; the probe sweep, 2026-12-12).
