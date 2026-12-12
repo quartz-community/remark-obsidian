@@ -3026,6 +3026,16 @@ function adjacentBlockFollows(
 const ID_WRAPPERS = new Set(["emphasis", "strong", "delete", "highlight"]);
 
 /** Whether a host candidate's last text node actually ends in an identifier. */
+/** Whether the source frees a caret ending `node`'s text: after an escape or a dropped opener. */
+function freedInSource(node: Node, source?: string): boolean {
+  const from = node.position?.start?.offset;
+  const to = node.position?.end?.offset;
+  if (source === undefined || from === undefined || to === undefined)
+    return false;
+  const spelled = source.slice(from, to);
+  return freedByEscape(spelled) || AFTER_DROPPED_OPENER.test(spelled);
+}
+
 function hostHasIdentifier(
   host: { inner: Node[]; chain: unknown[] },
   source?: string,
@@ -3051,7 +3061,11 @@ function hostHasIdentifier(
  * Returns the children array to read the last text from, plus the chain of
  * wrappers walked, innermost first, so an emptied one can be pruned afterwards.
  */
-function trailingIdHost(inner: Node[]):
+function trailingIdHost(
+  inner: Node[],
+  /** The source, so a caret an escape frees keeps its text as the host. */
+  source?: string,
+):
   | {
       inner: Node[];
       chain: { node: Node; parent: Node[]; index: number }[];
@@ -3085,6 +3099,9 @@ function trailingIdHost(inner: Node[]):
         TRAILING_BLOCK_ID.test(value) ||
         BRACKETED_BLOCK_ID.test(value) ||
         AFTER_PAIR.test(value) ||
+        // And one an escape frees, read off the source: `*a* \}^x` and `~~a~~ \"^A1` strip the
+        // identifier from the tail (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-12).
+        freedInSource(last, source) ||
         !before ||
         !ID_WRAPPERS.has(before.type)
       ) {
@@ -3457,12 +3474,12 @@ function stripBlockIds(tree: Root, source: string): Root {
       // asymmetry the paragraph-removal branch below already records -- an unwrapped
       // identifier on its own line has nothing to attach to, and a wrapped one does.
       const firstBreak = inner.findIndex((node) => node.type === "break");
-      const tailHost = trailingIdHost(inner);
+      const tailHost = trailingIdHost(inner, source);
       let host = tailHost;
       if (!tailHost || !hostHasIdentifier(tailHost, source)) {
         const headHost =
           firstBreak > 0
-            ? trailingIdHost(inner.slice(0, firstBreak))
+            ? trailingIdHost(inner.slice(0, firstBreak), source)
             : undefined;
         if (headHost && headHost.chain.length > 0) host = headHost;
       }
