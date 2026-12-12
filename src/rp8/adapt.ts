@@ -651,7 +651,26 @@ function convert(
       let title = collect(titleBlocks).trim();
       const body = children.slice(1);
       const titleNode: Node8[] = [];
-      if (titleBlocks.length === 1 && titleBlocks[0]!.type === "paragraph") {
+      // One whitespace character after the marker separates the title, and a title of nothing but
+      // spaces and tabs past it is none. remark-parse 8 starts the title's paragraph past plain
+      // whitespace, so the separator is the paragraph's own first character only when it starts
+      // straight after the marker: `> [!note]⍽` and `> [!note]⍽·` display the type, as
+      // `> [!note]·` does, while `> [!note]⍽⍽`, `> [!note]·⍽` and `> [!note] &#x20;` display
+      // nothing (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+      const titleStart = titleBlocks[0]?.position.start.offset ?? 0;
+      const blank =
+        titleBlocks.length === 1 &&
+        titleBlocks[0]!.type === "paragraph" &&
+        /[\]+-]/u.test(doc[titleStart - 1] ?? "") &&
+        /^\s[ \t]*$/u.test(
+          doc.slice(titleStart, titleBlocks[0]!.position.end.offset),
+        );
+      if (blank) {
+        titleBlocks.length = 0;
+      } else if (
+        titleBlocks.length === 1 &&
+        titleBlocks[0]!.type === "paragraph"
+      ) {
         titleNode.push({
           type: "calloutTitle",
           children: titleBlocks[0]!.children,

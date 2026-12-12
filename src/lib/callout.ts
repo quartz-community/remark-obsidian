@@ -20,7 +20,10 @@ import { type LineMap, mapLines, shiftByMap, splitLines } from "./line-map.js";
 // made `> [!n` / `note]` a callout of type `n\nnote`, where Obsidian reads an
 // unclosed `[!` as ordinary prose and reports the text `[!n note]`.
 // `\r` too: under `strict` a title-less `> [!note]` over a `\r\n` line ending formed no callout.
-export const MARKER = /^\[!([^\]\r\n]+)\]([-+]?)(?=[ \t\r\n]|$)[ \t]?/;
+// Any whitespace after the marker, as JavaScript's `\s` has it: a no-break, em or ideographic space,
+// U+2028 or a vertical tab, not a zero-width space (recorded, 1.15.0; the nightly `pool` sweep,
+// 2026-12-13).
+export const MARKER = /^\[!([^\]\r\n]+)\]([-+]?)(?=\s|$)[^\S\r\n]?/;
 
 /** Sets a callout's type and metadata from its marker's raw type. */
 export function setCalloutType(callout: Callout, raw: string): void {
@@ -993,23 +996,17 @@ export function calloutTransform(
     // can leave an empty text node behind, and a `calloutTitle` holding nothing
     // still reads as "this callout has a title", which suppresses the type name
     // Obsidian displays in its place.
-    // Whitespace after the `]` is a title that was *written*, even though it collects
-    // to nothing. `> [!note]` alone displays `Note`, the capitalised type, and all
-    // seventeen recorded title-less callouts agree; `> [!note]  ` displays nothing at
-    // all. The trailing run is the entire difference between them, so gating on the
-    // trimmed text made the two indistinguishable. Same rule as a wikilink's
-    // written-but-empty alias: an explicit empty beats an absent one.
-    //
-    // Read off `firstLine`, which by here is the title line with the marker and any
-    // fold character already stripped: `> [!note]  ` leaves `"  "` and a bare
-    // `> [!note]` leaves `""`. That is the whole test. (It is emphatically not the
-    // marker-bearing source line it reads like -- a first attempt matched a `]` that
-    // is long gone, and only printing the value alongside a known-non-empty control
-    // said so.)
-    // Not only whitespace as written: a character reference that decodes to it,
-    // `> [!note] &#x20;`, displays nothing too (asked of 1.15.0), and it is the spelling the
+    // A title written blank: the marker takes one whitespace character after the `]` as the
+    // separator, and what is left is the title. Spaces and tabs left over are no title --
+    // `> [!note]··` displays `Note`, as `> [!note]` does (asked of 1.15.0; an earlier reading had
+    // it display nothing) -- while anything else that collects to nothing is: `> [!note]⍽⍽`,
+    // `> [!note]·⍽` and `> [!note] &#x20;` display nothing, and `> [!note]⍽·` displays `Note`
+    // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13). `&#x20;` is the spelling the
     // writer uses for an empty title over a block it cannot put on the title line.
-    const blankTitle = title === "" && firstLine !== "";
+    //
+    // Read off `firstLine`, which by here is the title line with the marker, any fold character
+    // and the separator already stripped.
+    const blankTitle = title === "" && /[^ \t]/u.test(firstLine);
 
     // A node that is not an empty text node is a title, whatever it collects to.
     // `> [!note] ^[]` is an empty *inline footnote*, which Obsidian shows as the

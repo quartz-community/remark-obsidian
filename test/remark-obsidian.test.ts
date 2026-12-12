@@ -8003,3 +8003,39 @@ describe("wikilinks: a leading `|` and a heading with no path", () => {
     });
   }
 });
+
+describe("callout markers followed by any whitespace", () => {
+  // Recorded on 1.15.0 (the nightly `pool` sweep, 2026-12-13): one whitespace character after the
+  // marker separates the title, a no-break space included, and spaces and tabs left over are no title.
+  const title = (md: string, preset: "legacy" | "strict") => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset });
+    const tree: any = processor.runSync(processor.parse(md), md);
+    const node = tree.children[0];
+    if (node.type !== "callout") return node.type;
+    const head = node.children[0];
+    if (head?.type !== "calloutTitle") return "type";
+    const text = head.children
+      .map((child: any) => child.value ?? "")
+      .join("")
+      .trim();
+    return text === "" ? "blank" : text;
+  };
+
+  for (const preset of ["legacy", "strict"] as const) {
+    it(`reads them as Obsidian does (${preset})`, () => {
+      expect(title("> [!note] x\n", preset)).toBe("x");
+      expect(title("> [!note]　x\n", preset)).toBe("x");
+      expect(title("> [!note] \n> x\n", preset)).toBe("type");
+      expect(title("> [!note]  \n> x\n", preset)).toBe("type");
+      expect(title("> [!note]  \n> x\n", preset)).toBe("type");
+      expect(title("> [!note]  \n> x\n", preset)).toBe("blank");
+      expect(title("> [!note]  \n> x\n", preset)).toBe("blank");
+      expect(title("> [!note] &#x20;\n> x\n", preset)).toBe("blank");
+      // Control: a zero-width space is no whitespace, so no callout.
+      expect(title("> [!note]​x\n", preset)).toBe("blockquote");
+    });
+  }
+});
