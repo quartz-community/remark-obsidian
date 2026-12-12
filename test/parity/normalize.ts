@@ -690,9 +690,13 @@ function afterDisplayMath(
   // `&#9;==` reports `⟨math⟩\n` (recorded, 1.15.0; the probe sweep, 2026-12-12).
   if (backslashBreak(siblings[index]!, source)) return false;
   index -= 1;
+  // Whitespace spelled as a reference is no whitespace to the swallowed line ending, so it stops
+  // here as in the look-back: `==$$x$$ &#9;` / `&#9;==` drops the second tab (recorded, 1.15.0;
+  // the probe sweep, 2026-12-12).
   while (
     siblings[index]?.type === "text" &&
-    /^[^\S\r\n]*$/u.test((siblings[index] as ValueNode).value)
+    /^[^\S\r\n]*$/u.test((siblings[index] as ValueNode).value) &&
+    !spelledReference(siblings[index]!, source)
   )
     index -= 1;
   const math = siblings[index] as
