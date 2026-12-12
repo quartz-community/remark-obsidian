@@ -738,7 +738,12 @@ function bracketStillOpen(
       // grammar sweep, 2026-12-11). Only one ending before the identifier, not one holding it.
       if (
         (span[2] === "wikilink" ||
-          ((span[2] === "link" || span[2] === "image") && span[1] <= at)) &&
+          // An inline note's closer too: `[ ^[n] \[^1]` registers nothing (recorded, 1.15.0;
+          // the nightly `pool` sweep, 2026-12-12).
+          ((span[2] === "link" ||
+            span[2] === "image" ||
+            span[2] === "footnote") &&
+            span[1] <= at)) &&
         depth > 0
       )
         return false;
