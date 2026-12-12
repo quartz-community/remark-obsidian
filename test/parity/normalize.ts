@@ -2337,7 +2337,14 @@ export function projectMdast(
       // Opening a continuation line, the marker goes first and then the line's leading
       // whitespace: `x` / `==🔴 a==` reports `a`, where `==🔴 a==` alone reports ` a` (recorded,
       // 1.15.0; the nightly `pool` sweep, 2026-12-11).
-      highlights.push(LINE_OPENERS.has(node) ? shown.trimStart() : shown);
+      // Only its own text: a link opening it keeps its label, `2) [ ]` / `==[\u3000](u)==` reports
+      // the space (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-12).
+      const first = (node as { children?: Node[] }).children?.[0];
+      highlights.push(
+        LINE_OPENERS.has(node) && first?.type === "text"
+          ? shown.trimStart()
+          : shown,
+      );
       return;
     }
     if (node.type === "inlineMath") {
@@ -2738,19 +2745,29 @@ const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
  * renders `[x]` and registers `1`, in emphasis and highlights too, while `[x][^1 b` keeps it
  * (recorded, 1.15.0; the probe sweep, 2026-12-12).
  */
-/**
- * Whether the caret of a trailing `^id` is itself escaped: an odd run of backslashes before it.
- * `a \\\^blk` shows `\^blk`, where `a \\^blk` frees it (recorded, 1.15.0; the probe sweep).
- */
-function caretEscaped(spelled: string): boolean {
-  const caret = spelled.search(/\^[A-Za-z0-9-]+$/u);
-  let slashes = 0;
-  while (spelled[caret - 1 - slashes] === "\\") slashes += 1;
-  return slashes % 2 === 1;
-}
-
 const AFTER_DROPPED_OPENER =
   /(?<!\\)\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
+
+/**
+ * Whether a trailing `^id` follows an escaped punctuation character, read off the source with the
+ * backslashes counted: the caret must not be escaped itself and the character before it must be.
+ * `a\}^blk` and `a \\^blk` free it; `a \\\^blk` shows `\^blk` and `a \\[^1` shows `\[^1`
+ * (recorded, 1.15.0; the probe sweep, 2026-12-12).
+ */
+function freedByEscape(spelled: string): boolean {
+  const caret = spelled.search(/\^[A-Za-z0-9-]+$/u);
+  if (caret < 2 || !/[!-/:-@[-`{-~]/u.test(spelled[caret - 1]!)) return false;
+  const run = (at: number): number => {
+    let slashes = 0;
+    while (spelled[at - 1 - slashes] === "\\") slashes += 1;
+    return slashes;
+  };
+  // A backslash before the caret is either the caret's escape or an escaped backslash: an even run
+  // of two or more frees it, an odd one escapes the caret.
+  if (spelled[caret - 1] === "\\")
+    return run(caret) > 0 && run(caret) % 2 === 0;
+  return run(caret - 1) % 2 === 1;
+}
 
 /**
  * Whether a link's label is only a footnote marker, which renders as nothing (see `mdastText`).
@@ -2933,11 +2950,7 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
         from === undefined || to === undefined || sourceText === undefined
           ? ""
           : sourceText.slice(from, to);
-      if (
-        (/\\[!-/:-@[-`{-~]\^[A-Za-z0-9-]+$/u.test(spelled) &&
-          !caretEscaped(spelled)) ||
-        AFTER_DROPPED_OPENER.test(spelled)
-      )
+      if (freedByEscape(spelled) || AFTER_DROPPED_OPENER.test(spelled))
         match = /\^[A-Za-z0-9-]+$/u.exec(value);
     }
     if (!match) return;
@@ -3248,8 +3261,7 @@ function stripBlockIds(tree: Root, source: string): Root {
           id &&
           from !== undefined &&
           to !== undefined &&
-          ((/\\[!-/:-@[-`{-~]\^[A-Za-z0-9-]+$/u.test(source.slice(from, to)) &&
-            !caretEscaped(source.slice(from, to))) ||
+          (freedByEscape(source.slice(from, to)) ||
             AFTER_DROPPED_OPENER.test(source.slice(from, to)))
         ) {
           (last as ValueNode).value = value.slice(0, id.index);
@@ -3293,6 +3305,15 @@ function stripBlockIds(tree: Root, source: string): Root {
         const stop = pointOf(last, "end") ?? pointOf(child, "end");
         if (!bracketed || start === undefined || stop === undefined) continue;
         if (!source.slice(start, stop).endsWith(`\\${bracketed[0]}`)) continue;
+        // The bracket's own backslash, not an escaped one before it: `\\[^1` keeps `^1` (recorded,
+        // 1.15.0; the probe sweep, 2026-12-12).
+        {
+          const spelled = source.slice(start, stop);
+          let slashes = 0;
+          const bracketAt = spelled.length - bracketed[0].length;
+          while (spelled[bracketAt - 1 - slashes] === "\\") slashes += 1;
+          if (slashes % 2 === 0) continue;
+        }
         // A `]` run behind the identifier needs an opener still outstanding.
         const closers = bracketed[0].length - 1 - (bracketed[1]?.length ?? 0);
         const idAt = stop - closers - (bracketed[1]?.length ?? 0);
