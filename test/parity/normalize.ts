@@ -2207,6 +2207,8 @@ export function projectMdast(
     return ranks;
   };
   const footnoteRank = new Map<Node, number>();
+  /** What a note nested three deep holds, which the renderer never shows. */
+  const unrendered = new WeakSet<Node>();
   /**
    * Where a definition renders again: referenced from the text and from an inline note's body,
    * it renders at both (`a[^1] ^[[^1]]` over `[^1]: [[x]]` reports `x x`, and
@@ -2229,9 +2231,36 @@ export function projectMdast(
       });
     }
     // After the definitions, and outer before inner, so a note's rank overwrites theirs.
+    // In tiers: what the top-level notes and the definitions the text references hold, in the
+    // order of their numbers; then the notes inside those definitions; then the definitions only
+    // a note's body references (`NOTE_BODY_RANK`); then the notes inside notes; and nothing
+    // inside a third inline note. Recorded (1.15.0; the nightly `structure` sweep, 2026-12-12):
+    // `^[^[[[a]]]] ^[[[b]]]` reports `b a`, `^[[[a]] ^[[[c]]]] ^[[[b]]]` reports `a b c`,
+    // `[^1] ^[[^2] ^[[[a]]]]` over `[^1]: [[b]] ^[[[c]]]` and `[^2]: [[d]]` reports `b c d a`, and
+    // `^[x ^[y ^[[[a]]]]]` reports nothing.
     for (const root of roots) {
-      visit(root, "footnote", (note: Node) => {
-        const rank = note.position?.start?.offset ?? Number.POSITIVE_INFINITY;
+      visitParents(root, "footnote", (note: Node, ancestors: Node[]) => {
+        const notes = ancestors.filter(
+          (node) => node.type === "footnote",
+        ).length;
+        const inDefinition = ancestors.some(
+          (node) =>
+            node.type === "footnoteDefinition" && footnoteRank.has(node),
+        );
+        if (notes >= 2) {
+          visit(note, (inner: Node) => {
+            unrendered.add(inner);
+          });
+          return SKIP;
+        }
+        const tier =
+          notes > 0
+            ? 2 * NOTE_BODY_RANK
+            : inDefinition
+              ? NOTE_BODY_RANK / 2
+              : 0;
+        const rank =
+          tier + (note.position?.start?.offset ?? Number.POSITIVE_INFINITY);
         visit(note, (inner: Node) => {
           footnoteRank.set(inner, rank);
           // A note inside a definition rendered twice renders once, as its own item: under
@@ -2263,6 +2292,7 @@ export function projectMdast(
     key: K,
     item: (typeof main)[K][number],
   ): void => {
+    if (unrendered.has(node)) return;
     const rank = footnoteRank.get(node);
     const again = secondRank.get(node);
     if (again !== undefined)
