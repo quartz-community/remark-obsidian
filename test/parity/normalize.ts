@@ -1699,10 +1699,12 @@ export function mdastText(
     // An emphasis-like element opening stands between display math before it and a line ending
     // inside it: `1. $$x$$ *` / `<b>*e*</b>` reads `⟨math⟩ e*` (recorded, 1.15.0; the probe sweep,
     // 2026-12-12).
+    // A link's too: `$$ $$` / `[` / `&#1](u)` reads `⟨math⟩ \u0001` (the probe sweep).
     if (
       node.type === "emphasis" ||
       node.type === "strong" ||
-      node.type === "delete"
+      node.type === "delete" ||
+      node.type === "link"
     )
       parts.push("");
     if (children) {
