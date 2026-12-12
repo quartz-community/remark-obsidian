@@ -865,7 +865,10 @@ function dropLabelOpeners(
     let opener = -1;
     for (let scan = 0; scan < at; scan++) {
       const character = out[scan];
-      if (character === "\\") {
+      // A backslash still in the decoded value escapes nothing, it is one the source escaped:
+      // `[\\][a` renders `[\]a` (recorded, 1.15.0; the probe sweep, 2026-12-12). Without the
+      // escapes, as written.
+      if (character === "\\" && escaped.length === 0) {
         scan += 1;
         continue;
       }
@@ -2907,11 +2910,23 @@ function adjacentBlockFollows(
 const ID_WRAPPERS = new Set(["emphasis", "strong", "delete", "highlight"]);
 
 /** Whether a host candidate's last text node actually ends in an identifier. */
-function hostHasIdentifier(host: { inner: Node[]; chain: unknown[] }): boolean {
+function hostHasIdentifier(
+  host: { inner: Node[]; chain: unknown[] },
+  source?: string,
+): boolean {
   const last = host.inner[host.inner.length - 1];
   if (!last || last.type !== "text") return false;
   const value = (last as ValueNode).value;
-  return TRAILING_BLOCK_ID.test(value) || BRACKETED_BLOCK_ID.test(value);
+  if (TRAILING_BLOCK_ID.test(value) || BRACKETED_BLOCK_ID.test(value))
+    return true;
+  // Or one the source frees, read as the strip reads it: `*s*` / `\^^blk` strips `^blk` from the
+  // last line, not the emphasis on the first (recorded, 1.15.0; the probe sweep, 2026-12-12).
+  const from = last.position?.start?.offset;
+  const to = last.position?.end?.offset;
+  if (source === undefined || from === undefined || to === undefined)
+    return false;
+  const spelled = source.slice(from, to);
+  return freedByEscape(spelled) || AFTER_DROPPED_OPENER.test(spelled);
 }
 
 /**
@@ -3262,7 +3277,7 @@ function stripBlockIds(tree: Root, source: string): Root {
       const firstBreak = inner.findIndex((node) => node.type === "break");
       const tailHost = trailingIdHost(inner);
       let host = tailHost;
-      if (!tailHost || !hostHasIdentifier(tailHost)) {
+      if (!tailHost || !hostHasIdentifier(tailHost, source)) {
         const headHost =
           firstBreak > 0
             ? trailingIdHost(inner.slice(0, firstBreak))
