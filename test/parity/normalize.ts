@@ -3431,7 +3431,12 @@ function indentPastContainers(
   }
   let end = cursor;
   while (source[end] === " " || source[end] === "\t") end += 1;
-  return source.slice(cursor, end);
+  // On a line of whitespace alone, two or more spaces ending it are its hard break, not indent:
+  // `==$$x$$` / `\t··` reports `⟨math⟩\t` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+  const indent = source.slice(cursor, end);
+  if (end === source.length || source[end] === "\n" || source[end] === "\r")
+    return indent.replace(/ {2,}$/u, "");
+  return indent;
 }
 
 function indexBreakIndents(tree: Node, source: string): void {
