@@ -2363,6 +2363,10 @@ export function projectMdast(
     // renders in the footnote section, closed comment or not (`%%^[[[a]]]%%`, `%%note` /
     // `^[[[a]]]`, `%%^[$x$]%%`; recorded, 1.15.0). A reference there renders nothing.
     if (skipComments && node.type === "comment") {
+      // Not a comment inside an inline note: `^[%%^[#t]%%]` and `^[x %%^[[[a]]]%%]` render
+      // nothing, where `%%^[#t]%%` renders the tag (recorded, 1.15.0; the nightly `wide` sweep,
+      // 2026-12-13).
+      if (inInlineNote.has(node)) return SKIP;
       visit(node, "footnote", (note: Node) => {
         visit(note, handle);
         return SKIP;
