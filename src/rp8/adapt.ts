@@ -232,10 +232,12 @@ function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
       };
     }
   }
+  // An alias is displayed without its leading whitespace: `x[[l| y]]` and `x[[l|⇥·y]]` display
+  // `y` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
   const value = embedded
     ? node.path
     : parts.alias
-      ? node.alias
+      ? node.alias.trimStart()
       : // With no path the heading's leading whitespace, which it keeps, is not displayed:
         // `[[#⇥blk\]]` displays `blk\` (recorded, 1.15.0).
         [

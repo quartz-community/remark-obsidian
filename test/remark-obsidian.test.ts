@@ -8039,3 +8039,33 @@ describe("callout markers followed by any whitespace", () => {
     });
   }
 });
+
+describe("wikilinks: an alias displayed without its leading whitespace", () => {
+  // Recorded on 1.15.0 (the nightly `pool` sweep, 2026-12-13): `x[[l| y]]` displays `xy`.
+  const shown = (md: string, preset: "legacy" | "strict") => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset });
+    const out: string[][] = [];
+    visit(
+      processor.runSync(processor.parse(md), md),
+      "wikilink",
+      (node: any) => {
+        out.push([node.alias, node.value]);
+      },
+    );
+    return out;
+  };
+
+  for (const preset of ["legacy", "strict"] as const) {
+    it(`trims the display, not the alias (${preset})`, () => {
+      expect(shown("x[[l| y]]\n", preset)).toEqual([[" y", "y"]]);
+      expect(shown("x[[l|\t y]]\n", preset)).toEqual([["\t y", "y"]]);
+      expect(shown("x[[l#h| y]]\n", preset)).toEqual([[" y", "y"]]);
+      // Controls: an empty alias displays nothing, and an embed displays its path.
+      expect(shown("x[[a|]]y\n", preset)).toEqual([["", ""]]);
+      expect(shown("x![[l| y]]\n", preset)).toEqual([[" y", "l"]]);
+    });
+  }
+});
