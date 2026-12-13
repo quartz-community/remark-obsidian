@@ -569,8 +569,10 @@ function rendersAs(value: string, spelled: string | undefined): string {
 /** An `&` whose reference runs into an email address's local part and domain. */
 // An escaped `&` is no reference at all, and its escape still goes: `[\&a@e.test](u)` shows
 // `&a@e.test` (recorded, 1.15.0; the probe sweep, 2026-12-12).
-const EMAIL_AFTER_AMPERSAND =
-  /(\\*)&(?=#?[A-Za-z0-9._+-]*@[A-Za-z0-9-]+\.[A-Za-z0-9])/gu;
+// Any `@` ends the reference, whatever follows it: `&not@ral`, `&not@` and `&not.@x` show as
+// spelled, while `&not @x` and `&not;@ral` decode (recorded, 1.15.0; the nightly `pool` sweep,
+// 2026-12-13).
+const EMAIL_AFTER_AMPERSAND = /(\\*)&(?=#?[A-Za-z0-9._+-]*@)/gu;
 
 /** HTML's legacy names, which a browser decodes without a semicolon, longest first. */
 const LEGACY_NAMES = [...characterEntitiesLegacy].sort(
