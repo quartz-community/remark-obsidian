@@ -447,12 +447,28 @@ function renderReferences(tree: Root, source: string): Root {
     const children = (node as { children?: Node[] }).children ?? [];
     if (
       children.length === 0 ||
-      !children.every(
-        (child) => child.type === "text" || child.type === "break",
-      ) ||
       children.every((child) => child.position !== undefined)
     )
       return;
+    // Beside other nodes, each unplaced text is its own raw slice, read with its escapes decoded:
+    // `![` / `g\]] [^1]` shows `![ g]] 1` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+    if (
+      !children.every(
+        (child) => child.type === "text" || child.type === "break",
+      )
+    ) {
+      const block = source.slice(
+        node.position?.start?.offset ?? 0,
+        node.position?.end?.offset ?? source.length,
+      );
+      for (const child of children) {
+        if (child.type !== "text" || child.position !== undefined) continue;
+        const value = (child as ValueNode).value;
+        if (block.includes(value))
+          (child as ValueNode).value = rendersAs(decodeEscapes(value), value);
+      }
+      return;
+    }
     const from = node.position?.start?.offset;
     const to = node.position?.end?.offset;
     if (from === undefined || to === undefined) return;
