@@ -132575,6 +132575,220 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2060": {
+   "id": "triage/nightly-2026-12/2060",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "1. p\n\t10.  $$\n\t     It[$^x-y]$[^Ω]\n",
+   "obsidian": {
+    "html": "<ol>\n<li dir=\"auto\">p<br>\n10.  $<span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"\n     It[\" class=\"TEX-N\"><mjx-mi data-latex=\"I\"><mjx-c class=\"mjx-c1D43C\">𝐼</mjx-c></mjx-mi><mjx-mi data-latex=\"t\"><mjx-c class=\"mjx-c1D461\">𝑡</mjx-c></mjx-mi><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo></mjx-math></mjx-container></span>^x-y]$ω</li>\n</ol>",
+    "projections": {
+     "text": "p 10. $⟨math⟩^x-y]$ω",
+     "math": [
+      {
+       "display": false,
+       "tex": "\n     It["
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "1. p\n\t10.  $$\n\t     It[$^x-y]$[^Ω]"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:20"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-2:20"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2061": {
+   "id": "triage/nightly-2026-12/2061",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "a $$x[$^b] c\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">a $<span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"x[\" class=\"TEX-N\"><mjx-mi data-latex=\"x\"><mjx-c class=\"mjx-c1D465\">𝑥</mjx-c></mjx-mi><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo></mjx-math></mjx-container></span>^b] c</p>",
+    "projections": {
+     "text": "a $⟨math⟩^b] c",
+     "math": [
+      {
+       "display": false,
+       "tex": "x["
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "a $$x[$^b] c"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:12"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2062": {
+   "id": "triage/nightly-2026-12/2062",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "a $x[$ ^b] c\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">a <span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"x[\" class=\"TEX-N\"><mjx-mi data-latex=\"x\"><mjx-c class=\"mjx-c1D465\">𝑥</mjx-c></mjx-mi><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo></mjx-math></mjx-container></span> ^b] c</p>",
+    "projections": {
+     "text": "a ⟨math⟩ ^b] c",
+     "math": [
+      {
+       "display": false,
+       "tex": "x["
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "a $x[$ ^b] c"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:12"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2063": {
+   "id": "triage/nightly-2026-12/2063",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "a $[x$ ^b]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">a <span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"[x\" class=\"TEX-N\"><mjx-mo data-latex=\"[\"><mjx-c class=\"mjx-c5B\">[</mjx-c></mjx-mo><mjx-mi data-latex=\"x\"><mjx-c class=\"mjx-c1D465\">𝑥</mjx-c></mjx-mi></mjx-math></mjx-container></span> ^b]</p>",
+    "projections": {
+     "text": "a ⟨math⟩ ^b]",
+     "math": [
+      {
+       "display": false,
+       "tex": "[x"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "a $[x$ ^b]"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:10"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }
