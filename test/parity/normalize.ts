@@ -766,8 +766,10 @@ function afterDisplayMath(
  * `#fragment` is internal -- and the harness has no vault to consult, so the test only
  * has to agree with the recording on the cases the corpus holds. It does, on all 500.
  */
+// A protocol-relative `//…` too: `[b](//e.test/x)`, `[b](//)` and `![i](//url.png)` link and
+// embed in the vault (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
 const isVaultTarget = (url: string): boolean =>
-  url !== "" && !url.includes(":") && !url.startsWith("//");
+  url !== "" && !url.includes(":");
 
 /**
  * Whether a destination percent-decodes. A link's that does not is external: `[a](u%E2%82)` records

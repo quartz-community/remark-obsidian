@@ -273,8 +273,14 @@ function taskCalloutHeading(tree: Node): boolean {
       );
       // Or through the quotes opening the body: `> [!note]+ T` / `> > **strong**` / `> > ===`
       // in a task names the heading `rong**` (the nightly `structure` sweep, 2026-12-12).
+      // And through lists and their items: `> [!warning]` / `> + 1. ### <mailto:a@e.test>.` in a
+      // task names the heading `mailto:a@e.test>.` (the nightly `structure` sweep, 2026-12-13).
       let first: Node | undefined = body[0];
-      while (first?.type === "blockquote")
+      while (
+        first?.type === "blockquote" ||
+        first?.type === "list" ||
+        first?.type === "listItem"
+      )
         first = (first as { children?: Node[] }).children?.[0];
       if (first?.type === "heading") found = true;
     }
