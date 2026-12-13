@@ -810,6 +810,25 @@ function decodes(url: string): boolean {
   }
 }
 
+/** Source spans of the emphasis-like wrappers inside `block` that close by `at`. */
+function wrapperSpans(block: Node, at: number): [number, number][] {
+  const spans: [number, number][] = [];
+  visit(block, (node: Node) => {
+    if (
+      node.type !== "emphasis" &&
+      node.type !== "strong" &&
+      node.type !== "delete" &&
+      node.type !== "highlight"
+    )
+      return;
+    const start = node.position?.start?.offset;
+    const end = node.position?.end?.offset;
+    if (start !== undefined && end !== undefined && end <= at)
+      spans.push([start, end]);
+  });
+  return spans;
+}
+
 /** Source spans of the constructs inside `block`, whose brackets are their own. */
 function constructSpans(block: Node): [number, number, string][] {
   const spans: [number, number, string][] = [];
@@ -855,8 +874,22 @@ function bracketStillOpen(
   block?: Node,
 ): boolean {
   const skip = block ? constructSpans(block) : [];
+  // An opener inside emphasis-like wrapping that closes before the identifier is the wrapper's,
+  // opening nothing past it: `_[a_ \[^1]`, `*[a* \[^1]`, `==[a== \[^1]` and `~~[a~~ \[^1]` keep
+  // `^1`, while `[_a_ \[^1]` registers it (recorded, 1.15.0; the nightly grammar sweep,
+  // 2026-12-13).
+  const wrappers = block ? wrapperSpans(block, at) : [];
+  const opened: [number, number][] = [];
   let depth = 0;
   for (let index = from; index < at; index++) {
+    for (const [start] of wrappers)
+      if (start === index) opened.push([start, depth]);
+    for (let last = opened.at(-1); last; last = opened.at(-1)) {
+      const wrapper = wrappers.find(([start]) => start === last![0])!;
+      if (wrapper[1] > index) break;
+      depth = Math.min(depth, last[1]);
+      opened.pop();
+    }
     const span = skip.find(([start, end]) => start <= index && index < end);
     if (span) {
       // A wikilink's closer still closes an opener outstanding before it: `[ [[a]] \[^1]` and
@@ -894,6 +927,7 @@ function bracketStillOpen(
     // registers `1` (recorded, 1.15.0; the differential fuzz, 2026-12-01 and 2026-12-10).
     else if (character === "]" && depth > 0) return false;
   }
+  for (const [, before] of opened) depth = Math.min(depth, before);
   return depth > 0;
 }
 
@@ -3670,8 +3704,14 @@ function stripLabelBlockIds(tree: Root, source: string): void {
         // And straight after any of these constructs, as after HTML: `[x #t^blk] y`, `[x $m$^blk] y`,
         // `[x \`c\`^blk] y` and `[x *e*^blk] y` render without it (recorded, 1.15.0; the nightly
         // `pool` sweep, 2026-12-13).
+        // So does a wrapper's, closing before the identifier: `a _[a_ \[^1]` keeps `^1` (recorded,
+        // 1.15.0; the nightly grammar sweep, 2026-12-13), as `bracketStillOpen` reads it.
         joined +=
-          child.type === "inlineCode"
+          child.type === "inlineCode" ||
+          child.type === "emphasis" ||
+          child.type === "strong" ||
+          child.type === "delete" ||
+          child.type === "highlight"
             ? `${slice.replaceAll("[", "\u0001")} `
             : `${slice} `;
         continue;
