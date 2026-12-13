@@ -2848,7 +2848,13 @@ function alignTableCells(tree: Root): Root {
  * balances it, a backslash stepping over the character after it, as the inline note reader does.
  * Nested notes fall inside their outer note's range.
  */
-/** Code spans in a comment's text as `[start, end)`: a backtick run closed by the next run as long. */
+/**
+ * Code spans in a comment's text as `[start, end)`: a backtick run closed by the next run no
+ * longer than it. Obsidian's index closes a longer run on a shorter one there: `%%``[^note]`%%`,
+ * `%%```[^note]``%%` and `%%``[^note] ` z%%` index nothing, while `%%`[^note]``%%` indexes `note`
+ * (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13). Outside a comment remark-parse 8 pairs
+ * equal runs only.
+ */
 function codeSpanRanges(value: string): [number, number][] {
   const runs: [number, number][] = [];
   for (const match of value.matchAll(/`+/gu))
@@ -2857,7 +2863,7 @@ function codeSpanRanges(value: string): [number, number][] {
   for (let index = 0; index < runs.length; index++) {
     const [start, length] = runs[index]!;
     const close = runs.findIndex(
-      ([, other], later) => later > index && other === length,
+      ([, other], later) => later > index && other <= length,
     );
     if (close === -1) continue;
     spans.push([start, runs[close]![0] + length]);
