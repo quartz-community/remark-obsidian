@@ -3109,7 +3109,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
             value.lastIndexOf("\n\n", match.index),
             value.lastIndexOf("\r\n\r\n", match.index),
           ) + 1;
-        const before = value.slice(paragraphStart, match.index);
+        // An earlier label's marker is that reference's, opening nothing: two lines each holding
+        // `[text][[^ch2*]]` index `ch2*` twice (recorded, 1.15.0; the nightly `pool` sweep,
+        // 2026-12-13).
+        const before = value
+          .slice(paragraphStart, match.index)
+          .replace(/(?<!\\)\[\^[^\]\s]+\]/gu, "");
         const unpaired = (marker: string): boolean => {
           let count = 0;
           for (let at = 0; at < before.length; at++) {
