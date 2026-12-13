@@ -2714,6 +2714,14 @@ function wikilinkRanges(value: string): [number, number][] {
       at += 2;
       continue;
     }
+    // A `[[` inside abandons this opener for that one: in `%%[[a ^[] [[b]]%%` only `[[b]]` is a
+    // wikilink, and the empty note is indexed (recorded, 1.15.0; the nightly `structure` sweep,
+    // 2026-12-13).
+    const inner = value.indexOf("[[", at + 2);
+    if (inner !== -1 && inner < close) {
+      at = inner;
+      continue;
+    }
     spans.push([at, close + 2]);
     at = close + 2;
   }
