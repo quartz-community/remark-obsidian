@@ -274,18 +274,42 @@ function hasTitleLine(node: Node): boolean {
  */
 function quotedHeadingInItem(tree: Node): boolean {
   let found = false;
-  const walk = (node: Node, inItem: boolean, inQuote: boolean): void => {
+  const walk = (
+    node: Node,
+    inItem: boolean,
+    inQuote: boolean,
+    quoted: boolean,
+  ): void => {
     if (found) return;
     if (node.type === "heading" && inItem && inQuote) found = true;
+    // And an item in a quoted callout holding a heading, the quote opened before the item:
+    // `> > #` / `>     > > [!tip] T` / `> > 2) #tag` / `>     > >    ---` names `tag` (the nightly
+    // `structure` sweep, 2026-12-13).
+    if (node.type === "callout" && quoted && calloutItemHeading(node))
+      found = true;
     for (const child of (node as { children?: Node[] }).children ?? [])
       walk(
         child,
         inItem || node.type === "listItem",
         inQuote ||
           (inItem && (node.type === "blockquote" || node.type === "callout")),
+        quoted || node.type === "blockquote",
       );
   };
-  walk(tree, false, false);
+  walk(tree, false, false, false);
+  return found;
+}
+
+/** Whether a heading sits in a list item inside `callout`'s body. */
+function calloutItemHeading(callout: Node): boolean {
+  let found = false;
+  const walk = (node: Node, inItem: boolean): void => {
+    if (found) return;
+    if (node.type === "heading" && inItem) found = true;
+    for (const child of (node as { children?: Node[] }).children ?? [])
+      walk(child, inItem || node.type === "listItem");
+  };
+  walk(callout, false);
   return found;
 }
 
