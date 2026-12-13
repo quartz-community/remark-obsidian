@@ -3736,8 +3736,11 @@ function stripLabelBlockIds(tree: Root, source: string): void {
         // `pool` sweep, 2026-12-13).
         // So does a wrapper's, closing before the identifier: `a _[a_ \[^1]` keeps `^1` (recorded,
         // 1.15.0; the nightly grammar sweep, 2026-12-13), as `bracketStillOpen` reads it.
+        // A formula's too: `It[$^x-y]$` after `$$` reads its `]` as text, `^x-y` kept (recorded,
+        // 1.15.0; the nightly `pool` sweep, 2026-12-13).
         joined +=
           child.type === "inlineCode" ||
+          child.type === "inlineMath" ||
           child.type === "emphasis" ||
           child.type === "strong" ||
           child.type === "delete" ||
