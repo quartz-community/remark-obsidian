@@ -2911,7 +2911,10 @@ function wikilinkRanges(value: string): [number, number][] {
       at += 1;
       continue;
     }
-    const close = value.indexOf("]]", at + 2);
+    // Its body holds a character at least, so `[[]]` does not close there: `%%[[]], [^1]]%%` is
+    // one wikilink to `]], [^1` and indexes nothing (recorded, 1.15.0; the nightly `structure`
+    // sweep, 2026-12-13).
+    const close = value.indexOf("]]", at + 3);
     if (close === -1) break;
     // Within its line: `[[^1]: x··` / `[x][]](u)` holds no wikilink, and `1` is indexed (recorded,
     // 1.15.0; the probe sweep, 2026-12-12).
@@ -3107,6 +3110,11 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         const after = match.index + match[0].length;
         if (
           match[1] !== undefined &&
+          // Only where a `[` the label holds or one before it could be what that `]` closes:
+          // `%%[^1]](u)%%` indexes `1`, its second `]` closing nothing, while `%%[[]], [^1]](u)%%`
+          // indexes nothing (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+          (match[1].includes("[") ||
+            value.slice(0, match.index).includes("[")) &&
           value[after] === "]" &&
           LINK_DESTINATION.test(value.slice(after + 1))
         ) {
