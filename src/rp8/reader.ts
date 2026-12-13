@@ -294,22 +294,41 @@ function frontmatter(tables: any): void {
   tables.blockMethods.unshift("frontmatter");
 }
 
-/** `$$`, a body that may be empty, and the first `$$` not escaped by a backslash. */
-const DoubleDollarMath = /^\$\$(?:|[\s\S]*?[^\\])\$\$/;
+/**
+ * `$$`, a body that may be empty, and the first `$$` not escaped by a backslash: one an even run
+ * of backslashes precedes, none included. `$$\\$$$!` holds `\\` and leaves `$!`, and
+ * `$$a\\$$b$$` holds `a\\` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13), where an odd
+ * run escapes the dollar (`$$a\\\$$$` holds `a\\\$`). The match's length, or -1.
+ */
+function doubleDollarMathEnd(value: string): number {
+  if (!value.startsWith("$$")) return -1;
+  for (
+    let close = value.indexOf("$$", 2);
+    close !== -1;
+    close = value.indexOf("$$", close + 1)
+  ) {
+    let slashes = 0;
+    while (close - 1 - slashes >= 2 && value[close - 1 - slashes] === "\\")
+      slashes += 1;
+    if (slashes % 2 === 0) return close + 2;
+  }
+  return -1;
+}
 
 /** `$$ … $$` inside a paragraph (M1). */
 function doubleDollarMath(tables: any): void {
   const math: Tokenizer = function (eat, value, silent) {
-    const match = DoubleDollarMath.exec(value);
-    if (!match) return undefined;
+    const end = doubleDollarMathEnd(value);
+    if (end === -1) return undefined;
     if (silent === true) return true;
+    const matched = value.slice(0, end);
     // One space of padding on EACH side is the writer's, as for a code span: `mdast-util-math`
     // pads a value starting or ending with `$`, and reading it back must give the value again.
-    let body = match[0].slice(2, -2);
+    let body = matched.slice(2, -2);
     if (/[^ ]/u.test(body) && body.startsWith(" ") && body.endsWith(" ")) {
       body = body.slice(1, -1);
     }
-    return eat(match[0])({ type: "inlineMath", value: body });
+    return eat(matched)({ type: "inlineMath", value: body });
   };
   math.locator = (value, fromIndex) => value.indexOf("$$", fromIndex);
   tables.inlineTokenizers.doubleDollarMath = math;
