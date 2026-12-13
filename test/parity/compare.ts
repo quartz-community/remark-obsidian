@@ -211,8 +211,13 @@ function calloutHeading(tree: Node): boolean {
     if (found) return;
     const children = (node as { children?: Node[] }).children ?? [];
     if (node.type === "callout" && hasTitleLine(node)) {
+      // Nor raw HTML the title line handed to the body: `> [!tip]+ <br>` / `> [^1]` / `> ===` names
+      // the heading `1]` (the nightly `structure` sweep, 2026-12-13).
       const body = children.filter(
-        (child) => child.type !== "calloutTitle" && child.type !== "comment",
+        (child) =>
+          child.type !== "calloutTitle" &&
+          child.type !== "comment" &&
+          child.type !== "html",
       );
       if (body[0]?.type === "heading") found = true;
     }
