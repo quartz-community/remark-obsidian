@@ -1857,6 +1857,10 @@ export function mdastText(
           (node as unknown as { identifier: string }).identifier,
         );
         parts.push(defined && !defined.has(id) ? id : "\u27e8fn\u27e9");
+        // Still an element, whitespace label or not, which stands between display math and a
+        // later line ending: `a $$y$$` / `[^⍽]` / `1]` reads `a ⟨math⟩ 1]` (recorded, 1.15.0; the
+        // nightly `structure` sweep, 2026-12-13).
+        parts.push("");
         return;
       }
       case "footnote":
