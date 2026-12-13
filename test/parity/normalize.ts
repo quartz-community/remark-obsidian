@@ -1447,9 +1447,15 @@ export function mdastText(
         }
         return;
       // A code span is literal, so its brackets are content and no label opens in it.
-      case "inlineCode":
-        parts.push((node as ValueNode).value);
+      // It is an element, so one of whitespace alone still stands between display math and a
+      // later line ending, as an empty part says: `$$x$$ \` \`` / `b` reads `⟨math⟩ b`
+      // (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-13).
+      case "inlineCode": {
+        const value = (node as ValueNode).value;
+        parts.push(value);
+        if (value.trim() === "") parts.push("");
         return;
+      }
       case "wikilink": {
         const link = node as WikilinkNode;
         // `value` is the display form the parser resolved, which can differ from
