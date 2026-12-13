@@ -463,7 +463,10 @@ function renderReferences(tree: Root, source: string): Root {
     if (node.type === "heading") return;
     if (!/[\r\n]/u.test(spelled)) {
       (node as unknown as { children: Node[] }).children = [
-        { type: "text", value: rendersAs("", spelled) || spelled } as Node,
+        {
+          type: "text",
+          value: rendersAs(decodeEscapes(spelled), spelled),
+        } as Node,
       ];
       return;
     }
@@ -475,7 +478,9 @@ function renderReferences(tree: Root, source: string): Root {
     (node as unknown as { children: Node[] }).children = lines.flatMap(
       (line, index) => [
         ...(index > 0 ? [{ type: "break" } as Node] : []),
-        { type: "text", value: rendersAs("", line) || line } as Node,
+        // Its escapes decoded, a line with no `&` too: `\~~te` / `foo&#10;` shows `~~te foo`
+        // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+        { type: "text", value: rendersAs(decodeEscapes(line), line) } as Node,
       ],
     );
   });
