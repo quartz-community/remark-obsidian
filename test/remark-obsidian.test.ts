@@ -8127,3 +8127,30 @@ describe("wikilinks: an escaped # in a heading stays as written", () => {
     });
   }
 });
+
+describe("callouts: any whitespace after the marker starts the title (legacy)", () => {
+  // Recorded on 1.15.0 (the nightly `pool` sweep, 2026-12-13): `> [!note]⍽[^1]: def` defines `1`
+  // under an empty title, as with a space.
+  const kids = (md: string, preset: "legacy" | "strict") => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset });
+    const tree: any = processor.runSync(processor.parse(md), md);
+    return tree.children[0].children.map((child: any) => child.type);
+  };
+
+  for (const preset of ["legacy", "strict"] as const) {
+    it(`reads a label after a no-break space as a definition (${preset})`, () => {
+      expect(kids("> [!note] [^1]: def\n", preset)).toEqual([
+        "calloutTitle",
+        "footnoteDefinition",
+      ]);
+      // Control: a space reads the same.
+      expect(kids("> [!note] [^1]: def\n", preset)).toEqual([
+        "calloutTitle",
+        "footnoteDefinition",
+      ]);
+    });
+  }
+});
