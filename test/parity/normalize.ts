@@ -864,6 +864,21 @@ function bracketStillOpen(
  * let a formatter delete a bracket the author wrote, which is the same reasoning that
  * keeps a dangling footnote reference and a surplus table cell in the tree.
  */
+/** Whether the unescaped `]` at `at` closes a `[` before it. */
+function closesAPair(
+  out: string,
+  escaped: readonly boolean[],
+  at: number,
+): boolean {
+  let depth = 0;
+  for (let index = 0; index < at; index++) {
+    if (escaped[index]) continue;
+    if (out[index] === "[") depth += 1;
+    else if (out[index] === "]" && depth > 0) depth -= 1;
+  }
+  return depth > 0;
+}
+
 function dropLabelOpeners(
   value: string,
   escaped: readonly boolean[] = [],
@@ -953,7 +968,15 @@ function dropLabelOpeners(
     if (opener > 0 && out[opener - 1] === "^" && !escaped[opener - 1]) continue;
     // Nor the second pair of a reference: `[x][][[a` and `[x][][a` render as written, where
     // `[x][a` renders `[x]a` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
-    if (opener > 0 && out[opener - 1] === "]" && !escaped[opener - 1]) continue;
+    // Only a `]` that closes a pair of its own: a stray one closes nothing, and `][][a` renders
+    // `][]a` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+    if (
+      opener > 0 &&
+      out[opener - 1] === "]" &&
+      !escaped[opener - 1] &&
+      closesAPair(out, escaped, opener - 1)
+    )
+      continue;
     // Only a label that is not one: a WELL-FORMED label after the closer is a full reference
     // nothing defines, and renders whole -- `a [text][^9] b` shows `[text][^9]`. A tree from
     // remark-parse 8 never holds that as text, since its reader makes a reference node of
@@ -3514,7 +3537,15 @@ function stripLabelBlockIds(tree: Root, source: string): void {
       ) {
         // The caret straight after HTML is free, as after whitespace: `[x <br>^blk] y` renders
         // `[x ] y` (recorded, 1.15.0).
-        joined += child.type === "html" ? `${slice} ` : slice;
+        // A code span's own `[` opens nothing, the span being atomic, though its `]` still closes:
+        // `e` / `` `[a` ``⇥`\[^1] z` keeps `^1` (recorded, 1.15.0; the nightly `pool` sweep,
+        // 2026-12-13), as `[x $[a]$ ^blk] z` does.
+        joined +=
+          child.type === "html"
+            ? `${slice} `
+            : child.type === "inlineCode"
+              ? slice.replaceAll("[", "\u0001")
+              : slice;
         continue;
       }
       // A text spelled other than it reads, a reference's, still carries the pair on, though
