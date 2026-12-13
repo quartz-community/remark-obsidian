@@ -253,10 +253,14 @@ function opensAttentionBare(link: Link, text: string): boolean {
       node = parent!;
       continue;
     }
+    // A callout's title line too: written in angles, `> [!note] #a*https://e.test/p*` came back
+    // `#&#x61;*<https://e.test/p>*`, the encoder spending the tag's last letter (the nightly
+    // invariant sweep, 2026-12-13).
     return (
       parent?.type === "paragraph" ||
       parent?.type === "heading" ||
-      parent?.type === "tableCell"
+      parent?.type === "tableCell" ||
+      (parent?.type as string | undefined) === "calloutTitle"
     );
   }
 }
