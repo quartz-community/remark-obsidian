@@ -423,7 +423,9 @@ function imageReferenceSpelling(
 function labelAsRead(node: Node, tail: string): string {
   const { referenceType } = node as unknown as { referenceType?: string };
   if (referenceType !== "full" || !/[\r\n]/u.test(tail)) return tail;
-  return tail.replace(/([\r\n])[ \t]*(?:>[ \t]?)+/gu, "$1");
+  // Any whitespace between the markers too: `> > [x][^1` / `>     > 1]` reads `[x][^1 1]` (recorded,
+  // 1.15.0; the nightly `structure` sweep, 2026-12-13).
+  return tail.replace(/([\r\n])[ \t]*(?:>[ \t]*)+/gu, "$1");
 }
 
 /**
