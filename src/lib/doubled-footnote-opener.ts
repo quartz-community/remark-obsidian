@@ -219,7 +219,23 @@ function contentAfter(
       out.push(child);
       continue;
     }
-    if (child.type !== "text") return undefined;
+    // Another node crossing the closer is cut by it, and what of it lies past is text, as
+    // its source spells it, while the siblings after it stay as parsed: `[^[[[[|]]*em*]]` holds
+    // the reference, `]`, the emphasis and `]]`, as `legacy` reads it. Sliced whole, the
+    // emphasis was text, and under `quartz-strict` GFM's literal pass then linked
+    // `http://.>*` in `[^[[[[|]]*http://.>*]]`, which grew a nested link every format (the
+    // nightly invariant sweep, 2026-12-13).
+    if (child.type !== "text") {
+      out.push({
+        type: "text",
+        value: decodeString(paragraphSlice(source.slice(from, end))),
+        position: {
+          start: { line: 0, column: 1, offset: from },
+          end: { ...child.position!.end },
+        },
+      } as Text);
+      continue;
+    }
     out.push({
       type: "text",
       value: tailAfter(child, from, end, source),
