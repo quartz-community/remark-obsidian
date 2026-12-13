@@ -3194,7 +3194,13 @@ function hostHasIdentifier(
   if (source === undefined || from === undefined || to === undefined)
     return false;
   const spelled = source.slice(from, to);
-  return freedByEscape(spelled) || AFTER_DROPPED_OPENER.test(spelled);
+  // And one a bracket pair frees: `_w_` / `[Ref]^A1` strips `^A1` from the last line, not the
+  // emphasis on the first (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+  return (
+    freedByEscape(spelled) ||
+    AFTER_DROPPED_OPENER.test(spelled) ||
+    AFTER_PAIR.test(spelled)
+  );
 }
 
 /**
