@@ -8180,3 +8180,21 @@ describe("formatting: a run of = in an image's alt text", () => {
     });
   }
 });
+
+describe("formatting: a web address in a callout title is written bare", () => {
+  // The nightly invariant sweep (2026-12-13): `> [!note] #a/b*https://e.test/p*` was written with
+  // the address in angles, and the encoder spent the tag's last letter (`#a/&#x62;`), splitting it.
+  it("keeps the tag (strict)", () => {
+    const processor = () =>
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset: "strict" })
+        .use(remarkStringify);
+    const md = "> [!note] #a/b*https://e.test/p*\n";
+    const written = processor().stringify(
+      processor().runSync(processor().parse(md), md) as any,
+    );
+    expect(written).toBe(md);
+  });
+});
