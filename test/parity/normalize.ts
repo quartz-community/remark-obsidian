@@ -3469,6 +3469,15 @@ function stripWrappedBlockIds(tree: Root, sourceText?: string): WeakSet<Node> {
     const siblings = (parent as { children?: Node[] } | undefined)?.children;
     if (siblings?.[siblings.length - 1] !== node) return;
     const value = (node as ValueNode).value;
+    // Not a bare web address, which is its own text, brackets and carets included:
+    // `https://e.test/a[x][^L l]` renders in full (recorded, 1.15.0; the nightly `wide` sweep,
+    // 2026-12-13).
+    if (
+      host === "link" &&
+      siblings.length === 1 &&
+      value === String((parent as { url?: string }).url ?? "")
+    )
+      return;
     // A highlight's colour marker goes first, so a caret straight after it is free:
     // `==🔴^x==` renders an empty highlight (recorded, 1.15.0; the `wide` trial, 2026-12-11).
     const marker =
