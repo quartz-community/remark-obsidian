@@ -2853,11 +2853,19 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     const htmlComments = [...value.matchAll(/<!--[\s\S]*?-->/gu)].map(
       (match): [number, number] => [match.index, match.index + match[0].length],
     );
-    const code = [
-      ...codeSpanRanges(value),
-      ...wikilinkRanges(value),
-      ...htmlComments,
-    ];
+    // Whichever opens first wins, a wikilink or a code span: inside a wikilink backticks pair
+    // nothing, so `%%` / `` [[`code``]]](`[^1]` `` / `%%` reads `` `[^1]` `` as code and indexes no
+    // `1`, while `` %%`[[a`[^1]`]]`%% `` opens the code span first and indexes `1` (recorded,
+    // 1.15.0; the nightly `structure` sweep, 2026-12-13).
+    const spansFirst = codeSpanRanges(value);
+    const wikilinks = wikilinkRanges(value).filter(
+      ([start]) => !spansFirst.some(([from, to]) => from < start && start < to),
+    );
+    let unlinked = value;
+    for (const [from, to] of wikilinks)
+      unlinked =
+        unlinked.slice(0, from) + " ".repeat(to - from) + unlinked.slice(to);
+    const code = [...codeSpanRanges(unlinked), ...wikilinks, ...htmlComments];
     // Nor what a formula holds: `%%$a [^1] b$%%` and `%%$a ^[] b$%%` report nothing, `%%$a$ ^[]%%`
     // reports `""` (recorded, 1.15.0; the `structure` differential trial, 2026-12-11). Read off
     // the comment's parsed formulas, one skip per label found in one.
