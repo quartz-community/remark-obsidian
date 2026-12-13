@@ -161,7 +161,9 @@ function calloutTitles(tables: any): void {
     if (silent === true) return true;
     const line = value.slice(0, lineEnd(value, 0));
     let rest = marker[0].length;
-    if (line[rest] === " " || line[rest] === "\t") rest++;
+    // One whitespace character goes, a no-break space too: `> [!note]⍽[^1]: def` defines `1` with
+    // an empty title (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+    if (/^[^\S\r\n]/u.test(line.slice(rest))) rest++;
     const now = eat.now();
     this.offset[now.line] = Math.max(
       this.offset[now.line] ?? 0,
