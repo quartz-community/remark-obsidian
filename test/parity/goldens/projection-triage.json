@@ -126201,6 +126201,630 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1945": {
+   "id": "triage/nightly-2026-12/1945",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "^[[^1]. \\[[t]] | c |\n\n[^1]: [[x]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup> | c |</p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><sup id=\"fnref-1\"><a href=\"#fn-1\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">1</a></sup>. [[t]<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-1\" dir=\"auto\"><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a><a href=\"#fnref-1\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></li>\n</ol>\n</div>",
+    "projections": {
+     "text": "⟨fn⟩ | c |",
+     "math": [],
+     "links": [
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "^[[^1]. \\[[t]] | c |"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: [[x]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "x"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:2-0:13",
+      "1@2:0-2:11"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:20",
+      "footnoteDefinition@2:0-2:11",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [
+      "[[x]]=>x|x@2:6-2:11"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1946": {
+   "id": "triage/nightly-2026-12/1946",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "^[[^1]. [[t]]\n\n[^1]: [[x]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">^[<sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"1\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup>. <a class=\"internal-link\" href=\"t\" data-href=\"t\" target=\"_blank\" rel=\"noopener nofollow\">t</a></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><p><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></p></li>\n</ol></section>",
+    "projections": {
+     "text": "^[⟨fn⟩. t",
+     "math": [],
+     "links": [
+      {
+       "path": "t",
+       "heading": "",
+       "embedded": false
+      },
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "^[[^1]. [[t]]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: [[x]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "t",
+      "x"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "1@2:0-2:11"
+     ],
+     "footnoteRefs": [
+      "1@0:2"
+     ],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:13",
+      "footnoteDefinition@2:0-2:11",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [
+      "[[t]]=>t|t@0:8-0:13",
+      "[[x]]=>x|x@2:6-2:11"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1947": {
+   "id": "triage/nightly-2026-12/1947",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "^[[^1] \\[a\n\n[^1]: [[x]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">^[<sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"1\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup> [a</p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><p><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></p></li>\n</ol></section>",
+    "projections": {
+     "text": "^[⟨fn⟩ [a",
+     "math": [],
+     "links": [
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "^[[^1] \\[a"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: [[x]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "x"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "1@2:0-2:11"
+     ],
+     "footnoteRefs": [
+      "1@0:2"
+     ],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:10",
+      "footnoteDefinition@2:0-2:11",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [
+      "[[x]]=>x|x@2:6-2:11"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1948": {
+   "id": "triage/nightly-2026-12/1948",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "^[[^1]\n\n[^1]: [[x]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">^[<sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"1\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><p><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></p></li>\n</ol></section>",
+    "projections": {
+     "text": "^[⟨fn⟩",
+     "math": [],
+     "links": [
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "^[[^1]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: [[x]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "x"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "1@2:0-2:11"
+     ],
+     "footnoteRefs": [
+      "1@0:2"
+     ],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:6",
+      "footnoteDefinition@2:0-2:11",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [
+      "[[x]]=>x|x@2:6-2:11"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1949": {
+   "id": "triage/nightly-2026-12/1949",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "^[[^1] x]\n\n[^1]: [[x]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><sup id=\"fnref-1\"><a href=\"#fn-1\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">1</a></sup> x<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-1\" dir=\"auto\"><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a><a href=\"#fnref-1\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></li>\n</ol>\n</div>",
+    "projections": {
+     "text": "⟨fn⟩",
+     "math": [],
+     "links": [
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "^[[^1] x]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: [[x]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "x"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:2-0:8",
+      "1@2:0-2:11"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:9",
+      "footnoteDefinition@2:0-2:11",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [
+      "[[x]]=>x|x@2:6-2:11"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1950": {
+   "id": "triage/nightly-2026-12/1950",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "r>~~. ^[[^1]. \\[[target]] | c |\n\n[^1]:   a#h]], **strong. [[&amp;]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">r&gt;~~. <sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup> | c |</p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><sup id=\"fnref-1\"><a href=\"#fn-1\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">1</a></sup>. [[target]<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-1\" dir=\"auto\">a#h]], **strong. <a class=\"internal-link\" href=\"&amp;amp;\" data-href=\"&amp;amp;\" target=\"_blank\" rel=\"noopener nofollow\">&amp;amp;</a><a href=\"#fnref-1\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></li>\n</ol>\n</div>",
+    "projections": {
+     "text": "r>~~. ⟨fn⟩ | c |",
+     "math": [],
+     "links": [
+      {
+       "path": "&amp;",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "r>~~. ^[[^1]. \\[[target]] | c |"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]:   a#h]], **strong. [[&amp;]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "&amp;"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:8-0:24",
+      "1@2:0-2:34"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:31",
+      "footnoteDefinition@2:0-2:34",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [
+      "[[&amp;]]=>&amp;|&amp;@2:25-2:34"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1951": {
+   "id": "triage/nightly-2026-12/1951",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "^[a\n[^1], &amp;]\n\n[^1]: [[x]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\">a<br>\n<sup id=\"fnref-1\"><a href=\"#fn-1\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">1</a></sup>, &amp;<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-1\" dir=\"auto\"><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a><a href=\"#fnref-1\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></li>\n</ol>\n</div>",
+    "projections": {
+     "text": "⟨fn⟩",
+     "math": [],
+     "links": [
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "^[a\n[^1], &amp;]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: [[x]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "x"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:2-1:11",
+      "1@3:0-3:11"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-1:12",
+      "footnoteDefinition@3:0-3:11",
+      "text@4:0-4:0",
+      "element@4:0-4:0"
+     ],
+     "links": [
+      "[[x]]=>x|x@3:6-3:11"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/1952": {
+   "id": "triage/nightly-2026-12/1952",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "^[\\* [^1]]\n\n[^1]: [[x]]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\">* <sup id=\"fnref-1\"><a href=\"#fn-1\" class=\"footnote-ref\" target=\"_blank\" rel=\"noopener nofollow\">1</a></sup><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>\n<div class=\"footnotes\">\n<hr>\n<ol>\n<li id=\"fn-1\" dir=\"auto\"><a class=\"internal-link\" href=\"x\" data-href=\"x\" target=\"_blank\" rel=\"noopener nofollow\">x</a><a href=\"#fnref-1\" class=\"footnote-backref\" target=\"_blank\" rel=\"noopener nofollow\">↩</a></li>\n</ol>\n</div>",
+    "projections": {
+     "text": "⟨fn⟩",
+     "math": [],
+     "links": [
+      {
+       "path": "x",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "^[\\* [^1]]"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]: [[x]]"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "x"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "[inline0@0:2-0:9",
+      "1@2:0-2:11"
+     ],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:10",
+      "footnoteDefinition@2:0-2:11",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [
+      "[[x]]=>x|x@2:6-2:11"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }
