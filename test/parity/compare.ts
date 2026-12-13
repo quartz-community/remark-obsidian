@@ -262,6 +262,28 @@ function hasTitleLine(node: Node): boolean {
   );
 }
 
+/**
+ * Whether a heading sits in a quote inside a list item, where the cache cuts its name short as it
+ * does in a nested callout: `999. [ ] [^` / blank / `·····2) [-] > [!quote]- >` /
+ * `········> #### ![](img.png). %%` names `](img.png). %%` (the nightly `wide` sweep, 2026-12-13).
+ */
+function quotedHeadingInItem(tree: Node): boolean {
+  let found = false;
+  const walk = (node: Node, inItem: boolean, inQuote: boolean): void => {
+    if (found) return;
+    if (node.type === "heading" && inItem && inQuote) found = true;
+    for (const child of (node as { children?: Node[] }).children ?? [])
+      walk(
+        child,
+        inItem || node.type === "listItem",
+        inQuote ||
+          (inItem && (node.type === "blockquote" || node.type === "callout")),
+      );
+  };
+  walk(tree, false, false);
+  return found;
+}
+
 function taskCalloutHeading(tree: Node): boolean {
   let found = false;
   const walk = (node: Node, inTask: boolean): void => {
@@ -518,7 +540,7 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
         golden.markdown.startsWith("\ufeff") ||
         slicedHeadingName(golden) ||
         taskCalloutHeading(tree) ||
-        (calloutHeading(tree) &&
+        ((calloutHeading(tree) || quotedHeadingInItem(tree)) &&
           headingNamesCutShort(
             golden.obsidian.projections.headings,
             ours.headings,
