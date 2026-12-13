@@ -3751,6 +3751,9 @@ function stripLabelBlockIds(tree: Root, source: string): void {
         joined +=
           child.type === "inlineCode" ||
           child.type === "inlineMath" ||
+          // And a comment's: `t>. %%[link%%` / `\[^1]` keeps `^1` (recorded, 1.15.0; the nightly
+          // grammar sweep, 2026-12-13).
+          child.type === "comment" ||
           child.type === "emphasis" ||
           child.type === "strong" ||
           child.type === "delete" ||

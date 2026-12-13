@@ -121,7 +121,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(2296);
+    expect(Object.keys(golden.cases)).toHaveLength(2301);
   });
 
   it("matches every recorded document", () => {
