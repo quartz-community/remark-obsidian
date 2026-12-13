@@ -8218,3 +8218,27 @@ describe("formatting: a legacy item holding a formula line the writer indents", 
     expect(format(once)).toBe(once);
   });
 });
+
+describe("strict: a doubled opener's label cutting a wikilink keeps what follows", () => {
+  // The nightly invariant sweep (2026-12-13): under `quartz-strict`, `[^[[[[|]]*http://.>*]]`
+  // flattened the emphasis after the reference into text, GFM's literal pass then linked
+  // `http://.>*`, and every format nested that link once more.
+  it("holds the reference, the cut wikilink's rest, the emphasis and the closers", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, {
+        preset: "strict",
+        bareFootnoteRefs: true,
+        inlineFootnotes: true,
+      });
+    const md = "[^[[[[|]]*em*]]\n";
+    const tree: any = processor.runSync(processor.parse(md), md);
+    expect(tree.children[0].children.map((child: any) => child.type)).toEqual([
+      "footnoteReference",
+      "text",
+      "emphasis",
+      "text",
+    ]);
+  });
+});
