@@ -1295,7 +1295,15 @@ function stripTags(raw: string): string {
       const code = raw[cursor];
       if (quote !== "") {
         if (code === quote) quote = "";
-      } else if (quotesApply && (code === '"' || code === "'")) {
+      } else if (
+        quotesApply &&
+        (code === '"' || code === "'") &&
+        // Only an attribute's value, straight after its `=`: in a tag or attribute name a quote is
+        // a character of it, so `<mailto:a@e."test>` ends at its `>` and `<div>` /
+        // `]<mailto:a@e."test>` / `··It[^3` shows `] It[^3` (recorded, 1.15.0; the nightly
+        // grammar sweep, 2026-12-13).
+        /=[\t\n\f\r ]*$/u.test(raw.slice(at, cursor))
+      ) {
         quote = code;
       } else if (code === ">") {
         cursor += 1;
@@ -3356,7 +3364,7 @@ const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
 // `[x][][^1` (recorded, 1.15.0; the probe sweep, 2026-12-12).
 /** A block identifier straight after a bracket pair, with a collapsed or full label after it. */
 const AFTER_PAIR =
-  /(?<!\\)!?\[(?!\^)(?:[^[\]\\]+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
+  /(?<!\\)!?\[(?!\^)(?:(?:[^[\]\\]|\\\[)+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
 
 const AFTER_DROPPED_OPENER =
   /(?<![\\\]])\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
@@ -3738,8 +3746,10 @@ function spelledFree(
 // renders `a [x ] c` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-12).
 // An escaped backslash before the `[` leaves it a bracket: `\\[` / `^1]` renders `\[ ]` (recorded,
 // 1.15.0; the nightly `pool` sweep, 2026-12-13).
+// Nor an inline note's `^[`, left open: `^[inl` / `%%^[inline%%` / `^blk](_` keeps `^blk`
+// (recorded, 1.15.0; the nightly grammar sweep, 2026-12-13).
 const LABEL_BLOCK_ID =
-  /(?<!!)(?<!(?<!\\)\\(?:\\\\)*)\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[^\S\r\n]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
+  /(?<![!^])(?<!(?<!\\)\\(?:\\\\)*)\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[^\S\r\n]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
 
 /** A source slice with its backslash escapes decoded, as the reader decodes them. */
 const decodeEscapes = (value: string): string =>
