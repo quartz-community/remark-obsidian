@@ -185,7 +185,17 @@ function textOf(
         // Opening a line, its leading whitespace goes, a no-break space too: `==a` / `` ` x` `` /
         // `b==` reports `a\nx\nb` and `` `⍽` `` an empty line, where a text's `&nbsp;` there stays
         // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
-        out += out.endsWith("\n") ? code.replace(/^\s+/u, "") : code;
+        // Only from a code span at its source line's first column: behind any indent its content
+        // stays, `==a` / `··\` x\`` / `b==` reporting ` x` and `····\`\`\`` / `····[[a#h` its four
+        // spaces (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+        const opens = child.position?.start?.offset;
+        const atColumnZero =
+          opens === undefined ||
+          source === undefined ||
+          opens === 0 ||
+          /[\r\n]/u.test(source[opens - 1]!);
+        out +=
+          out.endsWith("\n") && atColumnZero ? code.replace(/^\s+/u, "") : code;
         return;
       }
       case "break": {
