@@ -481,7 +481,11 @@ function renderReferences(tree: Root, source: string): Root {
       (parent as Node | undefined)?.type === "link" &&
       linkFrom !== undefined &&
       (linkFrom === from ||
-        (linkFrom === from - 1 && source[linkFrom] === "<"));
+        (linkFrom === from - 1 && source[linkFrom] === "<") ||
+        // Or past a `<mailto:` the autolink's text leaves out: `<mailto:@\.test>` shows
+        // `@\.test` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+        (linkFrom === from - "<mailto:".length &&
+          /^<mailto:/iu.test(source.slice(linkFrom, from))));
     // A text still spelled with its backslash escapes was never decoded, as remark-parse 8 leaves
     // an image reference nothing defines: `![foo\[bar]` shows `![foo[bar]` (recorded, 1.15.0; the
     // nightly `pool` sweep, 2026-12-12). A decoded text has lost them, so it never equals its spelling.
