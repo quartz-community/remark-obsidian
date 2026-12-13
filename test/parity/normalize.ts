@@ -3589,12 +3589,13 @@ function stripLabelBlockIds(tree: Root, source: string): void {
         // A code span's own `[` opens nothing, the span being atomic, though its `]` still closes:
         // `e` / `` `[a` ``⇥`\[^1] z` keeps `^1` (recorded, 1.15.0; the nightly `pool` sweep,
         // 2026-12-13), as `[x $[a]$ ^blk] z` does.
+        // And straight after any of these constructs, as after HTML: `[x #t^blk] y`, `[x $m$^blk] y`,
+        // `[x \`c\`^blk] y` and `[x *e*^blk] y` render without it (recorded, 1.15.0; the nightly
+        // `pool` sweep, 2026-12-13).
         joined +=
-          child.type === "html"
-            ? `${slice} `
-            : child.type === "inlineCode"
-              ? slice.replaceAll("[", "\u0001")
-              : slice;
+          child.type === "inlineCode"
+            ? `${slice.replaceAll("[", "\u0001")} `
+            : `${slice} `;
         continue;
       }
       // A text spelled other than it reads, a reference's, still carries the pair on, though
