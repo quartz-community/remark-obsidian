@@ -843,9 +843,12 @@ function bracketStillOpen(
         (span[2] === "wikilink" ||
           // An inline note's closer too: `[ ^[n] \[^1]` registers nothing (recorded, 1.15.0;
           // the nightly `pool` sweep, 2026-12-12).
+          // And a footnote reference's, defined or not: `[ [^b] \[^1]` and `[^[[a#` / `[^[[a#]` /
+          // `\[^1]` register nothing (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
           ((span[2] === "link" ||
             span[2] === "image" ||
-            span[2] === "footnote") &&
+            span[2] === "footnote" ||
+            span[2] === "footnoteReference") &&
             span[1] <= at)) &&
         depth > 0
       )
