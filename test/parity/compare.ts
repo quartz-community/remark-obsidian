@@ -293,7 +293,11 @@ function quotedHeadingInItem(tree: Node): boolean {
         inItem || node.type === "listItem",
         inQuote ||
           (inItem && (node.type === "blockquote" || node.type === "callout")),
-        quoted || node.type === "blockquote",
+        // Or a footnote definition: `[^note]: > [!danger]+ %%日本語%%. … [^note]. [[日本]]` /
+        // `····> + ## =` names `` (the nightly `wide` sweep, 2026-12-13).
+        quoted ||
+          node.type === "blockquote" ||
+          node.type === "footnoteDefinition",
       );
   };
   walk(tree, false, false, false);
