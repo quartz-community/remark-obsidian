@@ -8039,3 +8039,30 @@ describe("callout markers followed by any whitespace", () => {
     });
   }
 });
+
+describe("legacy: a $$ formula closes after an even run of backslashes", () => {
+  // Recorded on 1.15.0 (the nightly `pool` sweep, 2026-12-13): `$$\\$$$!` holds `\\` and leaves `$!`.
+  const formulas = (md: string) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "legacy" });
+    const out: string[] = [];
+    visit(
+      processor.runSync(processor.parse(md), md),
+      "inlineMath",
+      (node: any) => {
+        out.push(node.value);
+      },
+    );
+    return out;
+  };
+
+  it("counts the backslashes before the closer", () => {
+    expect(formulas("$$\\\\$$$!\n")).toEqual(["\\\\"]);
+    expect(formulas("$$a\\\\$$b$$\n")).toEqual(["a\\\\"]);
+    // Controls: an odd run escapes the dollar, and no backslash closes as before.
+    expect(formulas("$$a\\\\\\$$$!\n")).toEqual(["a\\\\\\$"]);
+    expect(formulas("a $$x$$ b\n")).toEqual(["x"]);
+  });
+});
