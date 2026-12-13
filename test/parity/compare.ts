@@ -296,6 +296,14 @@ function taskCalloutHeading(tree: Node): boolean {
  */
 function unclosedRawHtml(tree: Node, source: string): boolean {
   let found = false;
+  let rendersFootnotes = false;
+  const notes = (node: Node): void => {
+    if (node.type === "footnote" || node.type === "footnoteReference")
+      rendersFootnotes = true;
+    for (const child of (node as { children?: Node[] }).children ?? [])
+      notes(child);
+  };
+  notes(tree);
   const walk = (node: Node, inNote = false): void => {
     if (found) return;
     // A raw anchor inside an inline note nests in the note's own anchor, which the browser
@@ -317,7 +325,11 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
         /<(script|style|textarea|title)\b(?![\s\S]*<\/\1\s*>)/iu.test(value) ||
         // After the last opener: `</a>` / `<a>` holds a closer only before it (the probe sweep).
         anchorLeftOpen(value, source.slice(end));
-      if (open && source.slice(end).trim() !== "") found = true;
+      // Footnotes render after the text, so a comment left open at the note's end swallows them
+      // too: `It[^b]` / `[^b]: [[x]]` / `<!--` and `^[[[x]]]` / `<!--` show no link (recorded,
+      // 1.15.0; the nightly `pool` sweep, 2026-12-13).
+      if (open && (source.slice(end).trim() !== "" || rendersFootnotes))
+        found = true;
     }
     // Inline content holding raw HTML hands its text to the browser as markup, a literal `<`
     // included, which then opens a tag: `[&lt;x#t<!-- h -->](u)`, `~~\\<a> x <!-- h -->~~` and a
