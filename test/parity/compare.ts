@@ -407,7 +407,14 @@ function misnestedFormatting(tree: Node): boolean {
     // one paragraph and closed inside the next one's emphasis re-opens that emphasis
     // (`2) \\*\\` / `a@e.test` / `<a>` then `*<a>` / `</a>*` reports `em:` twice; recorded,
     // 1.15.0; the probe sweep, 2026-12-12).
-    if (node.type === "paragraph" || node.type === "heading") {
+    // A callout title as well: `> [!tip] [[x][]](<a b>)` leaves its `<a>` open, and the body's
+    // `**<a href="u">x</a>**` then reports an empty strong first (recorded, 1.15.0; the nightly
+    // `wide` sweep, 2026-12-13).
+    if (
+      node.type === "paragraph" ||
+      node.type === "heading" ||
+      node.type === "calloutTitle"
+    ) {
       const open: string[] = [];
       const tags = (child: Node): void => {
         if (child.type === "html") {
