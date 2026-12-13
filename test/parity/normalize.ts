@@ -2614,7 +2614,10 @@ export function projectMdast(
       highlights.push(
         // Whitespace on the line only: a line ending straight after the marker stays,
         // `%<br>%%` / `==🔴` / `etxt==` reports `\netxt` (recorded, 1.15.0; the probe sweep).
-        LINE_OPENERS.has(node) && first?.type === "text"
+        // A reference nothing defines too, which renders as its bare label: `a` / `==[^⍽]==`
+        // reports an empty highlight (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+        LINE_OPENERS.has(node) &&
+          (first?.type === "text" || first?.type === "footnoteReference")
           ? shown.replace(/^[^\S\r\n]+/u, "")
           : shown,
       );
