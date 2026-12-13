@@ -2907,9 +2907,16 @@ function codeSpanRanges(value: string): [number, number][] {
   const spans: [number, number][] = [];
   for (let index = 0; index < runs.length; index++) {
     const [start, length] = runs[index]!;
-    const close = runs.findIndex(
-      ([, other], later) => later > index && other <= length,
+    // The next run as long, where one follows; only failing that the first shorter one:
+    // `%%\`\`d\` [^1]\`\`%%` is one code span to the doubled closer and indexes nothing
+    // (recorded, 1.15.0; the nightly sweeps, 2026-12-13).
+    const equal = runs.findIndex(
+      ([, other], later) => later > index && other === length,
     );
+    const close =
+      equal !== -1
+        ? equal
+        : runs.findIndex(([, other], later) => later > index && other < length);
     if (close === -1) continue;
     spans.push([start, runs[close]![0] + length]);
     index = close;
@@ -3010,6 +3017,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
   // reports a reference named `""` beside a definition named `[inline1`, so the
   // empty body is both indexed and counted.
   const footnotes: string[] = [];
+  const commentsInDefinitions = new WeakSet<Node>();
+  visit(tree, "footnoteDefinition", (definition: Node) => {
+    visit(definition, "comment", (comment: Node) => {
+      commentsInDefinitions.add(comment);
+    });
+  });
   visit(tree, (node: Node) => {
     if (node.type === "footnoteReference") {
       const id = String((node as unknown as { identifier: string }).identifier);
@@ -3038,6 +3051,11 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // comment as one opaque value, so the references have to be read out of
     // it rather than walked.
     if (node.type !== "comment") return;
+    // Inside a footnote definition, from the comment's parsed body: there the cache indexes what
+    // the definition's own parse holds, so `[^3]:%%^[[^3]\`]` indexes `3`, the backtick keeping
+    // the note open, where `[^3]:%%^[[^3]]` indexes nothing (recorded, 1.15.0; the nightly
+    // sweeps, 2026-12-13).
+    if (commentsInDefinitions.has(node)) return;
     const value = String((node as unknown as { value: string }).value);
     const notes = inlineNoteSpans(value);
     // A closed HTML comment hides its references too, an unclosed one does not:
@@ -3058,7 +3076,54 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     for (const [from, to] of wikilinks)
       unlinked =
         unlinked.slice(0, from) + " ".repeat(to - from) + unlinked.slice(to);
-    const code = [...codeSpanRanges(unlinked), ...wikilinks, ...htmlComments];
+    // A construct opening first takes the backtick: `[^1]:` / `%%$\`$[^1]\`` reads `$\`$` as
+    // math and `%%*\`[^1]*\`` reads `*\`[^1]*` as emphasis, and both index `1`, where the
+    // backticks alone would pair round it (recorded, 1.15.0; the nightly `pool` sweep,
+    // 2026-12-13). Found from the comment's parsed body, by position where the value is the
+    // source after the opener, else formulas by their text.
+    const formulaRanges: [number, number][] = [];
+    {
+      const bodyAt = (node.position?.start?.offset ?? -2) + 2;
+      const exact =
+        node.position?.start?.offset !== undefined &&
+        source.slice(bodyAt, bodyAt + value.length) === value;
+      let cursor = 0;
+      visit(node, (child: Node) => {
+        if (child === node) return;
+        if (
+          exact &&
+          (child.type === "inlineMath" ||
+            child.type === "emphasis" ||
+            child.type === "strong" ||
+            child.type === "delete" ||
+            child.type === "highlight")
+        ) {
+          const from = child.position?.start?.offset;
+          const to = child.position?.end?.offset;
+          if (from !== undefined && to !== undefined)
+            formulaRanges.push([from - bodyAt, to - bodyAt]);
+          return;
+        }
+        if (child.type !== "inlineMath") return;
+        const tex = String((child as ValueNode).value);
+        for (const fence of ["$", "$$"]) {
+          const at = value.indexOf(`${fence}${tex}${fence}`, cursor);
+          if (at === -1) continue;
+          const end = at + tex.length + 2 * fence.length;
+          formulaRanges.push([at, end]);
+          cursor = end;
+          break;
+        }
+      });
+    }
+    const code = [
+      ...codeSpanRanges(unlinked).filter(
+        ([start]) =>
+          !formulaRanges.some(([from, to]) => from < start && start < to),
+      ),
+      ...wikilinks,
+      ...htmlComments,
+    ];
     // Nor what a formula holds: `%%$a [^1] b$%%` and `%%$a ^[] b$%%` report nothing, `%%$a$ ^[]%%`
     // reports `""` (recorded, 1.15.0; the `structure` differential trial, 2026-12-11). Read off
     // the comment's parsed formulas, one skip per label found in one.
