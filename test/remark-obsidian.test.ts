@@ -8198,3 +8198,23 @@ describe("formatting: a web address in a callout title is written bare", () => {
     expect(written).toBe(md);
   });
 });
+
+describe("formatting: a legacy item holding a formula line the writer indents", () => {
+  // The nightly invariant sweep (2026-12-13): `1. x^2$t` / `%%2$$%%` was written `1. ` with the
+  // `%%` line indented, and the next format widened the item, so the first output was no fixed
+  // point and checked writing refused a repair elsewhere in the note.
+  it("is written four wide at once (legacy)", () => {
+    const processor = () =>
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset: "legacy" })
+        .use(remarkStringify);
+    const format = (md: string) =>
+      processor().stringify(
+        processor().runSync(processor().parse(md), md) as any,
+      );
+    const once = format("1. x^2$t\n%%2$$%%\n");
+    expect(format(once)).toBe(once);
+  });
+});

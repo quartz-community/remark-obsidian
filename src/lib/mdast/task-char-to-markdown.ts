@@ -194,7 +194,13 @@ function holdsIndentedVerbatim(block: Node | undefined): boolean {
     if (
       VERBATIM.has(node.type) &&
       typeof node.value === "string" &&
-      /[\r\n][ \t]/u.test(node.value)
+      (/[\r\n][ \t]/u.test(node.value) ||
+        // And a formula line the math writer indents itself, one that would open a quote, a
+        // comment or a `$$` block: `1. x$t` / `%%2$` was written `1. ` with the line indented, and
+        // its reading, now an indented line, was written four wide the next time, so checked
+        // writing found no stable repair elsewhere in the note (the nightly invariant sweep,
+        // 2026-12-13).
+        (node.type === "inlineMath" && /[\r\n](?:>|%%|\$\$)/u.test(node.value)))
     ) {
       return true;
     }
