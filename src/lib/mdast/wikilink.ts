@@ -14,10 +14,10 @@ interface Parts {
   alias: boolean;
 }
 
-// Only `\#`. Obsidian keeps a backslash before `]` in a target or heading: `[[a\]b]]` links to
-// `a\]b` and `[[link\](u)]]` to `link\](u)` (recorded live, 1.15.0; the nightly differential
-// fuzz found it). A trailing backslash, `[[a\]]]`, is the one it drops, handled below.
-const UNESCAPE = /\\(#)/g;
+// No backslash is unescaped in a wikilink. Obsidian keeps one before `]` (`[[a\]b]]` links to
+// `a\]b`) and before `#` too: `[[a#b\#c]]` links to `a` under `b\#c` and displays `a > b\ > c`,
+// the display still splitting at every `#` (recorded live, 1.15.0; the nightly `wide` sweep,
+// 2026-12-13). A trailing backslash, `[[a\]]]`, is the one it drops, handled below.
 
 /**
  * Obsidian trims a wikilink's inner text **once, as a whole**, and only then splits
@@ -87,12 +87,12 @@ export function wikilinkFromMarkdown(): Extension {
       },
       wikilinkPath(token) {
         const node = this.stack[this.stack.length - 1] as any;
-        node.path = this.sliceSerialize(token).replace(UNESCAPE, "$1");
+        node.path = this.sliceSerialize(token);
         partsOf(node).path = true;
       },
       wikilinkHeading(token) {
         const node = this.stack[this.stack.length - 1] as any;
-        node.heading = this.sliceSerialize(token).replace(UNESCAPE, "$1");
+        node.heading = this.sliceSerialize(token);
         partsOf(node).heading = true;
       },
       // The marker, not the content, is what proves an alias was written: the
@@ -133,8 +133,6 @@ export function wikilinkFromMarkdown(): Extension {
             found.heading = true;
             node.heading = body.slice(split + 1);
           }
-          node.path = node.path.replace(UNESCAPE, "$1");
-          node.heading = node.heading.replace(UNESCAPE, "$1");
         }
         trimParts(node, found);
         const written = node.path;

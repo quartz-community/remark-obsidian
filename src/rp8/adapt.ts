@@ -151,10 +151,10 @@ function text(doc: string, from: number, to: number): Node8 {
   };
 }
 
-// Only `\#`. Obsidian keeps a backslash before `]` in a target or heading: `[[a\]b]]` links to
-// `a\]b` and `[[link\](u)]]` to `link\](u)` (recorded live, 1.15.0; the nightly differential
-// fuzz found it). A trailing backslash, `[[a\]]]`, is the one it drops, handled below.
-const UNESCAPE = /\\(#)/g;
+// No backslash is unescaped in a wikilink. Obsidian keeps one before `]` (`[[a\]b]]` links to
+// `a\]b`) and before `#` too: `[[a#b\#c]]` links to `a` under `b\#c` and displays `a > b\ > c`,
+// the display still splitting at every `#` (recorded live, 1.15.0; the nightly `wide` sweep,
+// 2026-12-13). A trailing backslash, `[[a\]]]`, is the one it drops, handled below.
 
 /**
  * `[[path#heading|alias]]`, split as `syntax/wikilink.ts` splits it and finished as
@@ -197,8 +197,6 @@ function wikilink(raw: string): { type: "wikilink"; [key: string]: unknown } {
   if (parts.alias && whitespaceTarget(node.path, parts.heading)) {
     return wikilink(`${embedded ? "!" : ""}[[${inner.trim()}]]`);
   }
-  node.path = node.path.replace(UNESCAPE, "$1");
-  node.heading = node.heading.replace(UNESCAPE, "$1");
   const order = (["path", "heading", "alias"] as const).filter((k) => parts[k]);
   const first = order[0];
   const last = order[order.length - 1];
