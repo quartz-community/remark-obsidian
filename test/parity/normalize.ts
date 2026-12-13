@@ -936,6 +936,15 @@ function bracketStillOpen(
         depth > 0
       )
         return false;
+      // A code span's `]` still closes one, as in a label's own text: `![[img.png. \`[[[[t]]\`` /
+      // `\t\[^1]` keeps `^1` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+      if (
+        span[2] === "inlineCode" &&
+        span[1] <= at &&
+        depth > 0 &&
+        source.slice(span[0], span[1]).includes("]")
+      )
+        return false;
       index = span[1] - 1;
       continue;
     }
