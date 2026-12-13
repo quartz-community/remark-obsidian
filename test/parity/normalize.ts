@@ -3749,7 +3749,7 @@ function spelledFree(
 // Nor an inline note's `^[`, left open: `^[inl` / `%%^[inline%%` / `^blk](_` keeps `^blk`
 // (recorded, 1.15.0; the nightly grammar sweep, 2026-12-13).
 const LABEL_BLOCK_ID =
-  /(?<![!^])(?<!(?<!\\)\\(?:\\\\)*)\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[^\S\r\n]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
+  /(?<![!^])(?<!(?<!\\)\\(?:\\\\)*)\[(?!\^)((?:[^[\]\\\u0002]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[^\S\r\n]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
 
 /** A source slice with its backslash escapes decoded, as the reader decodes them. */
 const decodeEscapes = (value: string): string =>
@@ -3884,7 +3884,9 @@ function stripLabelBlockIds(tree: Root, source: string): void {
           child.type === "strong" ||
           child.type === "delete" ||
           child.type === "highlight"
-            ? `${slice.replaceAll("[", "\u0001")} `
+            ? // A code span's `[` as `\u0002`, which no label holds: it breaks a label it stands in,
+              // `[a \`[\` \[^1]` keeping `^1` (recorded, 1.15.0; the nightly sweeps, 2026-12-13).
+              `${slice.replaceAll("[", child.type === "inlineCode" ? "\u0002" : "\u0001")} `
             : `${slice} `;
         continue;
       }
@@ -4092,6 +4094,18 @@ function stripBlockIds(tree: Root, source: string): Root {
         const idAt = stop - closers - (bracketed[1]?.length ?? 0);
         const blockFrom = pointOf(child, "start") ?? start;
         if (closers > 0 && !bracketStillOpen(source, blockFrom, idAt, child))
+          continue;
+        // A code span holding `[` before it keeps it, closers or not: `[a \`[\` \[^1]` and
+        // `[\`[\` \[^1]]` keep `^1`, `[a \`x\` \[^1]]` does not (recorded, 1.15.0; the nightly sweeps,
+        // 2026-12-13).
+        if (
+          constructSpans(child).some(
+            ([from, to, type]) =>
+              type === "inlineCode" &&
+              to <= idAt &&
+              source.slice(from, to).includes("["),
+          )
+        )
           continue;
         // Drop the identifier and keep everything either side of it, brackets
         // included: `[\[^1` renders `[[` and `[\[^1]]]` renders `[[]]]`.
