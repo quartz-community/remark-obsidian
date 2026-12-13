@@ -180,9 +180,14 @@ function textOf(
       }
       // A code span renders each line ending as a space and keeps the spaces around it, as
       // CommonMark has it (6.1): `==`a··` / `··b`==` reads `a·····b` (recorded, 1.15.0).
-      case "inlineCode":
-        out += (child as ValueNode).value.replace(/\r\n|\r|\n/gu, " ");
+      case "inlineCode": {
+        const code = (child as ValueNode).value.replace(/\r\n|\r|\n/gu, " ");
+        // Opening a line, its leading whitespace goes, a no-break space too: `==a` / `` ` x` `` /
+        // `b==` reports `a\nx\nb` and `` `⍽` `` an empty line, where a text's `&nbsp;` there stays
+        // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+        out += out.endsWith("\n") ? code.replace(/^\s+/u, "") : code;
         return;
+      }
       case "break": {
         before.text += "\n";
         before.escaped.push(false);
