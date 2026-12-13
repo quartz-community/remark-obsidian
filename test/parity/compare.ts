@@ -342,6 +342,9 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
     // A raw anchor inside an inline note nests in the note's own anchor, which the browser
     // repairs: a task after it can read unchecked (`***word****$$a$$*⇥![a *b*](<a b.png>)···` /
     // `- [X] a ^[<a href="u">x</a>]`; recorded, 1.15.0; the nightly `wide` sweep, 2026-12-12).
+    // So does one inside a link's text, nesting in the link's anchor: `[_<a href="u">x</a>_](u)`
+    // renders two emphases, the browser splitting the one around the inner anchor (recorded,
+    // 1.15.0; the nightly `pool` sweep, 2026-12-13).
     if (
       inNote &&
       node.type === "html" &&
@@ -414,7 +417,13 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
       if (html && less) found = true;
     }
     for (const child of (node as { children?: Node[] }).children ?? [])
-      walk(child, inNote || node.type === "footnote");
+      walk(
+        child,
+        inNote ||
+          node.type === "footnote" ||
+          node.type === "link" ||
+          node.type === "linkReference",
+      );
   };
   walk(tree);
   return found;
