@@ -3620,8 +3620,10 @@ function spelledFree(
  */
 // Any whitespace but a line ending frees the caret, a no-break or ideographic space too: `a [x⍽^b] c`
 // renders `a [x ] c` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-12).
+// An escaped backslash before the `[` leaves it a bracket: `\\[` / `^1]` renders `\[ ]` (recorded,
+// 1.15.0; the nightly `pool` sweep, 2026-12-13).
 const LABEL_BLOCK_ID =
-  /(?<![!\\])\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[^\S\r\n]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
+  /(?<!!)(?<!(?<!\\)\\(?:\\\\)*)\[(?!\^)((?:[^[\]\\]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[^\S\r\n]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
 
 /** A source slice with its backslash escapes decoded, as the reader decodes them. */
 const decodeEscapes = (value: string): string =>
