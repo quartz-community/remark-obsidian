@@ -471,7 +471,15 @@ function renderReferences(tree: Root, source: string): Root {
     // them: `a` / `foo&#10;&#{10;bar` shows `a foo &#{10;bar` (recorded, 1.15.0; the nightly
     // `pool` sweep, 2026-12-13).
     if ((parent as Node | undefined)?.type !== "root") return;
-    const lines = spelled.split(/\r\n?|\n/u);
+    // A line ending in an unescaped backslash, all but the last, ends in a hard break, so that
+    // backslash is no text: `foo\` / `foo&#10;` shows `foo foo` (recorded, 1.15.0; the nightly
+    // `pool` sweep, 2026-12-13).
+    const lines = spelled.split(/\r\n?|\n/u).map((line, index, all) => {
+      if (index === all.length - 1) return line;
+      let slashes = 0;
+      while (line[line.length - 1 - slashes] === "\\") slashes += 1;
+      return slashes % 2 === 1 ? line.slice(0, -1) : line;
+    });
     (node as unknown as { children: Node[] }).children = lines.flatMap(
       (line, index) => [
         ...(index > 0 ? [{ type: "break" } as Node] : []),
