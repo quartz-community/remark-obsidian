@@ -493,16 +493,26 @@ function renderReferences(tree: Root, source: string): Root {
     // Over lines too, each read off its own source, where no container prefix stands before
     // them: `a` / `foo&#10;&#{10;bar` shows `a foo &#{10;bar` (recorded, 1.15.0; the nightly
     // `pool` sweep, 2026-12-13).
-    if ((parent as Node | undefined)?.type !== "root") return;
+    // In a quote too, each later line read past its quote markers: `> x` / `![a\` / `b]` with
+    // `\r` endings shows `x ![a b]` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+    const container = (parent as Node | undefined)?.type;
+    if (container !== "root" && container !== "blockquote") return;
     // A line ending in an unescaped backslash, all but the last, ends in a hard break, so that
     // backslash is no text: `foo\` / `foo&#10;` shows `foo foo` (recorded, 1.15.0; the nightly
     // `pool` sweep, 2026-12-13).
-    const lines = spelled.split(/\r\n?|\n/u).map((line, index, all) => {
-      if (index === all.length - 1) return line;
-      let slashes = 0;
-      while (line[line.length - 1 - slashes] === "\\") slashes += 1;
-      return slashes % 2 === 1 ? line.slice(0, -1) : line;
-    });
+    const lines = spelled
+      .split(/\r\n?|\n/u)
+      .map((line, index) =>
+        index > 0 && container === "blockquote"
+          ? line.replace(/^[ \t]*(?:>[ \t]?)+/u, "")
+          : line,
+      )
+      .map((line, index, all) => {
+        if (index === all.length - 1) return line;
+        let slashes = 0;
+        while (line[line.length - 1 - slashes] === "\\") slashes += 1;
+        return slashes % 2 === 1 ? line.slice(0, -1) : line;
+      });
     (node as unknown as { children: Node[] }).children = lines.flatMap(
       (line, index) => [
         ...(index > 0 ? [{ type: "break" } as Node] : []),
