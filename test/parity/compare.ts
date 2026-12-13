@@ -367,6 +367,17 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
       };
       for (const child of (node as { children?: Node[] }).children ?? [])
         inline(child);
+      // A literal `<` straight before a raw comment empties the content too: `Mor\<<!-- x -->end`
+      // and `- a\<<!-- x -->end` render nothing, where `Mor\<<b>x</b>end` and `a \< b <!-- x -->`
+      // render their text (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+      const markup = ((node as { children?: Node[] }).children ?? [])
+        .map((child) =>
+          child.type === "text" || child.type === "html"
+            ? String((child as { value?: string }).value ?? "")
+            : " ",
+        )
+        .join("");
+      if (/<<!/u.test(markup)) less = true;
       if (html && less) found = true;
     }
     for (const child of (node as { children?: Node[] }).children ?? [])
