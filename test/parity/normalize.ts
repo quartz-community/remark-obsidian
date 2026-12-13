@@ -445,7 +445,7 @@ function renderReferences(tree: Root, source: string): Root {
   // rp8 decodes `&#xD;` as a line ending, splitting the text into unplaced texts and a break.
   // A one-line paragraph of only those is read off its own source instead: `&#35;tag &=x5B;&#xD;`
   // shows `#tag &=x5B;` and a space (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-11).
-  visit(tree, (node: Node) => {
+  visit(tree, (node: Node, _index, parent) => {
     if (node.type !== "paragraph" && node.type !== "heading") return;
     const children = (node as { children?: Node[] }).children ?? [];
     if (
@@ -460,10 +460,29 @@ function renderReferences(tree: Root, source: string): Root {
     const to = node.position?.end?.offset;
     if (from === undefined || to === undefined) return;
     const spelled = source.slice(from, to);
-    if (/[\r\n]/u.test(spelled) || node.type === "heading") return;
-    (node as unknown as { children: Node[] }).children = [
-      { type: "text", value: rendersAs("", spelled) || spelled } as Node,
-    ];
+    if (node.type === "heading") return;
+    if (!/[\r\n]/u.test(spelled)) {
+      (node as unknown as { children: Node[] }).children = [
+        {
+          type: "text",
+          value: rendersAs(decodeEscapes(spelled), spelled),
+        } as Node,
+      ];
+      return;
+    }
+    // Over lines too, each read off its own source, where no container prefix stands before
+    // them: `a` / `foo&#10;&#{10;bar` shows `a foo &#{10;bar` (recorded, 1.15.0; the nightly
+    // `pool` sweep, 2026-12-13).
+    if ((parent as Node | undefined)?.type !== "root") return;
+    const lines = spelled.split(/\r\n?|\n/u);
+    (node as unknown as { children: Node[] }).children = lines.flatMap(
+      (line, index) => [
+        ...(index > 0 ? [{ type: "break" } as Node] : []),
+        // Its escapes decoded, a line with no `&` too: `\~~te` / `foo&#10;` shows `~~te foo`
+        // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+        { type: "text", value: rendersAs(decodeEscapes(line), line) } as Node,
+      ],
+    );
   });
   visit(tree, "text", (node: Node, _index, parent) => {
     const from = node.position?.start?.offset;
@@ -868,19 +887,29 @@ function bracketStillOpen(
  * let a formatter delete a bracket the author wrote, which is the same reasoning that
  * keeps a dangling footnote reference and a surplus table cell in the tree.
  */
-/** Whether the unescaped `]` at `at` closes a `[` before it. */
+/**
+ * Whether the unescaped `]` at `at` closes a `[` before it, as a label: a pair holding a bracket is
+ * none, so `[x][[w]][x][[w]]` drops the second `[x]`'s opener too (recorded, 1.15.0; the nightly
+ * `wide` sweep, 2026-12-13).
+ */
 function closesAPair(
   out: string,
   escaped: readonly boolean[],
   at: number,
 ): boolean {
-  let depth = 0;
+  const openers: number[] = [];
   for (let index = 0; index < at; index++) {
     if (escaped[index]) continue;
-    if (out[index] === "[") depth += 1;
-    else if (out[index] === "]" && depth > 0) depth -= 1;
+    if (out[index] === "[") openers.push(index);
+    else if (out[index] === "]") openers.pop();
   }
-  return depth > 0;
+  const opener = openers.pop();
+  if (opener === undefined) return false;
+  for (let index = opener + 1; index < at; index++) {
+    if ((out[index] === "[" || out[index] === "]") && !escaped[index])
+      return false;
+  }
+  return true;
 }
 
 function dropLabelOpeners(
@@ -3194,7 +3223,13 @@ function hostHasIdentifier(
   if (source === undefined || from === undefined || to === undefined)
     return false;
   const spelled = source.slice(from, to);
-  return freedByEscape(spelled) || AFTER_DROPPED_OPENER.test(spelled);
+  // And one a bracket pair frees: `_w_` / `[Ref]^A1` strips `^A1` from the last line, not the
+  // emphasis on the first (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+  return (
+    freedByEscape(spelled) ||
+    AFTER_DROPPED_OPENER.test(spelled) ||
+    AFTER_PAIR.test(spelled)
+  );
 }
 
 /**

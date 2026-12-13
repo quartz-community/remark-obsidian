@@ -198,10 +198,12 @@ export function wikilinkFromMarkdown(): Extension {
         // this asks `parts` rather than testing `node.alias` for truthiness:
         // `[[a|]]` displays nothing in Obsidian while `[[a]]` displays `a`, and
         // the node carries `alias: ""` for both.
+        // An alias is displayed without its leading whitespace: `x[[l| y]]` and `x[[l|⇥·y]]`
+        // display `y` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
         node.value = node.embedded
           ? node.path
           : partsOf(node).alias
-            ? node.alias
+            ? String(node.alias).trimStart()
             : // The display form splits the heading on *every* `#`, so
               // `[[a#b#c]]` reads `a > b > c`. Only the destination splits on
               // the first one -- `heading` stays `b#c` because that is what a
