@@ -364,12 +364,28 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
   return found;
 }
 
-/** Whether the last raw `<a>` in `value` is closed nowhere after it, in `value` or `rest`. */
+/**
+ * Whether the last raw `<a>` in `value` is closed nowhere after it, in `value` or `rest`, or only
+ * after a task item: the browser re-opens it inside that item, around its box, which then reads
+ * unchecked (`0. [X] > a` / `···[ref]: <a b>` / `0. [X] c` over a later `<a href="u">x</a>`;
+ * recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+ */
 function anchorLeftOpen(value: string, rest: string): boolean {
   let last = -1;
   for (const match of value.matchAll(/<a\b[^>]*>/giu)) last = match.index;
-  return last !== -1 && !/<\/a\s*>/iu.test(value.slice(last) + rest);
+  if (last === -1) return false;
+  const after = value.slice(last) + rest;
+  const close = after.search(/<\/a\s*>/iu);
+  if (close === -1) return true;
+  return TASK_LINE.test(after.slice(0, close));
 }
+
+/** A line opening a task item, behind any quote markers. */
+const TASK_LINE = /^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[[^\]]\]/mu;
+
+/** Start tags that close an open paragraph in the browser's HTML parser. */
+const BLOCK_TAG =
+  /<\/?(?:address|article|aside|blockquote|center|details|dialog|dir|div|dl|dd|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|li|listing|main|menu|nav|ol|p|plaintext|pre|section|summary|table|ul|xmp)\b/iu;
 
 /** Formatting elements, which the browser re-opens when a tag closes them out of order. */
 const FORMATTING_TAG =
@@ -420,6 +436,12 @@ function misnestedFormatting(tree: Node): boolean {
       const open: string[] = [];
       for (const child of children) {
         if (child.type !== "html") continue;
+        // A block-level tag inside closes the paragraph, and the browser re-opens a formatting
+        // element after it but not a `<mark>`: `==a <div> b==` reports the highlight `a `,
+        // `**a` / `····<div>` / `b**` the strongs `a` and `b` (recorded, 1.15.0; the nightly
+        // `structure` sweep, 2026-12-13).
+        if (BLOCK_TAG.test(String((child as { value?: string }).value ?? "")))
+          found = true;
         for (const match of String(
           (child as { value?: string }).value ?? "",
         ).matchAll(FORMATTING_TAG)) {

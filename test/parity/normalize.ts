@@ -402,10 +402,16 @@ function imageReferenceSpelling(
     referenceType?: string;
   };
   if (alt == null) return spelled;
-  const tail =
-    referenceType === "shortcut"
-      ? "]"
-      : spelled.slice(spelled.lastIndexOf("[", spelled.length - 2) - 1);
+  // The label's own `[`: the last unescaped one, so `![x][\[w]]` keeps `][\[w]` (recorded,
+  // 1.15.0; the nightly `wide` sweep, 2026-12-13).
+  let opener = spelled.length - 2;
+  for (; opener >= 0; opener--) {
+    if (spelled[opener] !== "[") continue;
+    let slashes = 0;
+    while (spelled[opener - 1 - slashes] === "\\") slashes += 1;
+    if (slashes % 2 === 0) break;
+  }
+  const tail = referenceType === "shortcut" ? "]" : spelled.slice(opener - 1);
   return `![${alt}${labelAsRead(node, tail)}`;
 }
 
@@ -1857,17 +1863,22 @@ export function headingName(node: Node, source: string): string {
   // falls through to the setext branch below, which then reports its own marker:
   // `#` was named `#` and `## ⏎#⏎### ###` named its middle heading `#`.
   const atx = /^#{1,6}(?:[ \t]+|[ \t]*$)/.exec(raw);
-  if (atx)
-    return (
-      raw
-        .slice(atx[0].length)
-        // A closing sequence has to be *preceded by whitespace*, or be the whole
-        // content, and an escaped run is not one at all. Stripping `#*$`
-        // unconditionally renamed `# foo#` to `foo` and `### foo \###` to `foo \`,
-        // neither of which Obsidian or CommonMark does.
-        .replace(/(?:^|[ \t]+)#+[ \t]*$/, "")
-        .trim()
-    );
+  if (atx) {
+    // A closing sequence has to be *preceded by whitespace*, or be the whole
+    // content, and an escaped run is not one at all. Stripping `#*$`
+    // unconditionally renamed `# foo#` to `foo` and `### foo \###` to `foo \`,
+    // neither of which Obsidian or CommonMark does.
+    // Every such run, as remark-parse 8 strips them: `# a # #` and `# a\t# #` are named `a`,
+    // where CommonMark takes the last run only (recorded, 1.15.0; the nightly `structure` sweep,
+    // 2026-12-13).
+    let name = raw.slice(atx[0].length);
+    for (;;) {
+      const stripped = name.replace(/(?:^|[ \t]+)#+[ \t]*$/, "");
+      if (stripped === name) break;
+      name = stripped;
+    }
+    return name.trim();
+  }
   // Setext: the underline is inside the node's span but outside its name. Inside a
   // container the slice keeps the block prefix, so `para\n> ===` must lose the
   // whole final line, marker included.
@@ -2916,7 +2927,15 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // An empty inline note too: `%%` / `https://e.test/p^[]` indexes nothing (the probe sweep).
       // An address in angle brackets ends at its `>`: `%%<https://e.test/q>[^1]: x%%` indexes `1`
       // (recorded, 1.15.0; the probe sweep, 2026-12-12).
-      if (/(?:https?:\/\/|www\.)[^\s<>]*$/iu.test(value.slice(0, match.index)))
+      // Not an address that is a link's text, which the link closes first:
+      // `[^1]: %%` / `[https://e.test/p](u)[^1]` indexes `1` (recorded, 1.15.0; the nightly
+      // `wide` sweep, 2026-12-13).
+      if (
+        /(?:https?:\/\/|www\.)[^\s<>]*$/iu.test(value.slice(0, match.index)) &&
+        !/\[[^[\]]*\]\((?:<[^<>\n]*>|[^\s()]*)\)$/u.test(
+          value.slice(0, match.index),
+        )
+      )
         continue;
       const formulas = inFormulas.get(match[0]) ?? 0;
       if (formulas > 0) {
