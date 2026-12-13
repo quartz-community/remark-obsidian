@@ -917,6 +917,9 @@ function closesAPair(
   return true;
 }
 
+/** Stands for a formula holding a bracket in the text a label opener is read against. */
+const BRACKETED_FORMULA = "\u0002";
+
 function dropLabelOpeners(
   value: string,
   escaped: readonly boolean[] = [],
@@ -997,15 +1000,15 @@ function dropLabelOpeners(
     // Only an unescaped bracket counts: `[a\]][c` renders `[a]]c` (the nightly `pool` sweep).
     let bracketed = false;
     for (let index = opener + 1; index < at - 1; index++) {
-      if ((out[index] === "[" || out[index] === "]") && !escaped[index])
+      if (
+        ((out[index] === "[" || out[index] === "]") && !escaped[index]) ||
+        out[index] === BRACKETED_FORMULA
+      )
         bracketed = true;
     }
     // A footnote label's `^` only unescaped: `[[[\^1` / `][[\^1]` renders `[[[^1 ][^1]`
     // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
     if ((pair.startsWith("^") && !escaped[opener + 1]) || bracketed) continue;
-    // Nor an inline note's opener, `^[`, where no note forms: `^[$[[l](u)$][a` keeps its `[`
-    // (recorded, 1.15.0; the nightly grammar sweep, 2026-12-12).
-    if (opener > 0 && out[opener - 1] === "^" && !escaped[opener - 1]) continue;
     // Nor the second pair of a reference: `[x][][[a` and `[x][][a` render as written, where
     // `[x][a` renders `[x]a` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
     // Only a `]` that closes a pair of its own: a stray one closes nothing, and `][][a` renders
@@ -1377,7 +1380,14 @@ export function mdastText(
       } else if (child.type === "inlineCode" || child.type === "inlineMath") {
         // And code and math, whose brackets are their own: `[**s** \`c\`` / `][[#h]]](u)` renders
         // `[s c ][#h]]](u)` (recorded, 1.15.0; the probe sweep, 2026-12-12).
-        text += "x";
+        // A formula holding a bracket still makes its pair one that holds a bracket, so no label
+        // opens after it: `^[$[[l](u)$][a` keeps its `[`, where `^[\`\`c\`][a` drops it (recorded,
+        // 1.15.0; the nightly sweeps, 2026-12-12 and 2026-12-13).
+        text +=
+          child.type === "inlineMath" &&
+          /[[\]]/u.test((child as ValueNode).value)
+            ? BRACKETED_FORMULA
+            : "x";
         escaped.push(false);
       } else {
         text = "";
