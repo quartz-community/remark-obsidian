@@ -2763,7 +2763,10 @@ export function projectMdast(
     if (isType<ListItemNode>(node, "listItem")) {
       if (node.checked === null || node.checked === undefined) return;
       place(node, "tasks", {
-        char: node.data?.taskChar ?? (node.checked ? "x" : " "),
+        // A box of other whitespace has an empty `data-task`, which the recorder reads as a space,
+        // still checked: `- [⍽] x` reports `" "`, checked (recorded, 1.15.0; the nightly `pool`
+        // sweep, 2026-12-13).
+        char: (node.data?.taskChar ?? (node.checked ? "x" : " ")).trim() || " ",
         checked: node.checked,
       });
     }
