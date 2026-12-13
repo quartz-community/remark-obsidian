@@ -126,7 +126,10 @@ function percentComments(tables: any): void {
   tables.interruptBlockquote.push(["percentComment"]);
 }
 
-const CalloutMarker = /^\[![^\]\n]+\][+-]?(?=[ \t\n]|$)/;
+// Any whitespace after the marker, as JavaScript's `\s` has it: a no-break, em or ideographic space,
+// U+2028 or a vertical tab, not a zero-width space (recorded, 1.15.0; the nightly `pool` sweep,
+// 2026-12-13).
+const CalloutMarker = /^\[![^\]\n]+\][+-]?(?=\s|$)/;
 
 /** Callout titles (A1-A5). */
 function calloutTitles(tables: any): void {
