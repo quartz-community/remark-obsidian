@@ -358,7 +358,13 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
       // (`: <a b>` over `* [>] x`; recorded, 1.15.0) -- closed nowhere later in the note.
       const open =
         /<!--(?![\s\S]*-->)/u.test(value) ||
-        /<(script|style|textarea|title)\b(?![\s\S]*<\/\1\s*>)/iu.test(value) ||
+        // `xmp`, `iframe`, `noembed`, `noframes` and `noscript` hold raw text too: `see <xmp>:a`
+        // shows `see` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+        /<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)\b(?![\s\S]*<\/\1\s*>)/iu.test(
+          value,
+        ) ||
+        // And `plaintext`, which nothing closes.
+        /<plaintext\b/iu.test(value) ||
         // After the last opener: `</a>` / `<a>` holds a closer only before it (the probe sweep).
         anchorLeftOpen(value, source.slice(end));
       // Footnotes render after the text, so a comment left open at the note's end swallows them
