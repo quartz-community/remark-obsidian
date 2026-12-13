@@ -962,7 +962,9 @@ function dropLabelOpeners(
       if ((out[index] === "[" || out[index] === "]") && !escaped[index])
         bracketed = true;
     }
-    if (pair.startsWith("^") || bracketed) continue;
+    // A footnote label's `^` only unescaped: `[[[\^1` / `][[\^1]` renders `[[[^1 ][^1]`
+    // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
+    if ((pair.startsWith("^") && !escaped[opener + 1]) || bracketed) continue;
     // Nor an inline note's opener, `^[`, where no note forms: `^[$[[l](u)$][a` keeps its `[`
     // (recorded, 1.15.0; the nightly grammar sweep, 2026-12-12).
     if (opener > 0 && out[opener - 1] === "^" && !escaped[opener - 1]) continue;
@@ -3880,6 +3882,11 @@ function indentPastContainers(
         smallestItemIndent(source, container, ancestors.slice(0, level)),
       );
       skipColumns(width);
+    } else if (container.type === "footnoteDefinition") {
+      // A definition's continuation lines lose four columns: `[^2]` over `[^2]: a` /
+      // `····$$⍽$$ | b` renders the formula with nothing in it (recorded, 1.15.0; the nightly
+      // `structure` sweep, 2026-12-13).
+      skipColumns(4);
     }
   }
   let end = cursor;
