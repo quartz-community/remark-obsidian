@@ -2233,11 +2233,18 @@ export function projectMdast(
         // `^[a` / `[^1], &amp;]` renders the definition (recorded, 1.15.0; the nightly `structure`
         // sweep, 2026-12-11).
         const spelled = source.slice(from, to);
-        if (spelled !== value && spelled.includes("\\")) return;
+        // Read off the source where an escape elsewhere in the text changes it, skipping only a
+        // label whose own `[` is escaped: `^[[^1]. \[[t]] | c |` renders the definition
+        // (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+        const read =
+          spelled !== value && spelled.includes("\\") ? spelled : value;
         // A label may hold `[` (footnote rule 3), so `[^[^1]` is one label, `[^1`, and the `[^1]`
         // inside it references nothing: `^[[^[^1]]]` over `[^1]: - [ ] x` renders no task
         // (recorded, 1.15.0; the differential fuzz, 2026-12-11).
-        for (const match of value.matchAll(/\[\^([^\]\s]+)\]/gu)) {
+        for (const match of read.matchAll(/\[\^([^\]\s]+)\]/gu)) {
+          let slashes = 0;
+          while (read[match.index - 1 - slashes] === "\\") slashes += 1;
+          if (slashes % 2 === 1) continue;
           const id = match[1]!.toLowerCase();
           if (!lastDefinition.has(id) || noteReferences.has(id)) continue;
           noteReferences.set(id, NOTE_BODY_RANK + from + match.index);
