@@ -3043,6 +3043,30 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         inFormulas.set(match[0], formulas - 1);
         continue;
       }
+      // Nor one whose `*` or `_` closes emphasis an unpaired one opened earlier in its paragraph:
+      // `%%x*y [^a*]%%` indexes nothing, the emphasis taking `[^a` (recorded, 1.15.0; the nightly
+      // `structure` sweep, 2026-12-13).
+      if (match[1] !== undefined) {
+        const paragraphStart =
+          Math.max(
+            value.lastIndexOf("\n\n", match.index),
+            value.lastIndexOf("\r\n\r\n", match.index),
+          ) + 1;
+        const before = value.slice(paragraphStart, match.index);
+        const unpaired = (marker: string): boolean => {
+          let count = 0;
+          for (let at = 0; at < before.length; at++) {
+            if (before[at] === "\\") at += 1;
+            else if (before[at] === marker) count += 1;
+          }
+          return count % 2 === 1;
+        };
+        if (
+          (match[1].includes("*") && unpaired("*")) ||
+          (match[1].includes("_") && unpaired("_"))
+        )
+          continue;
+      }
       // An escaped bracket opens nothing: `[^1]: %%\[^1]%%` indexes no reference (recorded,
       // 1.15.0; the differential fuzz, 2026-11-15).
       let slashes = 0;
