@@ -268,9 +268,6 @@ function textOf(
       // 1.15.0; the `wide` differential trial, 2026-12-11).
       case "linkReference":
       case "imageReference": {
-        const identifier = String(
-          (child as unknown as { identifier: string }).identifier,
-        );
         const from = child.position?.start?.offset;
         const to = child.position?.end?.offset;
         if (
@@ -278,7 +275,7 @@ function textOf(
           source === undefined ||
           from === undefined ||
           to === undefined ||
-          references.has(identifier)
+          references.has(referenceKey(child))
         )
           break;
         const children = (child as { children?: Node[] }).children ?? [];
@@ -647,9 +644,29 @@ function plainText(node: Node): string {
 export function definedReferences(tree: Node): Set<string> {
   const defined = new Set<string>();
   visit(tree, "definition", (node: Node) => {
-    defined.add(String((node as unknown as { identifier: string }).identifier));
+    defined.add(referenceKey(node));
   });
   return defined;
+}
+
+/**
+ * A link label as remark-parse 8 matches it: as mdast's identifier, but not trimmed, so
+ * `[\nbar]: /url` defines ` bar` and leaves `[foo][bar]` as text, while `[b\nar]:` matches
+ * `[b ar]` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13). The identifier keeps the
+ * label's escapes (`[bar][foo\!]` is not `[foo!]`, `commonmark/links/545`); only its edges are
+ * put back.
+ */
+export function referenceKey(node: Node): string {
+  const { label, identifier } = node as unknown as {
+    label?: string | null;
+    identifier: string;
+  };
+  const written = String(label ?? "");
+  return (
+    (/^\s/u.test(written) ? " " : "") +
+    String(identifier) +
+    (/\s$/u.test(written) ? " " : "")
+  );
 }
 
 /**
@@ -1637,7 +1654,7 @@ export function mdastText(
           source === undefined ||
           from === undefined ||
           to === undefined ||
-          references.has(String(reference.identifier))
+          references.has(referenceKey(node))
         ) {
           // A defined image renders an element, which stands between display math and a later
           // line ending: `$$x$$⇥![ref][x]···` / `\;` reads `⟨math⟩ ;` (recorded, 1.15.0; the
@@ -2082,9 +2099,7 @@ function anchorSplits(
     // `[**^[x]**][nope]` reports one strong (recorded, 1.15.0; the `wide` trial, 2026-12-11).
     if (
       link.type === "linkReference" &&
-      !linkDefinitions.has(
-        String((link as unknown as { identifier: string }).identifier),
-      )
+      !linkDefinitions.has(referenceKey(link))
     )
       return;
     let anchorPath: Node[] | undefined;
