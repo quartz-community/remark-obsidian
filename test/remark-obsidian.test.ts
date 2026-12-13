@@ -8096,3 +8096,34 @@ describe("wikilinks: an alias displayed without its leading whitespace", () => {
     });
   }
 });
+
+describe("wikilinks: an escaped # in a heading stays as written", () => {
+  // Recorded on 1.15.0 (the nightly `wide` sweep, 2026-12-13): `[[a#b\#c]]` links to `a` under
+  // `b\#c` and displays `a > b\ > c`.
+  const parts = (md: string, preset: "legacy" | "strict") => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset });
+    const out: string[][] = [];
+    visit(
+      processor.runSync(processor.parse(md), md),
+      "wikilink",
+      (node: any) => {
+        out.push([node.path, node.heading, node.value]);
+      },
+    );
+    return out;
+  };
+
+  for (const preset of ["legacy", "strict"] as const) {
+    it(`keeps the backslash (${preset})`, () => {
+      expect(parts("[[a#b\\#c]]\n", preset)).toEqual([
+        ["a", "b\\#c", "a > b\\ > c"],
+      ]);
+      expect(parts("[[#a\\#b]]\n", preset)).toEqual([["", "a\\#b", "a\\ > b"]]);
+      // Control: before the first `#` the escaped one still splits, the backslash in the path.
+      expect(parts("[[a\\#b]]\n", preset)).toEqual([["a\\", "b", "a\\ > b"]]);
+    });
+  }
+});
