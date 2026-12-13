@@ -15,7 +15,7 @@ import {
   referenceForms,
   spelledLabels,
 } from "../spelled-label.js";
-import { guardAmpersands } from "./text-to-markdown.js";
+import { guardAmpersands, guardEqualsRuns } from "./text-to-markdown.js";
 
 /** A label that is whitespace and nothing else. */
 const BLANK = /^[ \t\n]+$/u;
@@ -318,6 +318,22 @@ export function linkReferenceToMarkdown(
             )
             .join("");
           written = `![${alt}${written.slice(altEnd)}`;
+        }
+        // And a run of `=`, as in text, where highlights are read: the writer drops the escape on
+        // every second `=`, so an alt of `====m===` came back `\====m\===`, whose `==` pairs opened
+        // a highlight inside the alt (the nightly invariant sweep, 2026-12-13).
+        if (
+          written.startsWith("![") &&
+          state.unsafe.some(
+            (pattern) =>
+              pattern.character === "=" && pattern.after === "=[^\\s]",
+          )
+        ) {
+          let altEnd = 2;
+          while (altEnd < written.length && written[altEnd] !== "]") {
+            altEnd += written[altEnd] === "\\" ? 2 : 1;
+          }
+          written = `![${guardEqualsRuns(written.slice(2, altEnd))}${written.slice(altEnd)}`;
         }
         if (options.strict) return written;
         // An alt text is text to remark-parse 8 too, so a bare `&` before punctuation after a

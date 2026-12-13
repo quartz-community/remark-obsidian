@@ -872,7 +872,7 @@ export function guardAmpersands(written: string, armedBefore = false): string {
  * million-seed census, under both presets). Every `=` with another `=` and then a non-space
  * after it is escaped; the last pair of a run, before whitespace or the end, opens nothing.
  */
-function guardEqualsRuns(
+export function guardEqualsRuns(
   written: string,
   beforeHighlight = false,
   // What the writer puts after the text: a break written `\` + line ending with

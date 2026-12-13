@@ -8154,3 +8154,29 @@ describe("callouts: any whitespace after the marker starts the title (legacy)", 
     });
   }
 });
+
+describe("formatting: a run of = in an image's alt text", () => {
+  // The nightly invariant sweep (2026-12-13): an alt of `====m===` was written `\====m\===`, the
+  // writer dropping the escape on every second `=`, and its `==` pairs read back as a highlight.
+  for (const preset of ["legacy", "strict"] as const) {
+    it(`keeps the alt (${preset})`, () => {
+      const processor = () =>
+        unified()
+          .use(remarkParse)
+          .use(remarkGfm)
+          .use(remarkObsidian, { preset })
+          .use(remarkStringify);
+      const alt = (md: string) => {
+        const tree: any = processor().runSync(processor().parse(md), md);
+        return tree.children[0].children.at(-1).alt;
+      };
+      for (const md of ["---:---![[.|]([[====m===]]]()\n", "![a====b](u)\n"]) {
+        const before = alt(md);
+        const written = processor().stringify(
+          processor().runSync(processor().parse(md), md) as any,
+        );
+        expect(alt(written)).toBe(before);
+      }
+    });
+  }
+});
