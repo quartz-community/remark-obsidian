@@ -365,8 +365,20 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
       notes(child);
   };
   notes(tree);
-  const walk = (node: Node, inNote = false): void => {
+  const walk = (node: Node, inNote = false, quoted = false): void => {
     if (found) return;
+    // An HTML block in a quote whose text decodes to a `<` before more text renders nothing:
+    // `> <!-- c --> &lt;x` and `> > <!-- c --> __&lt;__` show an empty quote, where `&lt;` alone or
+    // before a space shows `<`, and the same block at the root shows `__<__` (recorded, 1.15.0;
+    // the nightly `structure` sweep, 2026-12-13). The decoded `<` is read as markup.
+    if (
+      quoted &&
+      node.type === "html" &&
+      /&(?:lt|#0*60|#x0*3c);?\S/iu.test(
+        String((node as { value?: string }).value ?? ""),
+      )
+    )
+      found = true;
     // A raw anchor inside an inline note nests in the note's own anchor, which the browser
     // repairs: a task after it can read unchecked (`***word****$$a$$*⇥![a *b*](<a b.png>)···` /
     // `- [X] a ^[<a href="u">x</a>]`; recorded, 1.15.0; the nightly `wide` sweep, 2026-12-12).
@@ -457,6 +469,7 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
           node.type === "footnote" ||
           node.type === "link" ||
           node.type === "linkReference",
+        quoted || node.type === "blockquote",
       );
   };
   walk(tree);
