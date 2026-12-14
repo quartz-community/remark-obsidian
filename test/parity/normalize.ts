@@ -462,11 +462,26 @@ function renderReferences(tree: Root, source: string): Root {
   visit(tree, (node: Node, _index, parent) => {
     if (node.type !== "paragraph" && node.type !== "heading") return;
     const children = (node as { children?: Node[] }).children ?? [];
-    if (
-      children.length === 0 ||
-      children.every((child) => child.position !== undefined)
-    )
-      return;
+    if (children.length === 0) return;
+    // Unplaced texts inside a wrapper too, a reverted image's in a strong: `**![` / `fo\+@` /
+    // `ng]]**` shows `fo+@` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-14).
+    const nested: ValueNode[] = [];
+    for (const child of children) {
+      if (child.type === "text" || child.position === undefined) continue;
+      visit(child, "text", (inner: Node) => {
+        if (inner.position === undefined) nested.push(inner as ValueNode);
+      });
+    }
+    if (nested.length > 0) {
+      const block = source.slice(
+        node.position?.start?.offset ?? 0,
+        node.position?.end?.offset ?? source.length,
+      );
+      for (const inner of nested)
+        if (block.includes(inner.value))
+          inner.value = rendersAs(decodeEscapes(inner.value), inner.value);
+    }
+    if (children.every((child) => child.position !== undefined)) return;
     // Beside other nodes, each unplaced text is its own raw slice, read with its escapes decoded:
     // `![` / `g\]] [^1]` shows `![ g]] 1` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
     if (
@@ -3826,10 +3841,11 @@ function spelledFree(
 // renders `a [x ] c` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-12).
 // An escaped backslash before the `[` leaves it a bracket: `\\[` / `^1]` renders `\[ ]` (recorded,
 // 1.15.0; the nightly `pool` sweep, 2026-12-13).
-// Nor an inline note's `^[`, left open: `^[inl` / `%%^[inline%%` / `^blk](_` keeps `^blk`
-// (recorded, 1.15.0; the nightly grammar sweep, 2026-12-13).
+// An unclosed inline note's `^[` opens one too: `^[a \`` / `^blk] y` renders `^[a \` ] y` (recorded,
+// 1.15.0; the nightly `structure` sweep, 2026-12-14). In `^[inl` / `%%^[inline%%` / `^blk](_` it is
+// the comment's own `[` that breaks the label, as a code span's does.
 const LABEL_BLOCK_ID =
-  /(?<![!^])(?<!(?<!\\)\\(?:\\\\)*)\[(?!\^)((?:[^[\]\\\u0002]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[^\S\r\n]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
+  /(?<!!)(?<!(?<!\\)\\(?:\\\\)*)\[(?!\^)((?:[^[\]\\\u0002]|\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~]))*?(?:[^\S\r\n]|\\[!-/:-@[-`{-~]))\^[A-Za-z0-9-]+\]/gu;
 
 /** A source slice with its backslash escapes decoded, as the reader decodes them. */
 const decodeEscapes = (value: string): string =>
@@ -3966,7 +3982,7 @@ function stripLabelBlockIds(tree: Root, source: string): void {
           child.type === "highlight"
             ? // A code span's `[` as `\u0002`, which no label holds: it breaks a label it stands in,
               // `[a \`[\` \[^1]` keeping `^1` (recorded, 1.15.0; the nightly sweeps, 2026-12-13).
-              `${slice.replaceAll("[", child.type === "inlineCode" ? "\u0002" : "\u0001")} `
+              `${slice.replaceAll("[", child.type === "inlineCode" || child.type === "comment" ? "\u0002" : "\u0001")} `
             : `${slice} `;
         continue;
       }
