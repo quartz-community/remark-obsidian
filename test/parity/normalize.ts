@@ -3011,9 +3011,10 @@ function wikilinkRanges(value: string): [number, number][] {
     // A `[[` inside abandons this opener for that one: in `%%[[a ^[] [[b]]%%` only `[[b]]` is a
     // wikilink, and the empty note is indexed (recorded, 1.15.0; the nightly `structure` sweep,
     // 2026-12-13).
-    const inner = value.indexOf("[[", at + 2);
-    if (inner !== -1 && inner < close) {
-      at = inner;
+    // One bracket at a time, so a target may open with one `[`: `%%[[[[a|b]]]]%%` links to `[a`
+    // from the second `[` (recorded, 1.15.0; 98 probes, 2026-12-14).
+    if (value.slice(at + 2, close).includes("[[")) {
+      at = value.indexOf("[[", at + 1);
       continue;
     }
     spans.push([at, close + 2]);
@@ -3264,14 +3265,26 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         // The `[` that `]` closes, matched by depth: a stray `]` closes nothing, and the `[^x]` after
         // it is a reference (`%%[l](u)` / `]` / `]][^1]%%` indexes `1`; recorded, 1.15.0; the probe
         // sweep, 2026-12-12).
+        // An escaped bracket pairs with nothing (`%%[[[[a|b\]]]][^1]%%` indexes `1`).
         let opener = -1;
         for (let depth = 0, back = match.index - 1; back >= 0; back--) {
+          let slashes = 0;
+          while (value[back - 1 - slashes] === "\\") slashes += 1;
+          if (slashes % 2 === 1) continue;
           if (value[back] === "]") depth += 1;
           else if (value[back] === "[" && --depth === 0) {
             opener = back;
             break;
           }
         }
+        // Nor a pair a wikilink opens: `%%[[[[a|b]]][^1]%%` indexes `1`, that `]` closing the
+        // `[` of the wikilink to `[a`, while `%%[[[[a|b]]]][^1]%%` does not. Over 2-8 openers and
+        // closers, escaped or not, the cache drops the label exactly where the `]` closes a `[`
+        // before the wikilink (recorded, 1.15.0; 98 probes, 2026-12-14).
+        // A `[` inside the wikilink too, whose closer took an escaped `]`: `%%[[[a|b\]]][^1]%%`
+        // links to `[a|b\` and indexes `1`.
+        if (wikilinks.some(([from, to]) => from <= opener && opener < to))
+          opener = -1;
         // Unless that pair is a reference's second half: `%%[x][][^1]: x%%` indexes `1`
         // (recorded, 1.15.0; the probe sweep, 2026-12-12), as `[x][][^1]` does outside one.
         // Nor an inline note's: `%%^[n][^1]: x%%` indexes `1` too (recorded, 1.15.0; the probe
