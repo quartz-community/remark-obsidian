@@ -1490,7 +1490,14 @@ export function mdastText(
         // Their text counts, their markers do not: `[*a*` / `][b` renders `[a ]b` (recorded,
         // 1.15.0; the nightly `pool` sweep, 2026-12-11).
         // Their brackets do not: `*[x]*[a` keeps its `[` (recorded, 1.15.0).
-        const inner = plainText(child).replace(/[[\]]/gu, "x");
+        // But one holding a bracket still makes its pair one that holds a bracket, as a formula does:
+        // `^[**[[a#^blk**][[==mark` keeps its `[` (recorded, 1.15.0; the nightly grammar sweep,
+        // 2026-12-14).
+        const plain = plainText(child);
+        const masked = plain.replace(/[[\]]/gu, "x");
+        const inner = /[[\]]/u.test(plain)
+          ? BRACKETED_FORMULA + masked.slice(1)
+          : masked;
         text += inner;
         for (let index = 0; index < inner.length; index++) escaped.push(false);
       } else if (child.type === "html") {
@@ -3013,7 +3020,20 @@ function inlineNoteSpans(value: string): [number, number][] {
     for (let index = at + 1; index < value.length; index += 1) {
       const character = value[index];
       if (character === "\\") index += 1;
-      else if (character === "[") depth += 1;
+      // A code span inside is stepped over, and a backtick run nothing closes leaves the note
+      // open: `%%^[\`][^1]%%` holds no note, its `[` a plain bracket, so the `[^1]` after the
+      // pair is no reference, where `%%^[\`]\`][^1]%%` and `%%^[\`] [^1]%%` index it (recorded,
+      // 1.15.0; the nightly `structure` sweep, 2026-12-14).
+      else if (character === "`") {
+        let run = 1;
+        while (value[index + run] === "`") run += 1;
+        const fence = "`".repeat(run);
+        let close = value.indexOf(fence, index + run);
+        while (close !== -1 && value[close + run] === "`")
+          close = value.indexOf(fence, close + run + 1);
+        if (close === -1) break;
+        index = close + run - 1;
+      } else if (character === "[") depth += 1;
       else if (character === "]" && --depth === 0) {
         end = index + 1;
         break;
@@ -3116,6 +3136,9 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // its own source spelling, in order, so a container's prefixes on later lines do not
     // matter (`1. %%*\`*[^1]` / ` \`` indexes `1`).
     const constructRanges: [number, number][] = [];
+    /** Formulas located in the value, by position, and the nodes so located. */
+    const formulaSpans: [number, number][] = [];
+    const locatedFormulas = new WeakSet<Node>();
     {
       let cursor = 0;
       visit(node, (child: Node) => {
@@ -3152,6 +3175,10 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         const found = pattern.exec(value);
         if (!found) return SKIP;
         constructRanges.push([found.index, found.index + found[0].length]);
+        if (child.type === "inlineMath") {
+          formulaSpans.push([found.index, found.index + found[0].length]);
+          locatedFormulas.add(child);
+        }
         cursor = found.index + found[0].length;
         return SKIP;
       });
@@ -3167,8 +3194,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // reports `""` (recorded, 1.15.0; the `structure` differential trial, 2026-12-11). Read off
     // the comment's parsed formulas, one skip per label found in one.
     const inFormulas = new Map<string, number>();
+    // By position where the formula was located: counted, a label inside one skipped the same label
+    // written before it, and `[^1]:` / `%%[^1]$[[^1]]$` indexed nothing (recorded, 1.15.0; the
+    // nightly `structure` sweep, 2026-12-14).
     visit(node, (child: Node) => {
       if (child.type !== "inlineMath" && child.type !== "math") return;
+      if (locatedFormulas.has(child)) return;
       for (const label of String((child as ValueNode).value).matchAll(
         /\[\^([^[\]\s]+)\]|\^\[\]/gu,
       ))
@@ -3226,7 +3257,11 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           opener !== -1 &&
           value[opener + 1] !== "^" &&
           value[opener - 1] !== "]" &&
-          !(value[opener - 1] === "^" && value[opener - 2] !== "\\")
+          !(
+            value[opener - 1] === "^" &&
+            value[opener - 2] !== "\\" &&
+            notes.some(([from]) => from === opener - 1)
+          )
         )
           continue;
       }
@@ -3271,6 +3306,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         /(?:https?:\/\/|www\.)[^\s<>]*$/iu.test(value.slice(0, match.index)) &&
         !/\[[^[\]]*\]\((?:<[^<>\n]*>|[^\s()]*)\)$/u.test(
           value.slice(0, match.index),
+        )
+      )
+        continue;
+      if (
+        formulaSpans.some(
+          ([from, to]) => from <= match.index && match.index < to,
         )
       )
         continue;
