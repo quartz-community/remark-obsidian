@@ -3220,10 +3220,9 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // Nothing inside an inline note is indexed, in a comment as outside one:
       // `%%^[b [^1]]%%` and `%%^[a \] [^1]]%%` report no `1`, `%%^[a] [^1]%%` and an unclosed
       // `%%^[a [^1]%%` do (recorded, 1.15.0; the differential fuzz, 2026-12-11).
-      if (
-        match[1] !== undefined &&
-        notes.some(([from, to]) => from < match.index && match.index < to)
-      )
+      // An empty note too: `%%^[a ^[]]%%` reports nothing (recorded, 1.15.0; the nightly
+      // `structure` sweep, 2026-12-14).
+      if (notes.some(([from, to]) => from < match.index && match.index < to))
         continue;
       // Nor inside a code span or a closed wikilink: `%%`[^1]`%%`, `%%[[[^1]]]%%` and
       // `%%[[a [^1] b]]%%` report nothing, while an unpaired backtick or an unclosed `[[`
