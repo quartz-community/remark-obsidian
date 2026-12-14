@@ -423,9 +423,12 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
     // the later anchor nests in that one and the browser splits the emphasis around it,
     // `<!----><a` / `*[[e]]*` reporting `em:` and `em:e` (recorded, 1.15.0; the nightly `wide`
     // sweep, 2026-12-14). Plain emphasis after it, `*e*`, is untouched.
+    // Or one it opens with `>` and closes nowhere inside itself, a later `</a>` notwithstanding:
+    // `<!--><a>` / `**[[e]]**<a></a>` reports `strong:` and `strong:e` (recorded, 1.15.0; the
+    // nightly `wide` sweep, 2026-12-14).
     if (
       node.type === "html" &&
-      /<a\b[^<>]*$/iu.test(String((node as { value?: string }).value ?? "")) &&
+      anchorOpenAtEnd(String((node as { value?: string }).value ?? "")) &&
       linkAfter(tree, node)
     )
       found = true;
@@ -504,6 +507,15 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
   };
   walk(tree);
   return found;
+}
+
+/** Whether `value` ends with an `<a` tag open: unfinished, or opened and not closed after it. */
+function anchorOpenAtEnd(value: string): boolean {
+  if (/<a\b[^<>]*$/iu.test(value)) return true;
+  let depth = 0;
+  for (const match of value.matchAll(/<(\/?)a\b[^>]*>/giu))
+    depth = match[1] === "" ? depth + 1 : Math.max(0, depth - 1);
+  return depth > 0;
 }
 
 /** Whether a link or wikilink starts after `node` in the note. */
