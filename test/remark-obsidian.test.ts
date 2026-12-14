@@ -4380,6 +4380,11 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["strict", "%%\n%% \n"],
     // A line opening `:` then `|`, a delimiter row to remark-parse 8.
     ["legacy", "| a\n:|\n"],
+    // An inline note whose comment holds surplus `]`, balanced by a bracket before a footnote
+    // label (the nightly invariants, seed 51554386).
+    ["legacy", "^[[^][^][[%%[[]]]]%%]\n"],
+    ["legacy", "^[[^1][^d][[%%[[]]]]%%]\n"],
+    ["quartz-strict", "^[[^1][^d][[%%[[]]]]%%]\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
     // A web address with a `*` in its path, opening attention after a tag (the nightly
