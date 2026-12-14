@@ -941,6 +941,7 @@ function bracketStillOpen(
   const wrappers = block ? wrapperSpans(block, at) : [];
   const opened: [number, number][] = [];
   let depth = 0;
+  let holdsBracket = false;
   for (let index = from; index < at; index++) {
     for (const [start] of wrappers)
       if (start === index) opened.push([start, depth]);
@@ -949,6 +950,12 @@ function bracketStillOpen(
       if (wrapper[1] > index) break;
       depth = Math.min(depth, last[1]);
       opened.pop();
+      // And a wrapper holding an unescaped `[` at all, closed or not, keeps the caret whatever is
+      // open outside it: `[==[==\[^1]`, `[_[a_ \[^1]` and `[==[a]== \[^1]` keep `^1`, while
+      // `[==a==\[^1]` and `[==\[==\[^1]` register it (recorded, 1.15.0; the nightly grammar
+      // sweep, 2026-12-14).
+      if (/(?<!\\)(?:\\\\)*\[/u.test(source.slice(wrapper[0], wrapper[1])))
+        holdsBracket = true;
     }
     const span = skip.find(([start, end]) => start <= index && index < end);
     if (span) {
@@ -997,7 +1004,7 @@ function bracketStillOpen(
     else if (character === "]" && depth > 0) return false;
   }
   for (const [, before] of opened) depth = Math.min(depth, before);
-  return depth > 0;
+  return depth > 0 && !holdsBracket;
 }
 
 /**
@@ -1515,9 +1522,11 @@ export function mdastText(
           : masked;
         text += inner;
         for (let index = 0; index < inner.length; index++) escaped.push(false);
-      } else if (child.type === "html") {
+      } else if (child.type === "html" || child.type === "tag") {
         // Inline HTML carries it on too, as a tag renders nothing: `[<span>s</span>` / `][[w]]`
         // renders `[s ][w]]` (recorded, 1.15.0; the probe sweep, 2026-12-12).
+        // And a hashtag, which holds no bracket: `[%[#a\]][[[` renders `[%[#a]][[` (recorded,
+        // 1.15.0; the nightly `wide` sweep, 2026-12-14).
         text += "x";
         escaped.push(false);
       } else if (child.type === "inlineCode" || child.type === "inlineMath") {
@@ -3208,12 +3217,22 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       ([from]) =>
         !formulaSpans.some(([start, end]) => start < from && from < end),
     );
+    // Only a backtick the construct does not pair inside itself: `[^1]:` / `%%~~\`[^1]\`~~` holds the
+    // code span `` `[^1]` `` and indexes nothing (recorded, 1.15.0; the nightly grammar sweep,
+    // 2026-12-14).
     let unticked = unlinked;
-    for (const [from, to] of constructRanges)
-      unticked =
-        unticked.slice(0, from) +
-        unticked.slice(from, to).replaceAll("`", " ") +
-        unticked.slice(to);
+    for (const [from, to] of constructRanges) {
+      const slice = unticked.slice(from, to);
+      const inner = codeSpanRanges(slice);
+      let masked = "";
+      for (let index = 0; index < slice.length; index++)
+        masked +=
+          slice[index] === "`" &&
+          !inner.some(([start, end]) => start <= index && index < end)
+            ? " "
+            : slice[index];
+      unticked = unticked.slice(0, from) + masked + unticked.slice(to);
+    }
     const code = [...codeSpanRanges(unticked), ...wikilinks, ...htmlComments];
     // Nor what a formula holds: `%%$a [^1] b$%%` and `%%$a ^[] b$%%` report nothing, `%%$a$ ^[]%%`
     // reports `""` (recorded, 1.15.0; the `structure` differential trial, 2026-12-11). Read off
@@ -3995,7 +4014,9 @@ function stripLabelBlockIds(tree: Root, source: string): void {
           child.type === "highlight"
             ? // A code span's `[` as `\u0002`, which no label holds: it breaks a label it stands in,
               // `[a \`[\` \[^1]` keeping `^1` (recorded, 1.15.0; the nightly sweeps, 2026-12-13).
-              `${slice.replaceAll("[", child.type === "inlineCode" || child.type === "comment" ? "\u0002" : "\u0001")} `
+              // An emphasis-like wrapper's `[` too: `[x *[e* ^blk] y` keeps `^blk` (recorded, 1.15.0; the
+              // nightly grammar sweep, 2026-12-14).
+              `${slice.replaceAll("[", child.type === "inlineMath" ? "\u0001" : "\u0002")} `
             : `${slice} `;
         continue;
       }
