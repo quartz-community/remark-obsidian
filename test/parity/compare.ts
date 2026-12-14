@@ -397,7 +397,7 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
       // An anchor left open nests what follows in it, so a later task's box reads unchecked
       // (`: <a b>` over `* [>] x`; recorded, 1.15.0) -- closed nowhere later in the note.
       const open =
-        /<!--(?![\s\S]*-->)/u.test(value) ||
+        /<!--(?!-?>)(?![\s\S]*-->)/u.test(value) ||
         // `xmp`, `iframe`, `noembed`, `noframes` and `noscript` hold raw text too: `see <xmp>:a`
         // shows `see` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
         /<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)\b(?![\s\S]*<\/\1\s*>)/iu.test(
