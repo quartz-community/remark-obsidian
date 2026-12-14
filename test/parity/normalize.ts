@@ -2933,6 +2933,19 @@ function codeSpanRanges(value: string): [number, number][] {
 }
 
 /** Closed wikilinks and embeds in a comment's text, `[[` to the first `]]` after it. */
+/** Whether the `]` at `index` closes an unescaped `[` before it, counting depth. */
+function closesPairAt(value: string, index: number): boolean {
+  let depth = 0;
+  for (let back = index; back >= 0; back--) {
+    let slashes = 0;
+    while (value[back - 1 - slashes] === "\\") slashes += 1;
+    if (slashes % 2 === 1) continue;
+    if (value[back] === "]") depth += 1;
+    else if (value[back] === "[" && --depth === 0) return true;
+  }
+  return false;
+}
+
 function wikilinkRanges(value: string): [number, number][] {
   const spans: [number, number][] = [];
   let at = 0;
@@ -2941,10 +2954,13 @@ function wikilinkRanges(value: string): [number, number][] {
     // 1.15.0; the nightly `pool` sweep, 2026-12-11), as `a [x][[w]] b` holds no link.
     // Unless that `]` closes a wikilink or embed: `%%![[i.png]][[#h]][^1]%%` indexes `1`
     // (recorded, 1.15.0; the probe sweep, 2026-12-12).
+    // Only a `]` that closes a pair: a stray one closes nothing, and `%%][[^1]]%%` is a
+    // wikilink that hides its label (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-14).
     if (
       at > 0 &&
       value[at - 1] === "]" &&
-      spans[spans.length - 1]?.[1] !== at
+      spans[spans.length - 1]?.[1] !== at &&
+      closesPairAt(value, at - 1)
     ) {
       at += 1;
       continue;
@@ -3087,51 +3103,43 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // A construct opening first takes the backtick: `[^1]:` / `%%$\`$[^1]\`` reads `$\`$` as
     // math and `%%*\`[^1]*\`` reads `*\`[^1]*` as emphasis, and both index `1`, where the
     // backticks alone would pair round it (recorded, 1.15.0; the nightly `pool` sweep,
-    // 2026-12-13). Found from the comment's parsed body, by position where the value is the
-    // source after the opener, else formulas by their text.
-    const formulaRanges: [number, number][] = [];
+    // 2026-12-13). Its backtick then pairs with nothing: `%%$\`$\`[^1]\`` holds the code span
+    // `` `[^1]` `` and indexes nothing. Found from the comment's parsed body, each construct by
+    // its own source spelling, in order, so a container's prefixes on later lines do not
+    // matter (`1. %%*\`*[^1]` / ` \`` indexes `1`).
+    const constructRanges: [number, number][] = [];
     {
-      const bodyAt = (node.position?.start?.offset ?? -2) + 2;
-      const exact =
-        node.position?.start?.offset !== undefined &&
-        source.slice(bodyAt, bodyAt + value.length) === value;
       let cursor = 0;
       visit(node, (child: Node) => {
         if (child === node) return;
         if (
-          exact &&
-          (child.type === "inlineMath" ||
-            child.type === "emphasis" ||
-            child.type === "strong" ||
-            child.type === "delete" ||
-            child.type === "highlight")
-        ) {
-          const from = child.position?.start?.offset;
-          const to = child.position?.end?.offset;
-          if (from !== undefined && to !== undefined)
-            formulaRanges.push([from - bodyAt, to - bodyAt]);
+          child.type !== "inlineMath" &&
+          child.type !== "emphasis" &&
+          child.type !== "strong" &&
+          child.type !== "delete" &&
+          child.type !== "highlight"
+        )
           return;
-        }
-        if (child.type !== "inlineMath") return;
-        const tex = String((child as ValueNode).value);
-        for (const fence of ["$", "$$"]) {
-          const at = value.indexOf(`${fence}${tex}${fence}`, cursor);
-          if (at === -1) continue;
-          const end = at + tex.length + 2 * fence.length;
-          formulaRanges.push([at, end]);
-          cursor = end;
-          break;
-        }
+        const from = child.position?.start?.offset;
+        const to = child.position?.end?.offset;
+        if (from === undefined || to === undefined) return SKIP;
+        // Over lines too, where the value spells it as the source does: `[^1]:` / `%%$\`` /
+        // `$[^1]\`` and `1. %%*\`` / `*[^1]\`` index `1` (recorded, 1.15.0; the nightly sweeps).
+        const spelled = source.slice(from, to);
+        const at = value.indexOf(spelled, cursor);
+        if (at === -1) return SKIP;
+        constructRanges.push([at, at + spelled.length]);
+        cursor = at + spelled.length;
+        return SKIP;
       });
     }
-    const code = [
-      ...codeSpanRanges(unlinked).filter(
-        ([start]) =>
-          !formulaRanges.some(([from, to]) => from < start && start < to),
-      ),
-      ...wikilinks,
-      ...htmlComments,
-    ];
+    let unticked = unlinked;
+    for (const [from, to] of constructRanges)
+      unticked =
+        unticked.slice(0, from) +
+        unticked.slice(from, to).replaceAll("`", " ") +
+        unticked.slice(to);
+    const code = [...codeSpanRanges(unticked), ...wikilinks, ...htmlComments];
     // Nor what a formula holds: `%%$a [^1] b$%%` and `%%$a ^[] b$%%` report nothing, `%%$a$ ^[]%%`
     // reports `""` (recorded, 1.15.0; the `structure` differential trial, 2026-12-11). Read off
     // the comment's parsed formulas, one skip per label found in one.
@@ -4094,6 +4102,14 @@ function stripBlockIds(tree: Root, source: string): Root {
         const idAt = stop - closers - (bracketed[1]?.length ?? 0);
         const blockFrom = pointOf(child, "start") ?? start;
         if (closers > 0 && !bracketStillOpen(source, blockFrom, idAt, child))
+          continue;
+        // So does an unclosed `[^` before it on the block: ` [^1. \[^1]` and `a [^x \[^1]` keep `^1`,
+        // where `a [x. \[^1]` does not (recorded, 1.15.0; the nightly grammar sweep, 2026-12-14).
+        if (
+          /(?<!\\)\[\^[^\]]*$/u.test(
+            source.slice(blockFrom, idAt - (bracketed[1]?.length ?? 0) - 2),
+          )
+        )
           continue;
         // A code span holding `[` before it keeps it, closers or not: `[a \`[\` \[^1]` and
         // `[\`[\` \[^1]]` keep `^1`, `[a \`x\` \[^1]]` does not (recorded, 1.15.0; the nightly sweeps,
