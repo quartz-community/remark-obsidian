@@ -142,9 +142,12 @@ function isGfmLiteralEmail(value: string, strict = false): boolean {
  * takes no punctuation straight after `//`, so `http://-.a` is text), then a path of characters
  * no Obsidian or CommonMark construct starts at, ending in a letter, a digit or `/`, so GFM trims
  * nothing off it. Conservative on purpose: anything else keeps `<...>`.
+ * A `*` inside the path too, which the literal takes before attention can pair it: after a tag,
+ * `#a*https://e.test/p**em*` came back `#&#x61;*<https://e.test/p**em>*`, a tag lost (the
+ * nightly invariants, seed 50543108).
  */
 const BARE_URL =
-  /^https?:\/\/[a-z\d][a-z\d-]*(?:\.[a-z\d-]+)+(?:\/[\w\-./?#+:@=]*)?$/iu;
+  /^https?:\/\/[a-z\d][a-z\d-]*(?:\.[a-z\d-]+)+(?:\/[\w\-./?#+:@=*]*)?$/iu;
 
 const isAttention = (node: Node | undefined): boolean =>
   node?.type === "emphasis" ||
