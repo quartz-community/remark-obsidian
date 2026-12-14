@@ -3438,8 +3438,10 @@ const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
 // Not behind a reference's second half, where the `[` after it is kept: `*[x][][^1*` shows
 // `[x][][^1` (recorded, 1.15.0; the probe sweep, 2026-12-12).
 /** A block identifier straight after a bracket pair, with a collapsed or full label after it. */
+// Not from a pair's second half: `[x][x][]^A1` reads `[x][x]` as a full reference, leaving
+// the empty `[]`, which keeps the caret (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
 const AFTER_PAIR =
-  /(?<!\\)!?\[(?!\^)(?:(?:[^[\]\\]|\\\[)+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
+  /(?<![\\\]])!?\[(?!\^)(?:(?:[^[\]\\]|\\\[)+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
 
 const AFTER_DROPPED_OPENER =
   /(?<![\\\]])\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
