@@ -55,6 +55,9 @@ jobs:
       # on 2026-10-26 and the whole recording ran with no window manager.
       - name: Start virtual display
         run: |
+          # The runner image's Microsoft package source is not needed here, and its index has
+          # answered 403 and failed the whole job (two fuzz shards on 2026-12-13 and -14).
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb herbstluftwm x11-utils
           export DISPLAY=:99
