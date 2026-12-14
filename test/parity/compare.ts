@@ -419,6 +419,36 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
     // 2026-12-12). HTML parsing, so only the cache's facts are compared for such a note.
     // So does a tight list item, whose paragraphs are not wrapped: `- \\<a> x` / `··<!-- h -->`
     // renders an empty list, where the loose one and a quote render the text.
+    // An HTML block ending in an anchor tag it never closes, with a link or wikilink after it:
+    // the later anchor nests in that one and the browser splits the emphasis around it,
+    // `<!----><a` / `*[[e]]*` reporting `em:` and `em:e` (recorded, 1.15.0; the nightly `wide`
+    // sweep, 2026-12-14). Plain emphasis after it, `*e*`, is untouched.
+    if (
+      node.type === "html" &&
+      /<a\b[^<>]*$/iu.test(String((node as { value?: string }).value ?? "")) &&
+      linkAfter(tree, node)
+    )
+      found = true;
+    // An HTML block ending inside a tag it never closes, in a tight item whose next block is not
+    // wrapped: the browser reads what follows as that tag's attributes, `- <!----><a` / `*b*`
+    // showing no emphasis, where the same lines at the root show it (recorded, 1.15.0; the
+    // nightly `wide` sweep, 2026-12-14).
+    if (
+      node.type === "listItem" &&
+      (node as { spread?: boolean | null }).spread !== true
+    ) {
+      const items = (node as { children?: Node[] }).children ?? [];
+      items.forEach((child, index) => {
+        if (
+          child.type === "html" &&
+          index < items.length - 1 &&
+          /<[A-Za-z][^<>]*$/u.test(
+            String((child as { value?: string }).value ?? ""),
+          )
+        )
+          found = true;
+      });
+    }
     const tightItem =
       node.type === "listItem" &&
       (node as { spread?: boolean | null }).spread !== true &&
@@ -471,6 +501,27 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
           node.type === "linkReference",
         quoted || node.type === "blockquote",
       );
+  };
+  walk(tree);
+  return found;
+}
+
+/** Whether a link or wikilink starts after `node` in the note. */
+function linkAfter(tree: Node, node: Node): boolean {
+  const end = node.position?.end?.offset;
+  if (end === undefined) return false;
+  let found = false;
+  const walk = (current: Node): void => {
+    if (found) return;
+    const start = current.position?.start?.offset;
+    if (
+      (current.type === "link" || current.type === "wikilink") &&
+      start !== undefined &&
+      start >= end
+    )
+      found = true;
+    for (const child of (current as { children?: Node[] }).children ?? [])
+      walk(child);
   };
   walk(tree);
   return found;
