@@ -3109,7 +3109,7 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // sweeps, 2026-12-13).
     if (commentsInDefinitions.has(node)) return;
     const value = String((node as unknown as { value: string }).value);
-    const notes = inlineNoteSpans(value);
+    let notes = inlineNoteSpans(value);
     // A closed HTML comment hides its references too, an unclosed one does not:
     // `%%x <!-- [^a] -->%%` indexes nothing, `%%` / `x <!--[^a]` indexes `a` (recorded, 1.15.0;
     // the nightly `pool` sweep, 2026-12-11).
@@ -3184,6 +3184,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         return SKIP;
       });
     }
+    // A note opener a formula took is no note: `>%%$^[$[^3]]` indexes `3` (recorded, 1.15.0; the
+    // nightly `structure` sweep, 2026-12-14).
+    notes = notes.filter(
+      ([from]) =>
+        !formulaSpans.some(([start, end]) => start < from && from < end),
+    );
     let unticked = unlinked;
     for (const [from, to] of constructRanges)
       unticked =
