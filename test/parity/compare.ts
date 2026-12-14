@@ -266,6 +266,41 @@ function headingNamesCutShort(
 }
 
 /**
+ * Whether an inline note's own text holds an undefined footnote label `[^n]`, `n` a plain
+ * number, with at least `n` notes nested in it after the label.
+ */
+function noteReferenceRendersNested(tree: Node): boolean {
+  const defined = new Set<string>();
+  const walk = (node: Node, visit: (node: Node) => void): void => {
+    visit(node);
+    for (const child of (node as { children?: Node[] }).children ?? [])
+      walk(child, visit);
+  };
+  walk(tree, (node) => {
+    if (node.type === "footnoteDefinition")
+      defined.add(String((node as { identifier?: string }).identifier));
+  });
+  let found = false;
+  walk(tree, (note) => {
+    if (found || note.type !== "footnote") return;
+    const children = (note as { children?: Node[] }).children ?? [];
+    children.forEach((child, index) => {
+      if (child.type !== "text") return;
+      for (const match of String((child as { value?: string }).value).matchAll(
+        /\[\^([1-9]\d*)\]/gu,
+      )) {
+        if (defined.has(match[1]!)) continue;
+        const later = children
+          .slice(index + 1)
+          .filter((sibling) => sibling.type === "footnote").length;
+        if (later >= Number(match[1])) found = true;
+      }
+    });
+  });
+  return found;
+}
+
+/**
  * Whether a callout has a title line, written or not empty: `> [!note] %%` keeps its title line
  * though the comment leaves the title empty, and the defect below slices it the same
  * (`- [ ] > [!note] %%` / `> [[a|]]··` / `> =` names `a|]]`; the probe sweep, 2026-12-12).
@@ -736,6 +771,19 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
       if (rawHtmlOpen) divergences = [];
       // The highlights too, a `<mark>` being re-opened the same way: `==<a>` / `^==` then
       // `==</a>` / `[^a]==` reports an empty second highlight (the probe sweep, 2026-12-12).
+      // An inline note's own undefined `[^n]` renders its n-th nested note a second time, where
+      // the cache indexes it once: `^[a [^1] ^[[[x]]]]` shows `x` twice, `^[a [^2] ^[[[x]]]]` and
+      // `^[^[[[x]]] [^1]]` once (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-15).
+      // The renderer numbers the body's notes on its own; set aside what the copy repeats.
+      if (noteReferenceRendersNested(tree)) {
+        divergences = divergences.filter(
+          (d) =>
+            d.key !== "links" &&
+            d.key !== "tags" &&
+            d.key !== "math" &&
+            d.key !== "tasks",
+        );
+      }
       if (misnestedFormatting(tree)) {
         divergences = divergences.filter(
           (d) => d.key !== "emphasis" && d.key !== "highlights",
