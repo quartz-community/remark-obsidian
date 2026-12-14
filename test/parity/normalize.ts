@@ -3163,7 +3163,8 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           .slice(from, to)
           .split(/\r\n?|\n/u)
           .map((line, index) =>
-            index === 0 ? line : line.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/u, ""),
+            // Any whitespace between the markers: `>  >` (the nightly `structure` sweep, 2026-12-14).
+            index === 0 ? line : line.replace(/^[ \t]*(?:>[ \t]*)*/u, ""),
           );
         const pattern = new RegExp(
           lines
