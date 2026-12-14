@@ -335,6 +335,35 @@ export function linkReferenceToMarkdown(
           }
           written = `![${guardEqualsRuns(written.slice(2, altEnd))}${written.slice(altEnd)}`;
         }
+        // And a `#` that would open a tag, where tags are read: an alt of `![[#t]` was written
+        // `!\[\[#t\]]`, whose `#t` read back as a tag inside the brackets and left the alt
+        // `![[t]` (strict; the nightly invariant sweep, 2026-12-14). The escape never changes it.
+        // `strict` only: remark-parse 8 reads an alt raw, so an escape there would stay.
+        if (
+          options.strict &&
+          written.startsWith("![") &&
+          state.unsafe.some(
+            (pattern) =>
+              pattern.character === "#" &&
+              pattern.inConstruct === "phrasing" &&
+              pattern.after === "[^\\s]",
+          )
+        ) {
+          let altEnd = 2;
+          while (altEnd < written.length && written[altEnd] !== "]") {
+            altEnd += written[altEnd] === "\\" ? 2 : 1;
+          }
+          const alt = (
+            written.slice(2, altEnd).match(/\\[\s\S]|[\s\S]/gu) ?? []
+          )
+            .map((unit, index, units) =>
+              unit === "#" && /^[^\s#\\]/u.test(units[index + 1] ?? "")
+                ? "\\#"
+                : unit,
+            )
+            .join("");
+          written = `![${alt}${written.slice(altEnd)}`;
+        }
         if (options.strict) return written;
         // An alt text is text to remark-parse 8 too, so a bare `&` before punctuation after a
         // reference the writer made there (`&#x20;` for a line's leading spaces) read as that

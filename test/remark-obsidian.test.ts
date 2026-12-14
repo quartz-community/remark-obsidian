@@ -8242,3 +8242,29 @@ describe("strict: a doubled opener's label cutting a wikilink keeps what follows
     ]);
   });
 });
+
+describe("formatting: a tag-like # in an image's alt text", () => {
+  // The nightly invariant sweep (2026-12-14): an alt of `![[#t]` was written `!\[\[#t\]]`, whose
+  // `#t` read back as a tag inside the brackets, leaving the alt `![[t]` (strict).
+  it("keeps the alt (strict)", () => {
+    const processor = () =>
+      unified()
+        .use(remarkParse)
+        .use(remarkGfm)
+        .use(remarkObsidian, { preset: "strict" })
+        .use(remarkStringify);
+    const alt = (md: string) => {
+      const tree: any = processor().runSync(processor().parse(md), md);
+      let found: string | undefined;
+      visit(tree, "image", (node: any) => {
+        found ??= node.alt;
+      });
+      return found;
+    };
+    const md = ">|\n[![[\n<i[[d.pdf#page=3]]\n$![[#t$]]()\n";
+    const written = processor().stringify(
+      processor().runSync(processor().parse(md), md) as any,
+    );
+    expect(alt(written)).toBe(alt(md));
+  });
+});
