@@ -92,7 +92,14 @@ function opensWithStrike(node: { type: string } | undefined): boolean {
   // left-flanking, so `strict` opens it after the tag as written, but the encoder judges the
   // outer marker alone, followed by the inner one, and spent itself on the tag's last letter
   // (`#a&#x61;***a***`, about 40 grammar and mutant census seeds).
-  if (depth > 1 && at?.type === "text" && /^[\p{L}\p{N}]/u.test(at.value ?? ""))
+  // Any character CommonMark counts as neither whitespace nor punctuation, as micromark's
+  // `classifyCharacter` does: a zero-width space too (`#a/b***\u200b***` came back
+  // `#a/&#x62;***…`, a tag named `a/`; the nightly invariants, seed 89855024).
+  if (
+    depth > 1 &&
+    at?.type === "text" &&
+    /^[^\s\p{P}\p{S}]/u.test(at.value ?? "")
+  )
     return true;
   // So does a literal web address there, which the writer leaves bare where it opens attention
   // (`autolink-literal-to-markdown.ts`): `#tag****https://e.test/p****` came back

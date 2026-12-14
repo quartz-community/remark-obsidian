@@ -4382,6 +4382,10 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", "| a\n:|\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
+    // ...whose text opens with a character neither whitespace nor punctuation (the nightly
+    // invariants, seed 89855024).
+    ["strict", "> > #a/b***\u200B***\n"],
+    ["strict", "#a***\u00AD***\n"],
     // Adjacent attention.
     ["legacy", "*a*_*_\n"],
     ["legacy", "**#a**_a_\n"],
