@@ -76,12 +76,11 @@ interface Context {
 const decodeLabel = (label: unknown): unknown =>
   typeof label === "string" ? decodeString(label) : label;
 
+// Any whitespace, as remark-parse 8 collapses it (`collapse-white-space`, `\s+`): `[` / `·]` names
+// the definition `[⍽` / `·]: /uri` (a no-break space; recorded, 1.15.0; the nightly `pool` sweep,
+// 2026-12-14).
 const fold = (label: string): string =>
-  label
-    .replace(/[\t\n\r ]+/gu, " ")
-    .toLowerCase()
-    .toUpperCase()
-    .toLowerCase();
+  label.replace(/\s+/gu, " ").toLowerCase().toUpperCase().toLowerCase();
 
 function collectDefinitions(
   node: Node8,
@@ -542,7 +541,7 @@ function convert(
         ];
       }
       const identifier = normalizeIdentifier(
-        String(label ?? node.identifier),
+        String(label ?? node.identifier).replace(/\s+/gu, " "),
       ).toLowerCase();
       const kept = keep && !isDefined;
       // The label as written, where decoding changed it, for the writer: written decoded,
@@ -596,7 +595,7 @@ function convert(
     case "definition": {
       const { label, url, title } = node;
       const identifier = normalizeIdentifier(
-        String(label ?? node.identifier),
+        String(label ?? node.identifier).replace(/\s+/gu, " "),
       ).toLowerCase();
       // The label as written, where the writer would respell it: decoded, or with a `[` it
       // escapes. `[[]:a` came back `[\[]: a`, whose identifier is `\[` (a `structure` census
