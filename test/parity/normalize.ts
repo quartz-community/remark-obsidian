@@ -266,7 +266,11 @@ function textOf(
         // A defined one renders a marker, which reads `⟨fn⟩` as an inline note's does:
         // `==[^1]==` over `[^1]: x` reports the highlight `⟨fn⟩` (recorded, 1.15.0; the
         // differential fuzz, 2026-12-05).
-        if (defined && !defined.has(id)) out += id;
+        // Opening a line its leading whitespace goes, a no-break space too: `==a` / `[^⍽] b==`
+        // reports `a\n b` where `==a [^⍽]==` reports `a ⍽` (recorded, 1.15.0; the nightly
+        // `pool` sweep, 2026-12-14).
+        if (defined && !defined.has(id))
+          out += out.endsWith("\n") ? id.replace(/^\s+/u, "") : id;
         else if (defined) out += "\u27e8fn\u27e9";
         return;
       }
@@ -2987,6 +2991,31 @@ function closesPairAt(value: string, index: number): boolean {
   return false;
 }
 
+/**
+ * Whether `before` ends inside a web address GFM or an angle-bracket autolink would take. Not one
+ * a construct in `closed` holds and closes before the label: `%%![[https://e.test/p]]]([^1]%%`
+ * indexes `1` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-14).
+ */
+function bareAddressBefore(
+  before: string,
+  closed: readonly (readonly [number, number])[] = [],
+): boolean {
+  const opens = (start: number): boolean =>
+    !closed.some(
+      ([from, to]) => from <= start && start < to && to <= before.length,
+    );
+  const angle = /<https?:\/\/[^\s<>]*$/iu.exec(before);
+  if (angle && opens(angle.index)) return true;
+  const address = /(?:https?:\/\/|(?=www\.))([^\s<>]*)$/iu.exec(before);
+  if (!address || !opens(address.index)) return false;
+  const domain = /^[^/?#]*/u.exec(address[1]!)![0];
+  if (!domain.includes(".") || domain.startsWith(".")) return false;
+  return !domain
+    .split(".")
+    .slice(-2)
+    .some((segment) => segment.includes("_"));
+}
+
 function wikilinkRanges(value: string): [number, number][] {
   const spans: [number, number][] = [];
   let at = 0;
@@ -3357,8 +3386,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // Not an address that is a link's text, which the link closes first:
       // `[^1]: %%` / `[https://e.test/p](u)[^1]` indexes `1` (recorded, 1.15.0; the nightly
       // `wide` sweep, 2026-12-13).
+      // Only an address whose domain GFM takes, holding a dot, none first and no `_` in its last
+      // two segments: `%%http://a[^1]%%`, `%%http://.a[^1]%%` and `%%http://a_b.c[^1]%%` index `1`,
+      // `%%http://a.b/[^1]%%` nothing (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-14).
+      // In angle brackets any address, up to its `>`: `%%<http://a[^1]>%%` indexes nothing.
       if (
-        /(?:https?:\/\/|www\.)[^\s<>]*$/iu.test(value.slice(0, match.index)) &&
+        bareAddressBefore(value.slice(0, match.index), wikilinks) &&
         !/\[[^[\]]*\]\((?:<[^<>\n]*>|[^\s()]*)\)$/u.test(
           value.slice(0, match.index),
         )
