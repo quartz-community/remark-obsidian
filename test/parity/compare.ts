@@ -571,12 +571,52 @@ function misnestedFormatting(tree: Node): boolean {
         }
       }
       if (open.length > 0) found = true;
+      // Any element closed inside it that opened outside: the end tag pops the emphasis first,
+      // which the browser then re-opens, `<span>***[</span>][x]***` reporting `strong:[`, `em:[`,
+      // `strong:][x]` and `em:][x]` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-14).
+      // Read through what it holds, an undefined reference's text included (the `</span>` above).
+      const inside: string[] = [];
+      const htmlBelow: Node[] = [];
+      const collect = (below: Node): void => {
+        if (below.type === "html") htmlBelow.push(below);
+        for (const next of (below as { children?: Node[] }).children ?? [])
+          collect(next);
+      };
+      for (const child of children) collect(child);
+      for (const child of htmlBelow) {
+        for (const match of String(
+          (child as { value?: string }).value ?? "",
+        ).matchAll(/<(\/?)([A-Za-z][A-Za-z0-9-]*)\b[^>]*?(\/?)>/gu)) {
+          const name = match[2]!.toLowerCase();
+          if (VOID_TAG.has(name) || match[3] === "/") continue;
+          if (match[1] === "") inside.push(name);
+          else if (inside[inside.length - 1] === name) inside.pop();
+          else found = true;
+        }
+      }
     }
     for (const child of children) walk(child);
   };
   walk(tree);
   return found;
 }
+
+/** Elements with no end tag. */
+const VOID_TAG = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
 
 /**
  * Compare a golden against every profile. A case passes if any profile reproduces
