@@ -8242,3 +8242,19 @@ describe("strict: a doubled opener's label cutting a wikilink keeps what follows
     ]);
   });
 });
+
+describe("legacy: a link label's whitespace collapses as remark-parse 8 collapses it", () => {
+  // Recorded on 1.15.0 (the nightly `pool` sweep, 2026-12-14): `[a⍽b]` names `[a b]` (a no-break
+  // space), as remark-parse 8 collapses `\s+`.
+  it("resolves the reference", () => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(remarkGfm)
+      .use(remarkObsidian, { preset: "legacy" });
+    const md = "[a b]\n\n[a b]: /u\n";
+    const tree: any = processor.runSync(processor.parse(md), md);
+    const reference = tree.children[0].children[0];
+    expect(reference.type).toBe("linkReference");
+    expect(reference.identifier).toBe(tree.children[1].identifier);
+  });
+});
