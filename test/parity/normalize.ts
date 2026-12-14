@@ -3327,15 +3327,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         inFormulas.set(match[0], formulas - 1);
         continue;
       }
-      // Nor one whose `*` or `_` closes emphasis an unpaired one opened earlier in its paragraph:
+      // Nor one whose `*` or `_` closes emphasis an unpaired one opened earlier in the comment:
       // `%%x*y [^a*]%%` indexes nothing, the emphasis taking `[^a` (recorded, 1.15.0; the nightly
-      // `structure` sweep, 2026-12-13).
+      // `structure` sweep, 2026-12-13). Across blank lines too, the comment read as one run:
+      // `%%x*y` / blank / `z [^a*]%%` indexes nothing (the nightly `pool` sweep, 2026-12-14).
       if (match[1] !== undefined) {
-        const paragraphStart =
-          Math.max(
-            value.lastIndexOf("\n\n", match.index),
-            value.lastIndexOf("\r\n\r\n", match.index),
-          ) + 1;
+        const paragraphStart = 0;
         // An earlier label's marker is that reference's, opening nothing: two lines each holding
         // `[text][[^ch2*]]` index `ch2*` twice (recorded, 1.15.0; the nightly `pool` sweep,
         // 2026-12-13).
