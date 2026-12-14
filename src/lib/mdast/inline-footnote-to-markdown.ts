@@ -44,6 +44,7 @@ export function inlineFootnoteToMarkdown(
             }),
           ),
           options.strict === true,
+          options.strict !== true,
         );
         value += tracker.move("]");
         exit();
@@ -100,7 +101,12 @@ function unencodePlaceholders(content: string): string {
   );
 }
 
-export function balanceBrackets(content: string, countCode = false): string {
+export function balanceBrackets(
+  content: string,
+  countCode = false,
+  /** Whether a `[` written bare before a caret, with no other opener to take, escapes it. */
+  escapeCaret = false,
+): string {
   // A backslash before a placeholder is a unit of its own: the target's, never an escape.
   const units: string[] = content.match(/\\[^\uE01A\uE01B]|[\s\S]/gu) ?? [];
   // `strict`'s inline footnote counts the raw brackets inside a code span too (`^[`[[]`]]` holds
@@ -133,7 +139,17 @@ export function balanceBrackets(content: string, countCode = false): string {
       if (open > 0) open--;
       // An escaped `[` before it is its partner, as the source wrote it: `[![[]]]` holds text
       // `[` and an embed of `]`, written `\\[![[]]]`.
-      else if (escapedOpeners.length > 0) units[escapedOpeners.shift()!] = "[";
+      else if (escapedOpeners.length > 0) {
+        // Bare before a caret, a `[` opens a footnote label, where both readers take a backslash
+        // as written: the label's escapes became text and doubled every format
+        // (`^[[^1][^d][[%%[[]]]]%%]`, the nightly invariants, seed 51554386). So an opener not
+        // before a caret is taken first, and failing one, under `legacy`, the caret is escaped
+        // (under `strict`, `bareFootnoteRefs` reads `[\^d\]` as a reference to `^d`).
+        const plain = escapedOpeners.findIndex((at) => units[at + 1] !== "^");
+        const opener = escapedOpeners.splice(plain === -1 ? 0 : plain, 1)[0]!;
+        units[opener] = "[";
+        if (escapeCaret && units[opener + 1] === "^") units[opener + 1] = "\\^";
+      }
       // A wikilink's own bracket is never escaped.
       else if (!fixed && !inLink.has(index) && unit === "]")
         units[index] = "\\]";
