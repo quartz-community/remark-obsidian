@@ -1728,7 +1728,9 @@ export function mdastText(
           // which may be a later comment's (`<![CDATA[` / `<!-- c --> |` shows `|`; recorded,
           // 1.15.0; the nightly `wide` sweep, 2026-12-11).
           .replace(/<!\[CDATA\[[^>]*>/g, "")
-          .replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+          // `<!-->` and `<!--->` close where they open, as HTML5 reads them: `>><!-->>More %%`
+          // shows `>More %%` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
+          .replace(/<!--(?:-?>|[\s\S]*?(?:-->|$))/g, "");
         // A tag contributes nothing to `textContent`, so it is removed rather
         // than separated: `a<br>b` reads `ab`. Replacing one with a space
         // invented a word boundary the DOM has no equivalent for.
@@ -3440,8 +3442,9 @@ const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
 /** A block identifier straight after a bracket pair, with a collapsed or full label after it. */
 // Not from a pair's second half: `[x][x][]^A1` reads `[x][x]` as a full reference, leaving
 // the empty `[]`, which keeps the caret (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
+// After a stray `]` it may: `][Ref]^A1` renders `][Ref]` (the nightly `pool` sweep).
 const AFTER_PAIR =
-  /(?<![\\\]])!?\[(?!\^)(?:(?:[^[\]\\]|\\\[)+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
+  /(?<!\\)(?<!\[[^[\]]*\])!?\[(?!\^)(?:(?:[^[\]\\]|\\\[)+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
 
 const AFTER_DROPPED_OPENER =
   /(?<![\\\]])\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
