@@ -356,8 +356,18 @@ export function linkReferenceToMarkdown(
           const alt = (
             written.slice(2, altEnd).match(/\\[\s\S]|[\s\S]/gu) ?? []
           )
+            // Only where a tag could start, as the tag writer's own pattern has it: at the alt's
+            // start or after whitespace or punctuation, an escape included. After a letter it opens
+            // nothing, and in `[[d.pdf#page=3` the escape stayed, the brackets reading back as a
+            // wikilink, whose `\#` is literal (census seed 421098).
             .map((unit, index, units) =>
-              unit === "#" && /^[^\s#\\]/u.test(units[index + 1] ?? "")
+              unit === "#" &&
+              /^[^\s#\\]/u.test(units[index + 1] ?? "") &&
+              // Not a character reference's `#`, which the writer spells itself (`&#xA;` for a
+              // line ending in a heading's alt; census seed 421098).
+              units[index - 1] !== "&" &&
+              (index === 0 ||
+                /^(?:\\|[\s!-/:-@[-`{-~])/u.test(units[index - 1]!))
                 ? "\\#"
                 : unit,
             )
