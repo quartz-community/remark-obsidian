@@ -235,6 +235,13 @@ function calloutHeading(tree: Node): boolean {
 function headingNamesCutShort(
   obsidian: readonly string[],
   ours: readonly string[],
+  /**
+   * The note, for a window SHIFTED along the heading's line rather than cut: `2) [-] >[!o] >` /
+   * `···># ] ##` names `#` for `]`, two characters early, and a longer line two late (the nightly
+   * `wide` sweep, 2026-12-14). Then Obsidian's name is no longer than ours and sits on a line
+   * holding ours.
+   */
+  markdown = "",
 ): boolean {
   if (obsidian.length !== ours.length) return false;
   let differs = false;
@@ -247,8 +254,13 @@ function headingNamesCutShort(
     if (!mine.startsWith(level)) return false;
     const a = theirs.slice(level.length);
     const b = mine.slice(level.length);
-    if (a.length >= b.length || !(b.endsWith(a) || b.startsWith(a)))
-      return false;
+    const cut = a.length < b.length && (b.endsWith(a) || b.startsWith(a));
+    const shifted =
+      a.length <= b.length &&
+      markdown
+        .split(/\r\n?|\n/u)
+        .some((line) => line.includes(a) && line.includes(b));
+    if (!cut && !shifted) return false;
   }
   return differs;
 }
@@ -708,6 +720,7 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
           headingNamesCutShort(
             golden.obsidian.projections.headings,
             ours.headings,
+            golden.markdown,
           ))
       ) {
         divergences = divergences.filter((d) => d.key !== "headings");
