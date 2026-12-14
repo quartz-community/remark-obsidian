@@ -2481,7 +2481,11 @@ export function projectMdast(
         if (rank === undefined) return;
         visit(definition, (inner: Node) => {
           footnoteRank.set(inner, rank);
+          // A definition nested in one rendered twice renders once, as its own item, so it drops
+          // the outer one's second rendering: `^[[^1][^3]][^1]` over `[^1]:[^3]:#m` reports `m`
+          // once (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-14).
           if (again !== undefined) secondRank.set(inner, again);
+          else secondRank.delete(inner);
         });
       });
     }
@@ -2941,7 +2945,11 @@ function closesPairAt(value: string, index: number): boolean {
     while (value[back - 1 - slashes] === "\\") slashes += 1;
     if (slashes % 2 === 1) continue;
     if (value[back] === "]") depth += 1;
-    else if (value[back] === "[" && --depth === 0) return true;
+    // Not a footnote label, empty or not, which is no pair: `%%[^][[^1]]%%`, `%%[^ ][[^1]]%%` and
+    // `%%[^1][[^1]]%%` are wikilinks that hide their
+    // label (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-14).
+    else if (value[back] === "[" && --depth === 0)
+      return !/^\[\^[^\]]*\]$/u.test(value.slice(back, index + 1));
   }
   return false;
 }
