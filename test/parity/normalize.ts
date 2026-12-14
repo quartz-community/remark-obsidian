@@ -3125,11 +3125,26 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         if (from === undefined || to === undefined) return SKIP;
         // Over lines too, where the value spells it as the source does: `[^1]:` / `%%$\`` /
         // `$[^1]\`` and `1. %%*\`` / `*[^1]\`` index `1` (recorded, 1.15.0; the nightly sweeps).
-        const spelled = source.slice(from, to);
-        const at = value.indexOf(spelled, cursor);
-        if (at === -1) return SKIP;
-        constructRanges.push([at, at + spelled.length]);
-        cursor = at + spelled.length;
+        // Each later line past its container prefix, which the value does not hold:
+        // `[^1]:` / `>%%$\`` / `>$[^1]\`` and `1. %%*\`` / `·*[^1]\`` index `1` (recorded, 1.15.0;
+        // the nightly sweeps, 2026-12-14).
+        const lines = source
+          .slice(from, to)
+          .split(/\r\n?|\n/u)
+          .map((line, index) =>
+            index === 0 ? line : line.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/u, ""),
+          );
+        const pattern = new RegExp(
+          lines
+            .map((line) => line.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+            .join("(?:\\r\\n?|\\n)[ \\t>]*"),
+          "gu",
+        );
+        pattern.lastIndex = cursor;
+        const found = pattern.exec(value);
+        if (!found) return SKIP;
+        constructRanges.push([found.index, found.index + found[0].length]);
+        cursor = found.index + found[0].length;
         return SKIP;
       });
     }

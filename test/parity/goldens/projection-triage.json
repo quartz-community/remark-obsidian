@@ -146755,6 +146755,354 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2313": {
+   "id": "triage/nightly-2026-12/2313",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "[^1]:\n>%%$`\n>$[^1]`",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n</blockquote>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>",
+    "projections": {
+     "text": "",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]:"
+      },
+      {
+       "type": "blockquote",
+       "text": ">%%$`\n>$[^1]`"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "1@0:0-0:5"
+     ],
+     "footnoteRefs": [
+      "1@2:2"
+     ],
+     "headings": [],
+     "sections": [
+      "footnoteDefinition@0:0-0:5",
+      "blockquote@1:0-2:7",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2314": {
+   "id": "triage/nightly-2026-12/2314",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "1. %%*`\n *[^1]`\n\n[^1]:",
+   "obsidian": {
+    "html": "<ol>\n<li dir=\"auto\"></li>\n</ol>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>",
+    "projections": {
+     "text": "",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "1. %%*`\n *[^1]`"
+      },
+      {
+       "type": "footnoteDefinition",
+       "text": "[^1]:"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "1@3:0-3:5"
+     ],
+     "footnoteRefs": [
+      "1@1:2"
+     ],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:7",
+      "footnoteDefinition@3:0-3:5",
+      "text@4:0-4:0",
+      "element@4:0-4:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:7"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2315": {
+   "id": "triage/nightly-2026-12/2315",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "> > > [^1]: ^[inline] $#a/b$\n>\n> > > [^1]]\n\n> >         > > $$[[a#h]]$$\n> >         > >\n> >         > > $$\n> >         > > $$\n> >\n> > > %%\n> > > 日本語\n> > %%\n> > > > $$\n> > > > `code`` ![[d.pdf#page=3]] #a/b, ![[日本語]]\n> > > > $$\n> > > > [^1]: ~~del~~\n> > > >     `code`\n> >\n> > > >     ***\n> > > >     | a | b |\n> > >     | --- | --- |\n> > > * [^1]: # `_under_`\n> >\n> >\n> > > >   %%\n> > >   %%\n>\n> > [[a|b]] `code`\n> > **strong**. ​\n\n^blk\n==mark==\n",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n</blockquote>\n</blockquote>\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<p><sup class=\"footnote-ref\" data-footnote-id=\"fnref-2\" id=\"fnref-2\"><a class=\"footnote-link\" href=\"#fn-2\" data-footref=\"1\" target=\"_blank\" rel=\"noopener nofollow\">[2]</a></sup>]</p>\n</blockquote>\n</blockquote>\n</blockquote>\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<pre><code>    &gt; &gt; $$[[a#h]]$$\n    &gt; &gt;\n    &gt; &gt; $$\n    &gt; &gt; $$\n</code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n<blockquote dir=\"auto\">\n</blockquote>\n<blockquote dir=\"auto\">\n</blockquote>\n</blockquote>\n<blockquote dir=\"auto\">\n<p><a class=\"internal-link\" href=\"a\" data-href=\"a\" aria-label=\"a\" data-tooltip-position=\"top\" target=\"_blank\" rel=\"noopener nofollow\">b</a> <code>code</code><br>\n<strong>strong</strong>. ​</p>\n</blockquote>\n</blockquote>\n<p dir=\"auto\">^blk<br>\n<mark data-highlight=\"\">mark</mark></p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\">inline<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n<li data-footnote-id=\"fn-2\" id=\"fn-2\" dir=\"auto\"><p><sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"[inline0\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup> <span class=\"math math-inline is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\"><mjx-math data-latex=\"#a/b\" class=\"TEX-N\"><mjx-merror data-mjx-error=\"You can't use 'macro parameter character #' in math mode\" title=\"You can't use 'macro parameter character #' in math mode\"><mjx-mtext style=\"font-family: MJX-TEX-ZERO, serif;\"><mjx-utext variant=\"-explicitFont\" style=\"width: 1.75em;\">#a/b</mjx-utext></mjx-mtext></mjx-merror></mjx-math></mjx-container></span><a class=\"footnote-backref footnote-link\" href=\"#fnref-2\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-2-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-2-2\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></p></li>\n</ol></section>",
+    "projections": {
+     "text": "⟨fn⟩] > > $$[[a#h]]$$ > > > > $$ > > $$ b code strong. ​ ^blk mark",
+     "math": [
+      {
+       "display": false,
+       "tex": "#a/b"
+      }
+     ],
+     "links": [
+      {
+       "path": "a",
+       "heading": "",
+       "embedded": false
+      }
+     ],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [
+      "mark"
+     ],
+     "emphasis": [
+      "strong:strong"
+     ],
+     "sections": [
+      {
+       "type": "blockquote",
+       "text": "> > > [^1]: ^[inline] $#a/b$\n>\n> > > [^1]]"
+      },
+      {
+       "type": "blockquote",
+       "text": "> >         > > $$[[a#h]]$$\n> >         > >\n> >         > > $$\n> >         > > $$\n> >\n> > > %%\n> > > 日本語\n> > %%\n> > > > $$\n> > > > `code`` ![[d.pdf#page=3]] #a/b, ![[日本語]]\n> > > > $$\n> > > > [^1]: ~~del~~\n> > > >     `code`\n> >\n> > > >     ***\n> > > >     | a | b |\n> > >     | --- | --- |\n> > > * [^1]: # `_under_`\n> >\n> >\n> > > >   %%\n> > >   %%\n>\n> > [[a|b]] `code`\n> > **strong**. ​"
+      },
+      {
+       "type": "paragraph",
+       "text": "^blk\n==mark=="
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [
+      "a"
+     ],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "1",
+      "1",
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "1@0:6-0:28",
+      "[inline0@0:14-0:20"
+     ],
+     "footnoteRefs": [
+      "1@2:6",
+      "1@15:8",
+      "1@21:8"
+     ],
+     "headings": [],
+     "sections": [
+      "blockquote@0:0-2:11",
+      "blockquote@4:0-28:17",
+      "paragraph@30:0-31:8",
+      "text@32:0-32:0",
+      "element@32:0-32:0"
+     ],
+     "links": [
+      "[[a|b]]=>a|b@27:4-27:11"
+     ],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2316": {
+   "id": "triage/nightly-2026-12/2316",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "1. %%\n   %%note%%\n   %%\n\n   > | a | b |\n   > | --- | --- |\n   >\n   > ***\n   >\n   > > [!tip]- `code``\n   > >\n   > > $$\n   > > `code`\n   > > $$\n   > > > [!note]+ **strong**\n   > > > ~~del\t[^1]\n   > > > `code`\n   > >\n   > > > #tag\n   > > > #tag\n   > > >\n   > > > + ==mark==\n   > > >   ---\n   > >   > ===\n   > > > $$y^2\n   > > >   > %%%%\t<br>\n   > >   > ***\n\n# [^1]\n\n> $$$x^2$$$\n> > > 2) [?] > $$\n> > >    > $$\n> >\n> > >    > > [!tip]+\n> > >    >\n> >    >\n> > >    > > [[]]\n> >\n> > > ```\n> > > [[a|b]] \\ `#tag`\n> > ```\n>\n> > [^1]: ## ~~$$y^2$$~~ | *em*\n",
+   "obsidian": {
+    "html": "<ol>\n<li dir=\"auto\">\n<p>note%%</p>\n</li>\n</ol>\n<h1 data-heading=\"[^1]\" dir=\"auto\"><sup class=\"footnote-ref\" data-footnote-id=\"fnref-1-1\" id=\"fnref-1-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"1\" target=\"_blank\" rel=\"noopener nofollow\">[1-1]</a></sup></h1>\n<blockquote dir=\"auto\">\n<p><span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"$x^2\" display=\"true\" class=\"TEX-N\"><mjx-mo data-latex=\"$\"><mjx-c class=\"mjx-c24\">$</mjx-c></mjx-mo><mjx-msup data-latex=\"x^2\"><mjx-mi data-latex=\"x\"><mjx-c class=\"mjx-c1D465\">𝑥</mjx-c></mjx-mi><mjx-script style=\"vertical-align: 0.413em;\"><mjx-mn size=\"s\" data-latex=\"2\"><mjx-c class=\"mjx-c32\">2</mjx-c></mjx-mn></mjx-script></mjx-msup></mjx-math></mjx-container></span>$</p>\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<ol start=\"2\" class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"?\" dir=\"auto\">\n<input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">\n<blockquote dir=\"auto\">\n<div class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"\" display=\"true\" class=\"TEX-N\"></mjx-math></mjx-container></div>\n</blockquote>\n</li>\n</ol>\n</blockquote>\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<div class=\"callout is-collapsible\" data-callout=\"tip\" data-callout-fold=\"+\" data-callout-metadata=\"\"><div class=\"callout-title\" dir=\"auto\"><div class=\"callout-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-flame\"><path d=\"M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4\"></path></svg></div><div class=\"callout-title-inner\">Tip</div></div></div>\n</blockquote>\n<blockquote dir=\"auto\">\n<blockquote dir=\"auto\">\n<p>[[]]</p>\n</blockquote>\n</blockquote>\n</blockquote>\n<blockquote dir=\"auto\">\n<pre><code>[[a|b]] \\ `#tag`\n</code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n</blockquote>\n<pre><code></code><button class=\"copy-code-button\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon lucide-copy\"><rect x=\"8\" y=\"8\" width=\"14\" height=\"14\" rx=\"2\" ry=\"2\"></rect><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"></path></svg></button></pre>\n</blockquote>\n<blockquote dir=\"auto\">\n</blockquote>\n</blockquote>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><h2 data-heading=\"~~$$y^2$$~~ | *em*\" dir=\"auto\"><del><span class=\"math math-block is-loaded\"><mjx-container class=\"MathJax\" jax=\"CHTML\" overflow=\"overflow\" display=\"true\"><mjx-math data-latex=\"y^2\" display=\"true\" class=\"TEX-N\"><mjx-msup data-latex=\"y^2\"><mjx-mi data-latex=\"y\"><mjx-c class=\"mjx-c1D466\">𝑦</mjx-c></mjx-mi><mjx-script style=\"vertical-align: 0.413em; margin-left: 0.05em;\"><mjx-mn size=\"s\" data-latex=\"2\"><mjx-c class=\"mjx-c32\">2</mjx-c></mjx-mn></mjx-script></mjx-msup></mjx-math></mjx-container></span></del> | <em>em</em></h2><a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a><a class=\"footnote-backref footnote-link\" href=\"#fnref-1-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></li>\n</ol></section>",
+    "projections": {
+     "text": "note%% ⟨fn⟩ ⟨math⟩$ ⟨math⟩ Tip [[]] [[a|b]] \\ `#tag`",
+     "math": [
+      {
+       "display": true,
+       "tex": "$x^2"
+      },
+      {
+       "display": true,
+       "tex": ""
+      },
+      {
+       "display": true,
+       "tex": "y^2"
+      }
+     ],
+     "links": [],
+     "tags": [],
+     "headings": [
+      "1:[^1]",
+      "2:~~$$y^2$$~~ | *em*"
+     ],
+     "tasks": [
+      {
+       "char": "?",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "1. %%\n   %%note%%\n   %%\n\n   > | a | b |\n   > | --- | --- |\n   >\n   > ***\n   >\n   > > [!tip]- `code``\n   > >\n   > > $$\n   > > `code`\n   > > $$\n   > > > [!note]+ **strong**\n   > > > ~~del\t[^1]\n   > > > `code`\n   > >\n   > > > #tag\n   > > > #tag\n   > > >\n   > > > + ==mark==\n   > > >   ---\n   > >   > ===\n   > > > $$y^2\n   > > >   > %%%%\t<br>\n   > >   > ***"
+      },
+      {
+       "type": "heading",
+       "text": "# [^1]"
+      },
+      {
+       "type": "blockquote",
+       "text": "> $$$x^2$$$\n> > > 2) [?] > $$\n> > >    > $$\n> >\n> > >    > > [!tip]+\n> > >    >\n> >    >\n> > >    > > [[]]\n> >\n> > > ```\n> > > [[a|b]] \\ `#tag`\n> > ```\n>\n> > [^1]: ## ~~$$y^2$$~~ | *em*"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [
+      "1:[^1]"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [
+      "tag",
+      "tag"
+     ],
+     "footnotes": [
+      "1",
+      "1"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "1@43:4-43:31"
+     ],
+     "footnoteRefs": [
+      "1@15:15",
+      "1@28:2"
+     ],
+     "headings": [
+      "1:[^1]@28:0"
+     ],
+     "sections": [
+      "list@0:0-26:14",
+      "heading@28:0-28:6",
+      "blockquote@30:0-43:31",
+      "text@44:0-44:0",
+      "element@44:0-44:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [
+      "#tag@18:9-18:13",
+      "#tag@19:9-19:13"
+     ],
+     "listItems": [
+      "-|parent:-1@0:0-26:14",
+      "\"?\"|parent:-31@31:6-32:13"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }
