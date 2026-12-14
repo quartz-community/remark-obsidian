@@ -410,6 +410,10 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
       // (`: <a b>` over `* [>] x`; recorded, 1.15.0) -- closed nowhere later in the note.
       const open =
         /<!--(?!-?>)(?![\s\S]*-->)/u.test(value) ||
+        // A bogus comment, `<!` or `<?` with no `>` after it, runs to the next `>` the page holds:
+        // `3. <!-- c --> [ref], <![alt` / `···~~~` eats the code block's `<pre>`, showing only
+        // `<code></code>` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
+        /<(?:!(?!--)|\?)[^>]*$/u.test(value) ||
         // `xmp`, `iframe`, `noembed`, `noframes` and `noscript` hold raw text too: `see <xmp>:a`
         // shows `see` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
         /<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)\b(?![\s\S]*<\/\1\s*>)/iu.test(
