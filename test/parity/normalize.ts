@@ -3524,11 +3524,48 @@ const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
 // Not behind a reference's second half, where the `[` after it is kept: `*[x][][^1*` shows
 // `[x][][^1` (recorded, 1.15.0; the probe sweep, 2026-12-12).
 /** A block identifier straight after a bracket pair, with a collapsed or full label after it. */
-// Not from a pair's second half: `[x][x][]^A1` reads `[x][x]` as a full reference, leaving
-// the empty `[]`, which keeps the caret (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
-// After a stray `]` it may: `][Ref]^A1` renders `][Ref]` (the nightly `pool` sweep).
-const AFTER_PAIR =
-  /(?<!\\)(?<!\[[^[\]]*\])!?\[(?!\^)(?:(?:[^[\]\\]|\\\[)+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
+const AFTER_PAIR_PATTERN =
+  /(?<!\\)!?\[(?!\^)(?:(?:[^[\]\\]|\\\[)+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
+
+/**
+ * Not from a pair's second half: bracket groups pair left to right, so `[x][x][]^A1` reads `[x][x]`
+ * as a full reference, leaving the empty `[]`, which keeps the caret (recorded, 1.15.0; the nightly
+ * `wide` sweep, 2026-12-14), while `![a][Ref][a][]^x` pairs `![a][Ref]` first and `[a][]` strips
+ * it (the nightly `wide` sweep, 2026-12-15). After a stray `]` it may: `][Ref]^A1` renders `][Ref]`.
+ */
+const AFTER_PAIR = {
+  exec(text: string): RegExpExecArray | null {
+    const match = AFTER_PAIR_PATTERN.exec(text);
+    if (!match) return null;
+    // The chain of bracket groups ending at the caret, nearest first.
+    const starts: number[] = [];
+    for (
+      let at = text.length - match[1]!.length;
+      at > 0 && text[at - 1] === "]";
+    ) {
+      // Its opener, stepping over escaped brackets (`[\\[]^1` is one group).
+      let open = at - 2;
+      while (open >= 0) {
+        let slashes = 0;
+        while (text[open - 1 - slashes] === "\\") slashes += 1;
+        if (slashes % 2 === 0 && (text[open] === "[" || text[open] === "]"))
+          break;
+        open -= 1;
+      }
+      if (open < 0 || text[open] !== "[") break;
+      at = text[open - 1] === "!" ? open - 1 : open;
+      starts.push(at);
+    }
+    // Paired from the left, the last unit is one group or two; only it can carry the caret.
+    const unit = starts[starts.length % 2 === 1 ? 0 : 1];
+    if (unit === undefined || text[unit - 1] === "\\") return null;
+    const own = AFTER_PAIR_PATTERN.exec(text.slice(unit));
+    return own?.index === 0 ? match : null;
+  },
+  test(text: string): boolean {
+    return this.exec(text) !== null;
+  },
+};
 
 const AFTER_DROPPED_OPENER =
   /(?<![\\\]])\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
@@ -4377,8 +4414,19 @@ function indentPastContainers(
             source.lastIndexOf("\n", start - 1),
             source.lastIndexOf("\r", start - 1),
           ) + 1;
+        // Only to the marker line's end: an item empty on its marker line starts its content
+        // below, and counted across the line ending its width took that line's indent too,
+        // `* [>] -` / `··a` / `c $$x$$··` / `······b` reading `⟨math⟩b` where Obsidian keeps the
+        // space (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-15). Its width is then the
+        // marker's alone: `-` strips one column, `1.` two (`-` / `··a $$x$$··` / `·b` drops the
+        // space, `··b` keeps it).
+        const crossed = source.slice(start, first).search(/[\r\n]/u);
+        const until =
+          crossed === -1
+            ? first
+            : start + source.slice(start, start + crossed).trimEnd().length;
         let column = 0;
-        for (let at = lineStart; at < first; at++) {
+        for (let at = lineStart; at < until; at++) {
           const char = source[at];
           const next = char === "\t" ? column + 4 - (column % 4) : column + 1;
           if (at >= start) width += next - column;
