@@ -2800,7 +2800,11 @@ export function projectMdast(
         // `%<br>%%` / `==🔴` / `etxt==` reports `\netxt` (recorded, 1.15.0; the probe sweep).
         // A reference nothing defines too, which renders as its bare label: `a` / `==[^⍽]==`
         // reports an empty highlight (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+        // Only a highlight at its line's first column past its containers, as for a code span: behind an indent the
+        // whitespace stays, `x` / `·==🟣&nbsp==` reports a no-break space where `x` /
+        // `==🟣&nbsp==` reports nothing (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
         LINE_OPENERS.has(node) &&
+          !LINE_INDENT.get(node) &&
           (first?.type === "text" || first?.type === "footnoteReference")
           ? shown.replace(/^[^\S\r\n]+/u, "")
           : shown,

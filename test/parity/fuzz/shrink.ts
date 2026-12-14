@@ -1,6 +1,6 @@
 import { compareCase } from "../compare.js";
 import { recordBatch } from "./record.js";
-import { SELF_EMBED } from "./self-embed.js";
+import { asNoteFile, SELF_EMBED } from "./self-embed.js";
 import { generate } from "./generate.js";
 
 /**
@@ -32,10 +32,16 @@ export function candidates(markdown: string): string[] {
     }
   }
 
-  return [...out]
-    .map((text) => (text.endsWith("\n") ? text : `${text}\n`))
-    .filter((text) => text.trim() !== "" && text.length < markdown.length)
-    .sort((a, b) => a.length - b.length);
+  return (
+    [...out]
+      .map((text) => (text.endsWith("\n") ? text : `${text}\n`))
+      // A cut can split an emoji's surrogate pair, and one lone surrogate fails the whole batch's
+      // recording (`asNoteFile`): the nightly run 49338848524 lost its finding to it, halving
+      // `==🟣&nbsp;==`'s line.
+      .map(asNoteFile)
+      .filter((text) => text.trim() !== "" && text.length < markdown.length)
+      .sort((a, b) => a.length - b.length)
+  );
 }
 
 /**
@@ -58,10 +64,16 @@ export function finerCandidates(markdown: string): string[] {
     }
   }
   for (let at = 0; at < body.length; at++) out.add(cut(at, 1));
-  return [...out]
-    .map((text) => (text.endsWith("\n") ? text : `${text}\n`))
-    .filter((text) => text.trim() !== "" && text.length < markdown.length)
-    .sort((a, b) => a.length - b.length);
+  return (
+    [...out]
+      .map((text) => (text.endsWith("\n") ? text : `${text}\n`))
+      // A cut can split an emoji's surrogate pair, and one lone surrogate fails the whole batch's
+      // recording (`asNoteFile`): the nightly run 49338848524 lost its finding to it, halving
+      // `==🟣&nbsp;==`'s line.
+      .map(asNoteFile)
+      .filter((text) => text.trim() !== "" && text.length < markdown.length)
+      .sort((a, b) => a.length - b.length)
+  );
 }
 
 /**
