@@ -217,6 +217,22 @@ function rawForm(node: LinkReference, written: string): string {
   return written === form || !written.endsWith(`][${label}]`) ? written : form;
 }
 
+/**
+ * An image's alt written so remark-parse 8 reads every `&` in it back: it decodes an alt raw, a
+ * bare `&` before punctuation after any reference included (`&#x20;` for a line's leading
+ * spaces), as that reference, and `\&` too. So such an `&` is written as a reference of its own.
+ * The alt ends at the first `]` no backslash escapes: the writer escapes every bracket inside it.
+ */
+function guardLegacyAlt(written: string): string {
+  let end = 2;
+  while (end < written.length && written[end] !== "]") {
+    end += written[end] === "\\" ? 2 : 1;
+  }
+  return written.startsWith("![") && end < written.length
+    ? `![${guardAmpersands(written.slice(2, end)).replaceAll("\\&", "&#x26;")}${written.slice(end)}`
+    : written;
+}
+
 export function linkReferenceToMarkdown(
   options: { readonly strict?: boolean } = {},
 ): Options {
@@ -381,13 +397,7 @@ export function linkReferenceToMarkdown(
         // reference, since remark-parse 8 decodes an alt raw and `\&` read as the space too.
         // The alt ends at the first `]` no backslash escapes: the writer escapes every bracket
         // inside it.
-        let end = 2;
-        while (end < written.length && written[end] !== "]") {
-          end += written[end] === "\\" ? 2 : 1;
-        }
-        return written.startsWith("![") && end < written.length
-          ? `![${guardAmpersands(written.slice(2, end)).replaceAll("\\&", "&#x26;")}${written.slice(end)}`
-          : written;
+        return guardLegacyAlt(written);
       },
       imageReference(
         node: ImageReference,
@@ -395,14 +405,16 @@ export function linkReferenceToMarkdown(
         state: State,
         info: Info,
       ) {
-        return (
-          keptReference(node, parent, state) ??
-          withSpelledLabel(
-            node,
-            (own) => defaultHandlers.imageReference(own, parent, state, info),
-            !options.strict,
-          )
+        const kept = keptReference(node, parent, state);
+        if (kept !== undefined) return kept;
+        const written = withSpelledLabel(
+          node,
+          (own) => defaultHandlers.imageReference(own, parent, state, info),
+          !options.strict,
         );
+        // A reference's alt as an inline image's: ` ![[!` / ` ^[]` / ` &[[]]]][1]` lost its `&` to
+        // the `&#x20;` opening its line (`legacy`; the nightly invariants, seed 73234980).
+        return options.strict ? written : guardLegacyAlt(written);
       },
     },
   };
