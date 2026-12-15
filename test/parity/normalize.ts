@@ -486,6 +486,32 @@ function renderReferences(tree: Root, source: string): Root {
           inner.value = rendersAs(decodeEscapes(inner.value), inner.value);
     }
     if (children.every((child) => child.position !== undefined)) return;
+    // A run of them opening the paragraph, up to its first placed node on the same line, is read
+    // off that line's source too, as a one-line paragraph is: `&&amp; &#35;tag &=x5B;&#x5B;a&#xD;`
+    // over a `[^1]: def` line shows `&=x5B;`, where rp8 reuses the `&#35;` for the bare `&`
+    // (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-15).
+    {
+      const firstPlaced = children.findIndex(
+        (child) => child.position !== undefined,
+      );
+      const start = node.position?.start?.offset;
+      const end = children[firstPlaced]?.position?.start?.offset;
+      if (
+        firstPlaced > 0 &&
+        start !== undefined &&
+        end !== undefined &&
+        children
+          .slice(0, firstPlaced)
+          .every((child) => child.type === "text" || child.type === "break")
+      ) {
+        const spelled = source.slice(start, end);
+        if (!/[\r\n]/u.test(spelled))
+          children.splice(0, firstPlaced, {
+            type: "text",
+            value: rendersAs(decodeEscapes(spelled), spelled),
+          } as Node);
+      }
+    }
     // Beside other nodes, each unplaced text is its own raw slice, read with its escapes decoded:
     // `![` / `g\]] [^1]` shows `![ g]] 1` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
     if (
