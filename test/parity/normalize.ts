@@ -1017,6 +1017,15 @@ function bracketStillOpen(
         source.slice(span[0], span[1]).includes("]")
       )
         return false;
+      // A comment holding a bracket keeps the caret, as an emphasis-like wrapper holding one
+      // does: `[^1 %%]%% \[^1]` and `[a %%![[i]]%% \[^1]` keep `^1`, `[a %%x%% \[^1]` registers
+      // it (recorded, 1.15.0; the nightly grammar sweep, 2026-12-15).
+      if (
+        span[2] === "comment" &&
+        span[1] <= at &&
+        /[[\]]/u.test(source.slice(span[0], span[1]))
+      )
+        return false;
       index = span[1] - 1;
       continue;
     }
