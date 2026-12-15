@@ -98,7 +98,8 @@ function opensWithStrike(node: { type: string } | undefined): boolean {
   if (
     depth > 1 &&
     at?.type === "text" &&
-    /^[^\s\p{P}\p{S}]/u.test(at.value ?? "")
+    // micromark classifies one UTF-16 unit at a time, so an astral symbol (`😀`) is neither.
+    /^(?:[^\s\p{P}\p{S}]|[\u{10000}-\u{10FFFF}])/u.test(at.value ?? "")
   )
     return true;
   // So does a literal web address there, which the writer leaves bare where it opens attention
