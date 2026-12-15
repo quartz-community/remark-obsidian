@@ -3001,7 +3001,18 @@ function codeSpanRanges(value: string): [number, number][] {
     runs.push([match.index, match[0].length]);
   const spans: [number, number][] = [];
   for (let index = 0; index < runs.length; index++) {
-    const [start, length] = runs[index]!;
+    let [start, length] = runs[index]!;
+    // An escaped backtick opens nothing: the run opens past it, if anything is left. A closer's
+    // backslash is the code's own text, so runs still close as written: `[^1]:` / `%%\`[^1]``
+    // indexes `1`, `%%\`e`[^1]`` nothing, its code span `` `[^1]` `` (recorded, 1.15.0; the
+    // nightly grammar sweep, 2026-12-15).
+    let slashes = 0;
+    while (value[start - 1 - slashes] === "\\") slashes += 1;
+    if (slashes % 2 === 1) {
+      start += 1;
+      length -= 1;
+      if (length === 0) continue;
+    }
     // The next run as long, where one follows; only failing that the first shorter one:
     // `%%\`\`d\` [^1]\`\`%%` is one code span to the doubled closer and indexes nothing
     // (recorded, 1.15.0; the nightly sweeps, 2026-12-13).
