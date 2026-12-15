@@ -1059,6 +1059,18 @@ export default function remarkObsidian(
   data.toMarkdownExtensions.push({
     unsafe: [{ character: "<", after: "<", inConstruct: "phrasing" }],
   });
+  // A table cell's trailing whitespace is trimmed by every reader, so the writer spells it as a
+  // reference, as it does a space before a line ending: `|a&#x20;|` holds `a ` under both
+  // presets, where `a` and the padding lost it. The cell's content ends at the cell's padding
+  // space, or at `|` without padding. A `legacy` cell `|*_**g**_ *\ |` could not be written at all
+  // (the nightly invariants, seed 71948079): the checked writer's repair read back one space
+  // narrower, so its table padded differently and it failed the stability check.
+  data.toMarkdownExtensions.push({
+    unsafe: [
+      { character: " ", after: "[ |]$", inConstruct: "tableCell" },
+      { character: "\t", after: "[ |]$", inConstruct: "tableCell" },
+    ],
+  });
   // And a text `<` that opens what remark-parse 8's `autoLink` reader takes: a run up to `@` or
   // `://`, then one up to `>`. CommonMark's own rule escapes only a `<` before a letter, `!`, `/`
   // or `?`, so `[<:@a>]` (text: an undefined reference) came back `\[<:@a>]`, a link, and so did
