@@ -4212,8 +4212,14 @@ function stripBlockIds(tree: Root, source: string): Root {
             pointOf(child, "end") ?? source.length,
           ),
         ) &&
-        (child as { position?: { start?: { column?: number } } }).position
-          ?.start?.column === 1 &&
+        ((child as { position?: { start?: { column?: number } } }).position
+          ?.start?.column === 1 ||
+          // Or straight after a comment's closer, which it then names: `%%note` / `note%%^blk`
+          // reports the comment alone, `blk` spanning it (recorded, 1.15.0; the nightly
+          // `structure` sweep, 2026-12-15). With a space between, ` ^blk` is a paragraph.
+          (parent.children[index - 1]?.type === "comment" &&
+            pointOf(parent.children[index - 1]!, "end") ===
+              pointOf(child, "start"))) &&
         // Obsidian starts an indented paragraph at its line (` ^blk` is `paragraph@0:0`),
         // where micromark starts it at the content, so column 1 alone is not "unindented".
         !/[ \t]/u.test(source[pointOf(child, "start") ?? 0] ?? "") &&
