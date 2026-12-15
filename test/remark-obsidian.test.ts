@@ -4385,6 +4385,10 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", "^[[^][^][[%%[[]]]]%%]\n"],
     ["legacy", "^[[^1][^d][[%%[[]]]]%%]\n"],
     ["quartz-strict", "^[[^1][^d][[%%[[]]]]%%]\n"],
+    // A web address opening emphasis after a tag, before strikethrough, where an open `[`
+    // stopped GFM's literal (the nightly invariants, seed 27623286).
+    ["strict", "- [ ] [[[[target]] | #tag*https://e.test/p*~~del~~\n"],
+    ["strict", "[ #tag*https://e.test/p*~~del~~\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
     // A web address with a `*` in its path, opening attention after a tag (the nightly

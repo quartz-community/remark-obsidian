@@ -219,6 +219,12 @@ function opensAttentionBare(link: Link, text: string): boolean {
     const next = siblings[siblings.indexOf(node) + 1];
     if (next) {
       if (next.type === "break") return true;
+      // Strikethrough straight after, after a tag: the tree holds the address ending before the
+      // closer only where the line opened a `[` before it, which stops GFM's literal there, so
+      // the bare spelling is the one the note was read from. In angles the encoder spent the
+      // tag's last letter (`[ #tag*https://e.test/p*~~del~~`; the nightly invariants, seed
+      // 27623286).
+      if (next.type === "delete") return afterTag;
       if (next.type !== "text") return false;
       // Punctuation GFM trims off a literal's end, then a word's end. Adjacent texts are one
       // run to the writer: a removed comment leaves `·` and `⏎>` side by side.
