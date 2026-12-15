@@ -3366,7 +3366,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           (match[1].includes("[") ||
             value.slice(0, match.index).includes("[")) &&
           value[after] === "]" &&
-          LINK_DESTINATION.test(value.slice(after + 1))
+          LINK_DESTINATION.test(value.slice(after + 1)) &&
+          // Not inside a formula, which shows none of it: `%%` / `$[^[]](u)$](` reports nothing
+          // (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-15).
+          !formulaSpans.some(
+            ([from, to]) => from <= match.index && match.index < to,
+          )
         ) {
           const text = value.slice(match.index + 1, after + 1);
           for (const _ of text.matchAll(/(?<!\\)\^\[\]/gu)) footnotes.push("");
