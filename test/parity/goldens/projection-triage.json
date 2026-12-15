@@ -180606,6 +180606,696 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2876": {
+   "id": "triage/nightly-2026-12/2876",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "&notre\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">¬re</p>",
+    "projections": {
+     "text": "¬re",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "&notre"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:6"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2877": {
+   "id": "triage/nightly-2026-12/2877",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "a &notre b\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">a ¬re b</p>",
+    "projections": {
+     "text": "a ¬re b",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "a &notre b"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:10"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2878": {
+   "id": "triage/nightly-2026-12/2878",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "![\n&notre]l\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">![\n¬re]l</p>",
+    "projections": {
+     "text": "![ ¬re]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "![\n&notre]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-1:8"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2879": {
+   "id": "triage/nightly-2026-12/2879",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- ![\n&notre]l\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">![\n¬re]l</li>\n</ul>",
+    "projections": {
+     "text": "![ ¬re]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- ![\n&notre]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:8"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:8"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2880": {
+   "id": "triage/nightly-2026-12/2880",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- a\n&notre\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">a<br>\n¬re</li>\n</ul>",
+    "projections": {
+     "text": "a ¬re",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- a\n&notre"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:6"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:6"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2881": {
+   "id": "triage/nightly-2026-12/2881",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "![&notre]l\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">![¬re]l</p>",
+    "projections": {
+     "text": "![¬re]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "![&notre]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:10"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2882": {
+   "id": "triage/nightly-2026-12/2882",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "[\n&notre]l\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">[<br>\n¬re]l</p>",
+    "projections": {
+     "text": "[ ¬re]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "[\n&notre]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-1:8"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2883": {
+   "id": "triage/nightly-2026-12/2883",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [\n&notre]l\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">[<br>\n¬re]l</li>\n</ul>",
+    "projections": {
+     "text": "[ ¬re]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [\n&notre]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:8"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:8"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2884": {
+   "id": "triage/nightly-2026-12/2884",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- ![\n&copy;]l\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">![\n©]l</li>\n</ul>",
+    "projections": {
+     "text": "![ ©]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- ![\n&copy;]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:8"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:8"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2885": {
+   "id": "triage/nightly-2026-12/2885",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- ![\n&ampx]l\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">![\n&amp;x]l</li>\n</ul>",
+    "projections": {
+     "text": "![ &x]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- ![\n&ampx]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:7"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:7"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2886": {
+   "id": "triage/nightly-2026-12/2886",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- ![\n  &copy;]l\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">![\n©]l</li>\n</ul>",
+    "projections": {
+     "text": "![ ©]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- ![\n  &copy;]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:10"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:10"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2887": {
+   "id": "triage/nightly-2026-12/2887",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "1. ![\n   &copy; x]l\n",
+   "obsidian": {
+    "html": "<ol>\n<li dir=\"auto\">![\n© x]l</li>\n</ol>",
+    "projections": {
+     "text": "![ © x]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "1. ![\n   &copy; x]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:13"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:13"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2888": {
+   "id": "triage/nightly-2026-12/2888",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "> - ![\n> &copy;]l\n",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n<ul>\n<li dir=\"auto\">![\n©]l</li>\n</ul>\n</blockquote>",
+    "projections": {
+     "text": "![ ©]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "blockquote",
+       "text": "> - ![\n> &copy;]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "blockquote@0:0-1:10"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:2-1:10"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/2889": {
+   "id": "triage/nightly-2026-12/2889",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- ![a\\\nb&copy;]l\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">![a\nb©]l</li>\n</ul>",
+    "projections": {
+     "text": "![a b©]l",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- ![a\\\nb&copy;]l"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-1:9"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-1:9"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }
