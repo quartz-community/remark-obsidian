@@ -1048,7 +1048,8 @@ export default function remarkObsidian(
     }),
   );
   data.toMarkdownExtensions.push(emptyDeleteToMarkdown());
-  if (opts.checkedWriting && opts.math) {
+  // Whatever `math` says: it also writes a tag before attention as spelled.
+  if (opts.checkedWriting) {
     data.toMarkdownExtensions.push(spelledParagraphToMarkdown());
   }
   data.toMarkdownExtensions.push(codeFenceToMarkdown());
@@ -1173,7 +1174,8 @@ export default function remarkObsidian(
   if (preset === "legacy") {
     self.parser = (document: string) => {
       const tree = parseLegacy8(document, opts);
-      if (opts.math) recordFormulaSpellings(tree, document);
+      // Whatever `math` says: a tag before attention is spelled too (`formula-spelling.ts`).
+      recordFormulaSpellings(tree, document);
       recordReferenceForms(tree, document);
       sources.set(tree, document);
       return tree;
@@ -1696,7 +1698,7 @@ export default function remarkObsidian(
     const text = marked ? source.slice(1) : source;
     transform(tree, marked ? text : file);
     if (opts.callouts) calloutMarkerTransform(tree, text);
-    if (opts.math) recordFormulaSpellings(tree, text);
+    recordFormulaSpellings(tree, text);
     if (marked && opts.bomOffsets) countByteOrderMark(tree);
   };
 

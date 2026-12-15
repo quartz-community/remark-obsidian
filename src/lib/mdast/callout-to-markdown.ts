@@ -4,6 +4,7 @@ import type { Callout, CalloutTitle } from "../types.js";
 import { ON_TITLE_LINE } from "./comment-to-markdown.js";
 import { opensUninterruptingList } from "./quote-before-lazy-to-markdown.js";
 import { BLOCK_START } from "./html-tail-to-markdown.js";
+import { spelledParagraph, spelledParagraphs } from "./formula-spelling.js";
 
 /** A blockquote's own line prefix: `>` alone on a blank line, `> ` otherwise. */
 const prefix = (line: string, _index: number, blank: boolean): string =>
@@ -111,7 +112,13 @@ export function calloutToMarkdown(
         // every escape the writer keys on it was skipped, so `*em\\*` and
         // `\\[[b]]` in a title came back as emphasis and a wikilink.
         let title = "";
-        if (titleNode) {
+        // As its source spelled it, where the checked writer chose that (`formula-spelling.ts`).
+        const spelledTitle =
+          titleNode && spelledParagraphs.has(titleNode)
+            ? spelledParagraph(titleNode)
+            : undefined;
+        if (spelledTitle !== undefined) title = spelledTitle;
+        else if (titleNode) {
           const exitPhrasing = state.enter("phrasing");
           title = state.containerPhrasing(titleNode, {
             ...info,

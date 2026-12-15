@@ -4389,6 +4389,15 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     // stopped GFM's literal (the nightly invariants, seed 27623286).
     ["strict", "- [ ] [[[[target]] | #tag*https://e.test/p*~~del~~\n"],
     ["strict", "[ #tag*https://e.test/p*~~del~~\n"],
+    // Attention after a tag whose content the writer respells to open with punctuation: an
+    // email, a `www.` address, an address after an open `[`, in a callout title, and an astral
+    // symbol under nested markers (an enumeration of tag, marker, content and context).
+    ["strict", "#tag*a@e.test*\n"],
+    ["strict", "#tag~~a@e.test~~\n"],
+    ["strict", "#tag**www.e.test**\n"],
+    ["strict", "[ #tag*https://e.test/p*q*\n"],
+    ["strict", "> [!note] #tag*a@e.test* x\n"],
+    ["strict", "#tag***\u{1F600}x***\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
     // A web address with a `*` in its path, opening attention after a tag (the nightly
