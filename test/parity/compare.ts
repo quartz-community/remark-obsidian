@@ -449,6 +449,10 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
         // `3. <!-- c --> [ref], <![alt` / `···~~~` eats the code block's `<pre>`, showing only
         // `<code></code>` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
         /<(?:!(?!--)|\?)[^>]*$/u.test(value) ||
+        // So does a start tag left unfinished, reading attributes up to that `>`: `<br>` / `it am<t·`
+        // and an indented code block below show no code block (recorded, 1.15.0; the nightly `pool`
+        // sweep, 2026-12-15).
+        /<[A-Za-z][^<>]*$/u.test(value) ||
         // `xmp`, `iframe`, `noembed`, `noframes` and `noscript` hold raw text too: `see <xmp>:a`
         // shows `see` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
         /<(script|style|textarea|title|xmp|iframe|noembed|noframes|noscript)\b(?![\s\S]*<\/\1\s*>)/iu.test(
