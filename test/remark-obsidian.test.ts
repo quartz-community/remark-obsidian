@@ -4398,6 +4398,10 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["strict", "[ #tag*https://e.test/p*q*\n"],
     ["strict", "> [!note] #tag*a@e.test* x\n"],
     ["strict", "#tag***\u{1F600}x***\n"],
+    // An image reference's alt over lines, a bare `&` after the `&#x20;` opening a line (the
+    // nightly invariants, seed 73234980).
+    ["legacy", " ![[!\n ^[]\n &[[]]]][1]\n"],
+    ["legacy", " ![[!\n      ^[inline]\n      &amp;.  \n    [[a#h]]]][^1]\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
     // A web address with a `*` in its path, opening attention after a tag (the nightly
