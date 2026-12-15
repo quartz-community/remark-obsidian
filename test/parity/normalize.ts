@@ -2022,11 +2022,15 @@ export function mdastText(
     // inside it: `1. $$x$$ *` / `<b>*e*</b>` reads `⟨math⟩ e*` (recorded, 1.15.0; the probe sweep,
     // 2026-12-12).
     // A link's too: `$$ $$` / `[` / `&#1](u)` reads `⟨math⟩ \u0001` (the probe sweep).
+    // A defined reference's as well, which renders the same anchor: `[ref]:'` /
+    // `$$}$$[ ][ref]` / `)` reads `⟨math⟩ )` (recorded, 1.15.0; the nightly `wide` sweep,
+    // 2026-12-15). An undefined one renders as text and returns above.
     if (
       node.type === "emphasis" ||
       node.type === "strong" ||
       node.type === "delete" ||
-      node.type === "link"
+      node.type === "link" ||
+      node.type === "linkReference"
     )
       parts.push("");
     if (children) {
@@ -2063,7 +2067,7 @@ export function mdastText(
     }
     // A link is an element even with nothing in it: `$$x$$ [](u)` / `b` reads `⟨math⟩ b`
     // (recorded, 1.15.0; the probe sweep, 2026-12-12).
-    if (node.type === "link") parts.push("");
+    if (node.type === "link" || node.type === "linkReference") parts.push("");
     if (!phrasing && BLOCK_TYPES.has(node.type)) parts.push(BLOCK_GAP);
   };
 
