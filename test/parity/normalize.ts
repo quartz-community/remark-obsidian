@@ -2249,6 +2249,9 @@ function anchorSplits(
       return;
     let anchorPath: Node[] | undefined;
     visitParents(link, (node: Node, ancestors: Node[]) => {
+      // A comment renders nothing, so a tag inside one is no anchor: `[_%%#a%%_](u)` reports one
+      // empty emphasis (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-15).
+      if (node.type === "comment") return SKIP;
       if (anchorPath || !isAnchor(node)) return;
       anchorPath = [...ancestors, node];
       return SKIP;
