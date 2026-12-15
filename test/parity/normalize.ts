@@ -550,8 +550,16 @@ function renderReferences(tree: Root, source: string): Root {
     // `pool` sweep, 2026-12-13).
     // In a quote too, each later line read past its quote markers: `> x` / `![a\` / `b]` with
     // `\r` endings shows `x ![a b]` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-13).
+    // In a list item too, each later line read past its leading whitespace, which a paragraph's
+    // continuation line renders without: `- ![` / `&notre]l` shows `![ ¬re]l` (recorded, 1.15.0;
+    // the nightly `pool` sweep, 2026-12-16).
     const container = (parent as Node | undefined)?.type;
-    if (container !== "root" && container !== "blockquote") return;
+    if (
+      container !== "root" &&
+      container !== "blockquote" &&
+      container !== "listItem"
+    )
+      return;
     // A line ending in an unescaped backslash, all but the last, ends in a hard break, so that
     // backslash is no text: `foo\` / `foo&#10;` shows `foo foo` (recorded, 1.15.0; the nightly
     // `pool` sweep, 2026-12-13).
@@ -560,7 +568,10 @@ function renderReferences(tree: Root, source: string): Root {
       .map((line, index) =>
         index > 0 && container === "blockquote"
           ? line.replace(/^[ \t]*(?:>[ \t]?)+/u, "")
-          : line,
+          : index > 0 && container === "listItem"
+            ? // Past any quote markers too, the item being in a quote: `> - ![` / `> &copy;]l`.
+              line.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/u, "")
+            : line,
       )
       .map((line, index, all) => {
         if (index === all.length - 1) return line;
