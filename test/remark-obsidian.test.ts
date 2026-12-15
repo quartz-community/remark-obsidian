@@ -4380,6 +4380,11 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["strict", "%%\n%% \n"],
     // A line opening `:` then `|`, a delimiter row to remark-parse 8.
     ["legacy", "| a\n:|\n"],
+    // A table cell ending in whitespace, which a nested attention stack needs to keep for the
+    // checked writer's repair to be stable (the nightly invariants, seed 71948079).
+    ["legacy", "||\n|-|\n|*_**g**_ *\\ |\n"],
+    ["legacy", "||\n|-|\n|a&#x20;|\n"],
+    ["strict", "||\n|-|\n|a&#9;|\n"],
     // An inline note whose comment holds surplus `]`, balanced by a bracket before a footnote
     // label (the nightly invariants, seed 51554386).
     ["legacy", "^[[^][^][[%%[[]]]]%%]\n"],
