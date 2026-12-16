@@ -4396,8 +4396,11 @@ function stripBlockIds(tree: Root, source: string): Root {
       // space sits straight after the identifier, but in `*^blk* ` the `*` does, and
       // Obsidian strips that one -- so the closing marker is what the scan sees, not
       // the whitespace beyond it.
+      // Not in a heading, whose line's trailing whitespace is trimmed: `# word ^A1···` strips
+      // `^A1` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-17).
       const end = pointOf(child, "end");
       if (
+        child.type !== "heading" &&
         host.chain.length === 0 &&
         end !== undefined &&
         /[ \t]/u.test(source[end - 1] ?? "")
