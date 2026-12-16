@@ -267,37 +267,40 @@ function headingNamesCutShort(
 
 /**
  * Whether an inline note's own text holds an undefined footnote label `[^n]`, `n` a plain
- * number, with at least `n` notes nested in it after the label.
+ * number, with at least `n` notes nested in notes after the label anywhere in the document.
+ * The renderer numbers the nested notes across every note's body in one pass:
+ * `^[[^1]] ^[^[#t]]` and `^[[^1]] ^[x ^[#t]]` render `t` twice, `^[^[#t]] ^[[^1]]` once
+ * (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-16).
  */
 function noteReferenceRendersNested(tree: Node): boolean {
   const defined = new Set<string>();
-  const walk = (node: Node, visit: (node: Node) => void): void => {
-    visit(node);
-    for (const child of (node as { children?: Node[] }).children ?? [])
-      walk(child, visit);
-  };
-  walk(tree, (node) => {
+  /** The start of every note inside a note, in document order. */
+  const nested: number[] = [];
+  /** Each undefined label in a note's own text, by its number and offset. */
+  const labels: { n: number; at: number }[] = [];
+  const walk = (node: Node, notes: number): void => {
     if (node.type === "footnoteDefinition")
       defined.add(String((node as { identifier?: string }).identifier));
-  });
-  let found = false;
-  walk(tree, (note) => {
-    if (found || note.type !== "footnote") return;
-    const children = (note as { children?: Node[] }).children ?? [];
-    children.forEach((child, index) => {
-      if (child.type !== "text") return;
-      for (const match of String((child as { value?: string }).value).matchAll(
-        /\[\^([1-9]\d*)\]/gu,
-      )) {
-        if (defined.has(match[1]!)) continue;
-        const later = children
-          .slice(index + 1)
-          .filter((sibling) => sibling.type === "footnote").length;
-        if (later >= Number(match[1])) found = true;
+    if (node.type === "footnote" && notes > 0)
+      nested.push(node.position?.start?.offset ?? Number.POSITIVE_INFINITY);
+    const inNote = notes + (node.type === "footnote" ? 1 : 0);
+    for (const child of (node as { children?: Node[] }).children ?? []) {
+      if (node.type === "footnote" && child.type === "text") {
+        const from = child.position?.start?.offset ?? 0;
+        for (const match of String(
+          (child as { value?: string }).value,
+        ).matchAll(/\[\^([1-9]\d*)\]/gu))
+          labels.push({ n: Number(match[1]), at: from + match.index });
       }
-    });
-  });
-  return found;
+      walk(child, inNote);
+    }
+  };
+  walk(tree, 0);
+  return labels.some(
+    ({ n, at }) =>
+      !defined.has(String(n)) &&
+      nested.filter((start) => start > at).length >= n,
+  );
 }
 
 /**
