@@ -2600,7 +2600,11 @@ export function projectMdast(
           });
           return SKIP;
         }
-        const tier = notes > 0 ? 2 * NOTE_BODY_RANK : 0;
+        // A note inside a note shares the tier of the definitions a note's body references: the
+        // bodies render in one later pass, numbered as they come, so each ranks by where it is.
+        // `[^1]:[](u)^[^[[[g]]]]^[[^1]]` reports `g u`, the nested note coming before the body's
+        // reference to the definition (recorded, 1.15.0; the nightly grammar sweep, 2026-12-16).
+        const tier = notes > 0 ? NOTE_BODY_RANK : 0;
         const rank =
           tier + (note.position?.start?.offset ?? Number.POSITIVE_INFINITY);
         visit(note, (inner: Node) => {
