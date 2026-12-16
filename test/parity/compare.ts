@@ -801,6 +801,15 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
       // 2026-12-11). Obsidian's defect, so the rendered text is set aside for such a note.
       if (golden.obsidian.projections.text.includes("![null]")) {
         divergences = divergences.filter((d) => d.key !== "text");
+        // Emphasis and highlights carry the same text: `*a` / `![][` / `b*` reports
+        // `em:a ![null] b` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-16). Only
+        // the `null` is set aside there, so any other difference still counts.
+        divergences = divergences.filter(
+          (d) =>
+            (d.key !== "emphasis" && d.key !== "highlights") ||
+            JSON.stringify(d.obsidian).replaceAll("![null", "![") !==
+              JSON.stringify(d.ours),
+        );
       }
       if (golden.obsidian.meta) {
         divergences = divergences.concat(
