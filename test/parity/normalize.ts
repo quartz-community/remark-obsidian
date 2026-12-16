@@ -3635,9 +3635,13 @@ const FOOTNOTE_ONLY_LABEL = /^\^[A-Za-z0-9-]+$/u;
  */
 // Not behind a reference's second half, where the `[` after it is kept: `*[x][][^1*` shows
 // `[x][][^1` (recorded, 1.15.0; the probe sweep, 2026-12-12).
-/** A block identifier straight after a bracket pair, with a collapsed or full label after it. */
+/**
+ * A block identifier straight after a bracket pair, with a collapsed or full label after it. The
+ * pair may hold escaped brackets of either kind: `[a\]b]^blk` and `x [a [b\] c]^blk` strip `^blk`
+ * (recorded, 1.15.0; the nightly grammar sweep, 2026-12-16).
+ */
 const AFTER_PAIR_PATTERN =
-  /(?<!\\)!?\[(?!\^)(?:(?:[^[\]\\]|\\\[)+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
+  /(?<!\\)!?\[(?!\^)(?:(?:[^[\]\\]|\\[[\]])+\\?|\\)\](?:\[[^[\]\\]*\])?(\^[A-Za-z0-9-]+)$/u;
 
 /**
  * Not from a pair's second half: bracket groups pair left to right, so `[x][x][]^A1` reads `[x][x]`
