@@ -3314,9 +3314,15 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     }
     // A note opener a formula took is no note: `>%%$^[$[^3]]` indexes `3` (recorded, 1.15.0; the
     // nightly `structure` sweep, 2026-12-14).
+    // So is one an emphasis-like construct takes, closing inside the note: `[^2]:` /
+    // `%%*^[*[^2]]` reads `*^[*` as emphasis and indexes `2`, while `%%*x*^[*[^2]]` does not
+    // (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-16).
     notes = notes.filter(
-      ([from]) =>
-        !formulaSpans.some(([start, end]) => start < from && from < end),
+      ([from, to]) =>
+        !formulaSpans.some(([start, end]) => start < from && from < end) &&
+        !constructRanges.some(
+          ([start, end]) => start < from && from < end && end < to,
+        ),
     );
     // Only a backtick the construct does not pair inside itself: `[^1]:` / `%%~~\`[^1]\`~~` holds the
     // code span `` `[^1]` `` and indexes nothing (recorded, 1.15.0; the nightly grammar sweep,
@@ -3658,8 +3664,10 @@ const AFTER_PAIR = {
   },
 };
 
+// Not behind a footnote's `[^]`, which opens no label: `[^][^1` renders as written (recorded,
+// 1.15.0; the nightly `structure` sweep, 2026-12-16).
 const AFTER_DROPPED_OPENER =
-  /(?<![\\\]])\[(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
+  /(?<![\\\]])\[(?!\^)(?:[^[\]\\]|\\[^])*(?<!\\)\]\[\^[A-Za-z0-9-]+$/u;
 
 /**
  * Whether a trailing `^id` follows an escaped punctuation character, read off the source with the
