@@ -576,7 +576,12 @@ function anchorOpenAtEnd(value: string): boolean {
   return depth > 0;
 }
 
-/** Whether a link or wikilink starts after `node` in the note. */
+/**
+ * Whether a link or wikilink starts after `node` in the note, or a raw `<a` tag: `10. [x]` / blank /
+ * `····<div markdown="1">` / `](<a b.png>)` / blank / `10. ==<a href="u">x</a>==` reports an empty
+ * highlight, the later anchor split out of it (recorded, 1.15.0; the nightly `wide` sweep,
+ * 2026-12-16).
+ */
 function linkAfter(tree: Node, node: Node): boolean {
   const end = node.position?.end?.offset;
   if (end === undefined) return false;
@@ -585,7 +590,10 @@ function linkAfter(tree: Node, node: Node): boolean {
     if (found) return;
     const start = current.position?.start?.offset;
     if (
-      (current.type === "link" || current.type === "wikilink") &&
+      (current.type === "link" ||
+        current.type === "wikilink" ||
+        (current.type === "html" &&
+          /^<a\b/iu.test(String((current as { value?: string }).value)))) &&
       start !== undefined &&
       start >= end
     )
