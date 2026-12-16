@@ -3159,9 +3159,16 @@ function inlineNoteSpans(value: string): [number, number][] {
         let run = 1;
         while (value[index + run] === "`") run += 1;
         const fence = "`".repeat(run);
+        // A closer is a whole run as long, stepping over longer runs whole: `[^2]:` /
+        // `%%^[\` \`\`\`[^2]]` holds no note and indexes `2`, the single backtick closing on no
+        // backtick of the triple run (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-17).
         let close = value.indexOf(fence, index + run);
-        while (close !== -1 && value[close + run] === "`")
-          close = value.indexOf(fence, close + run + 1);
+        while (close !== -1) {
+          let length = 0;
+          while (value[close + length] === "`") length += 1;
+          if (length === run) break;
+          close = value.indexOf(fence, close + length);
+        }
         if (close === -1) break;
         index = close + run - 1;
       } else if (character === "[") depth += 1;
@@ -3270,21 +3277,24 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     /** Formulas located in the value, by position, and the nodes so located. */
     const formulaSpans: [number, number][] = [];
     const locatedFormulas = new WeakSet<Node>();
+    /**
+     * Emphasis-like constructs nested inside a located one, for the note-opener rule only: in
+     * `[^2]:` / `%%~~==^[==[^2]]~~` the highlight inside the strikethrough takes the note's
+     * opener and `2` is indexed (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-17).
+     */
+    const nestedRanges: [number, number][] = [];
+    const nestedFormulas: [number, number][] = [];
     {
-      let cursor = 0;
-      visit(node, (child: Node) => {
-        if (child === node) return;
-        if (
-          child.type !== "inlineMath" &&
-          child.type !== "emphasis" &&
-          child.type !== "strong" &&
-          child.type !== "delete" &&
-          child.type !== "highlight"
-        )
-          return;
+      const attention = (child: Node): boolean =>
+        child.type === "emphasis" ||
+        child.type === "strong" ||
+        child.type === "delete" ||
+        child.type === "highlight";
+      /** The pattern matching `child` as the source spells it, or nothing unplaced. */
+      const spelling = (child: Node): RegExp | undefined => {
         const from = child.position?.start?.offset;
         const to = child.position?.end?.offset;
-        if (from === undefined || to === undefined) return SKIP;
+        if (from === undefined || to === undefined) return undefined;
         // Over lines too, where the value spells it as the source does: `[^1]:` / `%%$\`` /
         // `$[^1]\`` and `1. %%*\`` / `*[^1]\`` index `1` (recorded, 1.15.0; the nightly sweeps).
         // Each later line past its container prefix, which the value does not hold:
@@ -3297,12 +3307,19 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
             // Any whitespace between the markers: `>  >` (the nightly `structure` sweep, 2026-12-14).
             index === 0 ? line : line.replace(/^[ \t]*(?:>[ \t]*)*/u, ""),
           );
-        const pattern = new RegExp(
+        return new RegExp(
           lines
             .map((line) => line.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
             .join("(?:\\r\\n?|\\n)[ \\t>]*"),
           "gu",
         );
+      };
+      let cursor = 0;
+      visit(node, (child: Node) => {
+        if (child === node) return;
+        if (child.type !== "inlineMath" && !attention(child)) return;
+        const pattern = spelling(child);
+        if (!pattern) return SKIP;
         pattern.lastIndex = cursor;
         const found = pattern.exec(value);
         if (!found) return SKIP;
@@ -3312,6 +3329,29 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           locatedFormulas.add(child);
         }
         cursor = found.index + found[0].length;
+        if (attention(child)) {
+          let inner = found.index + 1;
+          visit(child, (descendant: Node) => {
+            if (descendant === child) return;
+            const formula = descendant.type === "inlineMath";
+            if (!formula && !attention(descendant)) return;
+            const nested = spelling(descendant);
+            if (!nested) return SKIP;
+            nested.lastIndex = inner;
+            const at = nested.exec(value);
+            if (!at || at.index >= cursor) return SKIP;
+            // A formula there too: `[^2]:` / `%%~~$^[$[^2]]~~` indexes `2`.
+            (formula ? nestedFormulas : nestedRanges).push([
+              at.index,
+              at.index + at[0].length,
+            ]);
+            if (formula) {
+              inner = at.index + at[0].length;
+              return SKIP;
+            }
+            inner = at.index + 1;
+          });
+        }
         return SKIP;
       });
     }
@@ -3322,8 +3362,10 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-16).
     notes = notes.filter(
       ([from, to]) =>
-        !formulaSpans.some(([start, end]) => start < from && from < end) &&
-        !constructRanges.some(
+        ![...formulaSpans, ...nestedFormulas].some(
+          ([start, end]) => start < from && from < end,
+        ) &&
+        ![...constructRanges, ...nestedRanges].some(
           ([start, end]) => start < from && from < end && end < to,
         ),
     );
@@ -3359,6 +3401,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         unticked = unticked.slice(0, index) + " " + unticked.slice(index + 1);
     }
     const code = [...codeSpanRanges(unticked), ...wikilinks, ...htmlComments];
+    // A note opener a code span holds is no note: `[^2]:` / `%%\`^[\`e\`[^2]]` reads `\`^[\`` as
+    // code and indexes `2` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-17).
+    const spans = codeSpanRanges(unticked);
+    notes = notes.filter(
+      ([from]) => !spans.some(([start, end]) => start < from && from < end),
+    );
     // Nor what a formula holds: `%%$a [^1] b$%%` and `%%$a ^[] b$%%` report nothing, `%%$a$ ^[]%%`
     // reports `""` (recorded, 1.15.0; the `structure` differential trial, 2026-12-11). Read off
     // the comment's parsed formulas, one skip per label found in one.
