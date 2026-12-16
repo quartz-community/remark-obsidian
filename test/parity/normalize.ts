@@ -444,7 +444,33 @@ function labelAsRead(node: Node, tail: string): string {
   if (referenceType !== "full" || !/[\r\n]/u.test(tail)) return tail;
   // Any whitespace between the markers too: `> > [x][^1` / `>     > 1]` reads `[x][^1 1]` (recorded,
   // 1.15.0; the nightly `structure` sweep, 2026-12-13).
-  return tail.replace(/([\r\n])[ \t]*(?:>[ \t]*)+/gu, "$1");
+  // Only the container's markers, though: a `>` past them is the label's own text where the reader
+  // kept it, `> > [x][link` / `> >     > link](u)` reading `[x][link > link](u)` and `[x][a` /
+  // `····> b](u)` `[x][a > b](u)` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-17).
+  // remark-parse 8's `label` shows which it kept; counted from it, since its escapes are decoded.
+  const label = (node as unknown as { label?: string }).label;
+  const kept =
+    typeof label === "string"
+      ? label
+          .split(/\r\n?|\n/u)
+          .map(
+            (line) =>
+              /^[ \t]*((?:>[ \t]*)*)/u.exec(line)![1]!.split(">").length - 1,
+          )
+      : [];
+  let line = 0;
+  return tail.replace(
+    /([\r\n])([ \t]*(?:>[ \t]*)+)/gu,
+    (_, ending: string, prefix: string) => {
+      line += 1;
+      const keep = kept[line] ?? 0;
+      if (keep === 0) return ending;
+      // Drop markers from the front until `keep` remain, with the whitespace before them.
+      const markers = [...prefix.matchAll(/>/gu)];
+      const from = markers[markers.length - keep]?.index ?? 0;
+      return ending + prefix.slice(from);
+    },
+  );
 }
 
 /**
