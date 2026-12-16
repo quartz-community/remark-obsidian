@@ -3467,8 +3467,14 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // two segments: `%%http://a[^1]%%`, `%%http://.a[^1]%%` and `%%http://a_b.c[^1]%%` index `1`,
       // `%%http://a.b/[^1]%%` nothing (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-14).
       // In angle brackets any address, up to its `>`: `%%<http://a[^1]>%%` indexes nothing.
+      // Not one a closed emphasis-like construct holds either, as a closed wikilink: `%%` /
+      // `**https://e.test/p**#tag]([^1]` indexes `1` (recorded, 1.15.0; the nightly `structure`
+      // sweep, 2026-12-16).
       if (
-        bareAddressBefore(value.slice(0, match.index), wikilinks) &&
+        bareAddressBefore(value.slice(0, match.index), [
+          ...wikilinks,
+          ...constructRanges,
+        ]) &&
         !/\[[^[\]]*\]\((?:<[^<>\n]*>|[^\s()]*)\)$/u.test(
           value.slice(0, match.index),
         )
