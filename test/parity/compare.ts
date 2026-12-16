@@ -260,7 +260,21 @@ function headingNamesCutShort(
       markdown
         .split(/\r\n?|\n/u)
         .some((line) => line.includes(a) && line.includes(b));
-    if (!cut && !shifted) return false;
+    // Or a window as long, shifted past the line's end: `+ [-] > [!custom-type]+ <br/>` /
+    // `··> ### [two word` / `+ [-] *` names `wo word` + line ending + `+` for `[two word`, two
+    // characters late (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-17).
+    let crossed = false;
+    for (
+      let at = markdown.indexOf(b);
+      at !== -1 && !crossed;
+      at = markdown.indexOf(b, at + 1)
+    ) {
+      for (let shift = -4; shift <= 4 && !crossed; shift++) {
+        if (shift === 0 || at + shift < 0) continue;
+        crossed = markdown.slice(at + shift, at + shift + b.length) === a;
+      }
+    }
+    if (!cut && !shifted && !crossed) return false;
   }
   return differs;
 }
