@@ -2880,8 +2880,45 @@ export function projectMdast(
       // undisturbed root and are not restricted this way.
       if (inFootnote.has(node)) return;
       const split = splits.get(node)?.highlight;
+      // An element opening a continuation line loses its leading whitespace: `==a` /
+      // `[&nbsp;x](u)==` reports `a` + line ending + `x`, `==a` / `[&nbsp;](u)==` `a` + line
+      // ending, and `==a` / `*&nbsp;b*==` `a` + line ending + `b` (recorded, 1.15.0; the nightly
+      // `structure` sweep, 2026-12-17). Plain text there keeps it (`==a` / `·b==` reports ` b`).
+      const trimLead = (inner: Node): Node => {
+        if (inner.type === "text")
+          return {
+            ...inner,
+            value: String((inner as ValueNode).value).replace(
+              /^[^\S\r\n]+/u,
+              "",
+            ),
+          } as Node;
+        // The element's own first text only: `==a` / `*[&nbsp;x](u)*==` keeps the link's no-break
+        // space.
+        const children = (inner as { children?: Node[] }).children;
+        if (children?.[0]?.type !== "text") return inner;
+        return {
+          ...inner,
+          children: [trimLead(children[0]), ...children.slice(1)],
+        } as Node;
+      };
+      const kids = (node as { children?: Node[] }).children ?? [];
+      const trimmed = kids.map((kid, index) => {
+        const before = kids[index - 1];
+        const opensLine =
+          before?.type === "break" ||
+          (before?.type === "text" &&
+            /[\r\n]$/u.test(String((before as ValueNode).value)));
+        return opensLine && kid.type !== "text" ? trimLead(kid) : kid;
+      });
       const shown = stripColourMarker(
-        split ?? textOf(node, defined, source, linkDefinitions),
+        split ??
+          textOf(
+            { ...node, children: trimmed } as Node,
+            defined,
+            source,
+            linkDefinitions,
+          ),
       );
       // Opening a continuation line, the marker goes first and then the line's leading
       // whitespace: `x` / `==🔴 a==` reports `a`, where `==🔴 a==` alone reports ` a` (recorded,
