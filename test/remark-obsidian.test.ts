@@ -4413,6 +4413,8 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     // in a table cell too (the nightly sharded sweep, seeds 53498782 and 87418063).
     ["strict", "| a |\n| --- |\n| #a/b*https://e.test/p*\u00a0 |\n"],
     ["strict", "#a/b*https://e.test/p*\u2003x\n"],
+    // Inline HTML after attention ends the literal too, here in a setext heading (seed 81533453).
+    ["strict", "#tag*https://e.test/p*<br>\n---\n"],
     // A task item's one-line paragraph with a tag before attention, written as spelled beside a
     // sibling item: its own text alone, not the item's marker or box (the nightly sharded
     // sweep, seed 53498782).

@@ -225,6 +225,10 @@ function opensAttentionBare(link: Link, text: string): boolean {
       // tag's last letter (`[ #tag*https://e.test/p*~~del~~`; the nightly invariants, seed
       // 27623286).
       if (next.type === "delete") return afterTag;
+      // Inline HTML straight after: its `<` ends GFM's literal (`*https://e.test/p*<br>` holds the
+      // link alone), so the address stays bare. In angles a setext heading's `#tag` lost its last
+      // letter (`#tag*https://e.test/p*<br>` / `---`; the nightly sharded sweep, seed 81533453).
+      if (next.type === "html") return true;
       if (next.type !== "text") return false;
       // Punctuation GFM trims off a literal's end, then a word's end. Adjacent texts are one
       // run to the writer: a removed comment leaves `·` and `⏎>` side by side.
