@@ -225,6 +225,10 @@ function opensAttentionBare(link: Link, text: string): boolean {
       // tag's last letter (`[ #tag*https://e.test/p*~~del~~`; the nightly invariants, seed
       // 27623286).
       if (next.type === "delete") return afterTag;
+      // Inline HTML straight after: its `<` ends GFM's literal (`*https://e.test/p*<br>` holds the
+      // link alone), so the address stays bare. In angles a setext heading's `#tag` lost its last
+      // letter (`#tag*https://e.test/p*<br>` / `---`; the nightly sharded sweep, seed 81533453).
+      if (next.type === "html") return true;
       if (next.type !== "text") return false;
       // Punctuation GFM trims off a literal's end, then a word's end. Adjacent texts are one
       // run to the writer: a removed comment leaves `·` and `⏎>` side by side.
@@ -250,6 +254,11 @@ function opensAttentionBare(link: Link, text: string): boolean {
       // `**http://e.a**.&#x20;`, one literal through `&#x20`), and so is a space before a line
       // ending (`*<http://e.a>*·` / `>` with comments removed, structure seed 60621).
       if (rest !== "") {
+        // Any Unicode whitespace ends GFM's literal (micromark's `unicodeWhitespace`), and one
+        // other than a space or tab is written as itself, never as a reference: before a no-break
+        // space, `#a/b*https://e.test/p*` came back `#a/&#x62;*<https://e.test/p>*` (the nightly
+        // sharded sweep, seeds 53498782 and 87418063).
+        if (/^[^\S \t\r\n]/u.test(rest)) return true;
         if (!/^[ \t\n]/u.test(rest)) return false;
         if (/^[ \t]+[\r\n]/u.test(rest)) return false;
         return /\S/u.test(rest) || !endsBlock(last);
