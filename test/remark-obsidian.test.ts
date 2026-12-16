@@ -4409,6 +4409,10 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", " ![[!\n      ^[inline]\n      &amp;.  \n    [[a#h]]]][^1]\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
+    // A no-break space after attention ends GFM's literal, so the address stays bare after a tag,
+    // in a table cell too (the nightly sharded sweep, seeds 53498782 and 87418063).
+    ["strict", "| a |\n| --- |\n| #a/b*https://e.test/p*\u00a0 |\n"],
+    ["strict", "#a/b*https://e.test/p*\u2003x\n"],
     // A task item's one-line paragraph with a tag before attention, written as spelled beside a
     // sibling item: its own text alone, not the item's marker or box (the nightly sharded
     // sweep, seed 53498782).

@@ -250,6 +250,11 @@ function opensAttentionBare(link: Link, text: string): boolean {
       // `**http://e.a**.&#x20;`, one literal through `&#x20`), and so is a space before a line
       // ending (`*<http://e.a>*·` / `>` with comments removed, structure seed 60621).
       if (rest !== "") {
+        // Any Unicode whitespace ends GFM's literal (micromark's `unicodeWhitespace`), and one
+        // other than a space or tab is written as itself, never as a reference: before a no-break
+        // space, `#a/b*https://e.test/p*` came back `#a/&#x62;*<https://e.test/p>*` (the nightly
+        // sharded sweep, seeds 53498782 and 87418063).
+        if (/^[^\S \t\r\n]/u.test(rest)) return true;
         if (!/^[ \t\n]/u.test(rest)) return false;
         if (/^[ \t]+[\r\n]/u.test(rest)) return false;
         return /\S/u.test(rest) || !endsBlock(last);
