@@ -3039,7 +3039,10 @@ function codeSpanRanges(value: string): [number, number][] {
         ? equal
         : runs.findIndex(([, other], later) => later > index && other < length);
     if (close === -1) continue;
-    spans.push([start, runs[close]![0] + length]);
+    // To the closer's own end: `[^1]:` / `%%\`\` \`[^1]` indexes `1`, the code ending at the
+    // shorter closer before the label (recorded, 1.15.0; the nightly `structure` sweep,
+    // 2026-12-16).
+    spans.push([start, runs[close]![0] + runs[close]![1]]);
     index = close;
   }
   return spans;
