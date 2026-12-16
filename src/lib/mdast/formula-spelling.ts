@@ -132,8 +132,28 @@ export function recordFormulaSpellings(tree: Node, source: string): void {
     const start = node.position?.start?.offset;
     const end = node.position?.end?.offset;
     if (start === undefined || end === undefined || end <= start) continue;
-    if (!holdsFormulaOverLines(node) && !holdsTagBeforeAttention(node))
+    const overLines = holdsFormulaOverLines(node);
+    if (!overLines && !holdsTagBeforeAttention(node)) continue;
+    // A one-line paragraph with a tag before attention, its own text alone, as a one-line title
+    // is: the containers write their own prefix, so a list item's marker agrees with its
+    // siblings'. Taken from the source, `- [ ] #a/b**https://e.test/p**.` + U+00A0 / `- [`
+    // wrote `- [ ]` over a sibling's `* `, two lists (the nightly sharded sweep, 2026-12-17).
+    // From its first child: under `strict` a task item's paragraph starts at its box, which the
+    // item writes itself.
+    const from = node.children?.[0]?.position?.start?.offset ?? start;
+    if (
+      !overLines &&
+      from >= start &&
+      from < end &&
+      !/[\r\n]/u.test(source.slice(from, end))
+    ) {
+      spellings.set(node as Node, {
+        key: contentKey(node),
+        lines: [source.slice(from, end)],
+        inline: true,
+      });
       continue;
+    }
     let lineStart = start;
     while (lineStart > 0 && !/[\r\n]/u.test(source[lineStart - 1]!)) {
       lineStart -= 1;
