@@ -4409,6 +4409,11 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", " ![[!\n      ^[inline]\n      &amp;.  \n    [[a#h]]]][^1]\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
+    // A task item's one-line paragraph with a tag before attention, written as spelled beside a
+    // sibling item: its own text alone, not the item's marker or box (the nightly sharded
+    // sweep, seed 53498782).
+    ["strict", "- [ ] #a/b**https://e.test/p**. \u00a0\n- [ \n"],
+    ["strict", "- [ ] #a/b**https://e.test/p**.\u00a0\n- [ \n"],
     // A web address with a `*` in its path, opening attention after a tag (the nightly
     // invariants, seed 50543108).
     ["strict", "#a/b*https://e.test/p**em*\n"],
