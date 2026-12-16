@@ -1198,13 +1198,24 @@ function dropLabelOpeners(
     // `[x][a` renders `[x]a` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-11).
     // Only a `]` that closes a pair of its own: a stray one closes nothing, and `][][a` renders
     // `][]a` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-13).
-    if (
-      opener > 0 &&
-      out[opener - 1] === "]" &&
-      !escaped[opener - 1] &&
-      closesAPair(out, escaped, opener - 1)
-    )
-      continue;
+    // Groups pair from the left, so it is a second half when an odd number of groups precede it:
+    // `[a][][b][x` renders `[a][][b]x` and `[a][][b][[w]]` `[a][][b][w]]`, `[b]` opening a pair
+    // of its own, while `[a][][b][][x` keeps its `[` (recorded, 1.15.0; the nightly `wide` sweep,
+    // 2026-12-17).
+    let before = 0;
+    for (
+      let close = opener - 1;
+      close > 0 &&
+      out[close] === "]" &&
+      !escaped[close] &&
+      closesAPair(out, escaped, close);
+    ) {
+      before += 1;
+      let open = close - 1;
+      while (open >= 0 && (out[open] !== "[" || escaped[open])) open -= 1;
+      close = open - 1;
+    }
+    if (before % 2 === 1) continue;
     // Only a label that is not one: a WELL-FORMED label after the closer is a full reference
     // nothing defines, and renders whole -- `a [text][^9] b` shows `[text][^9]`. A tree from
     // remark-parse 8 never holds that as text, since its reader makes a reference node of
