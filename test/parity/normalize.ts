@@ -3622,6 +3622,9 @@ const AFTER_PAIR = {
         open -= 1;
       }
       if (open < 0 || text[open] !== "[") break;
+      // A footnote label, empty or not, is no group: the chain starts after it, so `[^1][x]^a`
+      // and `[^][x]^a` strip `^a` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-16).
+      if (text[open + 1] === "^") break;
       at = text[open - 1] === "!" ? open - 1 : open;
       starts.push(at);
     }
