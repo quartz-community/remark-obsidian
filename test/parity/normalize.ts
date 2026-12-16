@@ -3486,6 +3486,15 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         )
       )
         continue;
+      // So does an angle-bracket span holding an `@` with something before it, closed by `>`
+      // with no whitespace: `%%<a@b[^1]>%%`, `%%<xmpp:a@[^1]>%%` and `%%<a@b[^1]]>%%` index
+      // nothing, while `%%<@b[^1]>%%`, an unclosed `%%<a@b[^1]%%`, `%%<a@b [^1]>%%` and
+      // `%%<mailto:a[^1]>%%` index `1` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-16).
+      if (
+        /<[^\s<>@]+@[^\s<>]*$/u.test(value.slice(0, match.index)) &&
+        /^[^\s<>]*>/u.test(value.slice(match.index))
+      )
+        continue;
       if (
         formulaSpans.some(
           ([from, to]) => from <= match.index && match.index < to,
