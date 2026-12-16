@@ -2862,7 +2862,15 @@ export function projectMdast(
       // 1.15.0; the nightly `pool` sweep, 2026-12-11).
       // Only its own text: a link opening it keeps its label, `2) [ ]` / `==[\u3000](u)==` reports
       // the space (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-12).
-      const first = (node as { children?: Node[] }).children?.[0];
+      // Past a text holding the colour marker alone: `x` / `==🔴[&nbsp;](u)==` reports the link's
+      // no-break space (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-17).
+      const children = (node as { children?: Node[] }).children ?? [];
+      const first =
+        children[0]?.type === "text" &&
+        children.length > 1 &&
+        stripColourMarker(String((children[0] as ValueNode).value)) === ""
+          ? children[1]
+          : children[0];
       highlights.push(
         // Whitespace on the line only: a line ending straight after the marker stays,
         // `%<br>%%` / `==🔴` / `etxt==` reports `\netxt` (recorded, 1.15.0; the probe sweep).
