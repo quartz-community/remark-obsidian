@@ -3346,11 +3346,15 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // A web address takes a backtick glued to it, which then opens no code span:
     // `%%http://e.a\` [^3]\`%%` indexes `3`, while `%%http://e\` [^3]\`%%` (no dot),
     // `%%a@b.c\` [^3]\`%%` and `%%http://e.a \` [^3]\`%%` do not (recorded, 1.15.0; the nightly
-    // `structure` sweep, 2026-12-16).
+    // `structure` sweep, 2026-12-16). Not a link's destination, which its `)` closes:
+    // `[^note]:` / `%%[](http://e.)\`\`\` \`\`\`[^note]\`` indexes `note` (the nightly `wide` sweep).
     for (let index = 0; index < unticked.length; index++) {
       if (
         unticked[index] === "`" &&
-        bareAddressBefore(unticked.slice(0, index))
+        bareAddressBefore(unticked.slice(0, index)) &&
+        !/\[[^[\]]*\]\((?:<[^<>\n]*>|[^\s()]*)\)`*$/u.test(
+          unticked.slice(0, index),
+        )
       )
         unticked = unticked.slice(0, index) + " " + unticked.slice(index + 1);
     }
