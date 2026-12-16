@@ -3340,6 +3340,17 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
             : slice[index];
       unticked = unticked.slice(0, from) + masked + unticked.slice(to);
     }
+    // A web address takes a backtick glued to it, which then opens no code span:
+    // `%%http://e.a\` [^3]\`%%` indexes `3`, while `%%http://e\` [^3]\`%%` (no dot),
+    // `%%a@b.c\` [^3]\`%%` and `%%http://e.a \` [^3]\`%%` do not (recorded, 1.15.0; the nightly
+    // `structure` sweep, 2026-12-16).
+    for (let index = 0; index < unticked.length; index++) {
+      if (
+        unticked[index] === "`" &&
+        bareAddressBefore(unticked.slice(0, index))
+      )
+        unticked = unticked.slice(0, index) + " " + unticked.slice(index + 1);
+    }
     const code = [...codeSpanRanges(unticked), ...wikilinks, ...htmlComments];
     // Nor what a formula holds: `%%$a [^1] b$%%` and `%%$a ^[] b$%%` report nothing, `%%$a$ ^[]%%`
     // reports `""` (recorded, 1.15.0; the `structure` differential trial, 2026-12-11). Read off
