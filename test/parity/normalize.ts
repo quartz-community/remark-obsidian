@@ -3341,7 +3341,7 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // `1`, while `` %%`[[a`[^1]`]]`%% `` opens the code span first and indexes `1` (recorded,
     // 1.15.0; the nightly `structure` sweep, 2026-12-13).
     const spansFirst = codeSpanRanges(value);
-    const wikilinks = wikilinkRanges(value).filter(
+    let wikilinks = wikilinkRanges(value).filter(
       ([start]) => !spansFirst.some(([from, to]) => from < start && start < to),
     );
     let unlinked = value;
@@ -3451,6 +3451,26 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           ([start, end]) => start < from && from < end && end < to,
         ),
     );
+    // A `[[` inside a construct that closes before the `]]` opens no wikilink: `[^1]:` /
+    // `%%_[[]]_ [^1]]%%` and `%%*[[a* [^1]]%%` index `1`, where `%%x [[a [^1]]%%` does not (recorded,
+    // 1.15.0; the nightly `structure` sweep, 2026-12-17).
+    {
+      const kept = wikilinks.filter(
+        ([start, end]) =>
+          ![...constructRanges, ...nestedRanges].some(
+            ([from, to]) => from < start && start < to && to < end,
+          ),
+      );
+      if (kept.length !== wikilinks.length) {
+        wikilinks = kept;
+        unlinked = value;
+        for (const [from, to] of wikilinks)
+          unlinked =
+            unlinked.slice(0, from) +
+            " ".repeat(to - from) +
+            unlinked.slice(to);
+      }
+    }
     // Only a backtick the construct does not pair inside itself: `[^1]:` / `%%~~\`[^1]\`~~` holds the
     // code span `` `[^1]` `` and indexes nothing (recorded, 1.15.0; the nightly grammar sweep,
     // 2026-12-14).
