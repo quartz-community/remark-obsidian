@@ -4409,6 +4409,11 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", " ![[!\n      ^[inline]\n      &amp;.  \n    [[a#h]]]][^1]\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
+    // A dotless domain GFM still takes, and a heading with no spelling of its own but the
+    // source's (the nightly sharded sweep, seed 9039699).
+    ["strict", "# #/b*http://m*"],
+    ["strict", "# #/b*http://e*;*"],
+    ["strict", "> # #a*http://e*;*\n"],
     // A wikilink ending in a backslash inside link text the writer balances keeps it, as inside
     // an inline footnote (the nightly sharded sweep, seed 109135511).
     ["legacy", "[[[[]]](![[\\]]]]()"],
