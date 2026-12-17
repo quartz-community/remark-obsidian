@@ -3577,6 +3577,20 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // `structure` sweep, 2026-12-14).
       if (notes.some(([from, to]) => from < match.index && match.index < to))
         continue;
+      // Nor a label an emphasis-like construct crosses, opening before its `[` and closing
+      // inside it: `[^a*]:` / `%%**[^a*]` reads `*[^a*` as emphasis and indexes nothing, as
+      // `%%~~[^a~~]` does, where `%%**[^a]` indexes `a` (recorded, 1.15.0; the nightly `structure`
+      // sweep, 2026-12-17).
+      if (
+        match[1] !== undefined &&
+        [...constructRanges, ...nestedRanges].some(
+          ([from, to]) =>
+            from <= match.index &&
+            match.index < to &&
+            to < match.index + match[0].length,
+        )
+      )
+        continue;
       // Nor inside a code span or a closed wikilink: `%%`[^1]`%%`, `%%[[[^1]]]%%` and
       // `%%[[a [^1] b]]%%` report nothing, while an unpaired backtick or an unclosed `[[`
       // changes nothing (recorded, 1.15.0; the `structure` differential trial, 2026-12-11).
