@@ -4409,6 +4409,13 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", " ![[!\n      ^[inline]\n      &amp;.  \n    [[a#h]]]][^1]\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
+    // A wikilink ending in a backslash inside link text the writer balances keeps it, as inside
+    // an inline footnote (the nightly sharded sweep, seed 109135511).
+    ["legacy", "[[[[]]](![[\\]]]]()"],
+    [
+      "legacy",
+      "  [[[[a#^blk]]\n  \u65e5\u672c\u8a9e](![[i.png|100x200\\]]\t[[a|b]]]][`^blk`](u)\n",
+    ],
     // A no-break space after attention ends GFM's literal, so the address stays bare after a tag,
     // in a table cell too (the nightly sharded sweep, seeds 53498782 and 87418063).
     ["strict", "| a |\n| --- |\n| #a/b*https://e.test/p*\u00a0 |\n"],
