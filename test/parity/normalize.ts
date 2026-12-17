@@ -555,6 +555,40 @@ function renderReferences(tree: Root, source: string): Root {
         if (block.includes(value))
           (child as ValueNode).value = rendersAs(decodeEscapes(value), value);
       }
+      // A run of unplaced texts and the breaks a reference made (`&#10;`) between placed nodes, within
+      // one source line, is read off that stretch of the line as one text: `*a* foo&#10;&#` +
+      // U+00A0 + `0;bar` shows `a foo &# 0;bar`, where each text read alone lost the `&#` the
+      // breaks covered (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-17).
+      const loose = (child: Node | undefined): boolean =>
+        child !== undefined &&
+        (child.type === "text" || child.type === "break") &&
+        child.position === undefined;
+      for (let at = 0; at < children.length; at++) {
+        if (!loose(children[at])) continue;
+        let end = at;
+        while (loose(children[end + 1])) end += 1;
+        const run = children.slice(at, end + 1);
+        const from =
+          children[at - 1]?.position?.end?.offset ??
+          (at === 0 ? node.position?.start?.offset : undefined);
+        const to =
+          children[end + 1]?.position?.start?.offset ??
+          (end === children.length - 1
+            ? node.position?.end?.offset
+            : undefined);
+        if (
+          run.some((child) => child.type === "break") &&
+          from !== undefined &&
+          to !== undefined
+        ) {
+          const spelled = source.slice(from, to);
+          if (!/[\r\n]/u.test(spelled))
+            children.splice(at, run.length, {
+              type: "text",
+              value: rendersAs(decodeEscapes(spelled), spelled),
+            } as Node);
+        }
+      }
       return;
     }
     const from = node.position?.start?.offset;
