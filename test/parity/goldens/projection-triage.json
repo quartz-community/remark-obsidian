@@ -201843,6 +201843,206 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3229": {
+   "id": "triage/nightly-2026-12/3229",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- <!-- c --> &#x110000; x\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">\n � x\n</li>\n</ul>",
+    "projections": {
+     "text": "� x",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- <!-- c --> &#x110000; x"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-0:25"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-0:25"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3230": {
+   "id": "triage/nightly-2026-12/3230",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- <!-- c --> &#99999999; x\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">\n � x\n</li>\n</ul>",
+    "projections": {
+     "text": "� x",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- <!-- c --> &#99999999; x"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-0:26"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-0:26"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3231": {
+   "id": "triage/nightly-2026-12/3231",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- <!-- c --> &#0; x\n",
+   "obsidian": {
+    "html": "<ul>\n<li dir=\"auto\">\n � x\n</li>\n</ul>",
+    "projections": {
+     "text": "� x",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- <!-- c --> &#0; x"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-0:19"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:0-0:19"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3232": {
+   "id": "triage/nightly-2026-12/3232",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "> 3. [!\n> <![CDATA[\nta__, &#x110000;\n",
+   "obsidian": {
+    "html": "<blockquote dir=\"auto\">\n<ol start=\"3\">\n<li dir=\"auto\">[!\n\n</li></ol>\n</blockquote>",
+    "projections": {
+     "text": "[!",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "blockquote",
+       "text": "> 3. [!\n> <![CDATA[\nta__, &#x110000;"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "blockquote@0:0-2:16"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [
+      "-|parent:-1@0:2-2:16"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }

@@ -529,13 +529,17 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
         // 2026-12-17).
         if (child.type === "html") {
           const value = String((child as { value?: string }).value ?? "");
+          // Out of Unicode's range a reference is U+FFFD, as HTML decodes it, not a throw:
+          // `&#x110000;` crashed the comparison (the nightly `wide` sweep, 2026-12-17).
+          const point = (code: number): string =>
+            code > 0 && code <= 0x10ffff
+              ? String.fromCodePoint(code)
+              : "\ufffd";
           const decoded = value
             .replace(/&lt;/giu, "<")
-            .replace(/&#(\d+);/gu, (_, code: string) =>
-              String.fromCodePoint(Number(code)),
-            )
+            .replace(/&#(\d+);/gu, (_, code: string) => point(Number(code)))
             .replace(/&#x([\da-f]+);/giu, (_, code: string) =>
-              String.fromCodePoint(Number.parseInt(code, 16)),
+              point(Number.parseInt(code, 16)),
             );
           if (
             decoded !== value &&
