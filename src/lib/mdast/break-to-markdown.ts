@@ -1,3 +1,4 @@
+import { spelledHeading } from "./formula-spelling.js";
 import { defaultHandlers } from "mdast-util-to-markdown";
 import type { Info, Options, State } from "mdast-util-to-markdown";
 import type { Break, Heading, Parents } from "mdast";
@@ -41,6 +42,8 @@ export function breakToMarkdown(escaped = false, legacy = false): Options {
         state: State,
         info: Info,
       ) {
+        const spelled = spelledHeading(node);
+        if (spelled !== undefined) return spelled;
         let lines = false;
         visit(node, (child) => {
           if (

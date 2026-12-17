@@ -108,6 +108,31 @@ export function recordFormulaSpellings(tree: Node, source: string): void {
   while (pending.length > 0) {
     const node = pending.pop()!;
     // A one-line callout title with a tag before attention, its own text as spelled.
+    // A one-line ATX heading with a tag before attention, its text from its first child to its
+    // last, written after its own `#` marks: `# #/b*http://e*;*` has no spelling of its own
+    // that reads back (the bare address takes the writer's `\*`, in angles the tag loses its
+    // last letter; the nightly sharded sweep, seed 9039699).
+    if (node.type === "heading") {
+      const children = node.children ?? [];
+      const from = children[0]?.position?.start?.offset;
+      const to = children.at(-1)?.position?.end?.offset;
+      const start = node.position?.start?.offset;
+      if (
+        from !== undefined &&
+        to !== undefined &&
+        start !== undefined &&
+        to > from &&
+        /^[ \t]*#{1,6}[ \t]+$/u.test(source.slice(start, from)) &&
+        !/[\r\n]/u.test(source.slice(from, to)) &&
+        holdsTagBeforeAttention(node)
+      )
+        spellings.set(node as Node, {
+          key: contentKey(node),
+          lines: [source.slice(from, to)],
+          inline: true,
+        });
+      continue;
+    }
     if (node.type === "calloutTitle") {
       const start = node.position?.start?.offset;
       const end = node.position?.end?.offset;
@@ -176,7 +201,9 @@ export function spelledParagraph(node: Node): string | undefined {
 /** Whether `node` is a paragraph `spelledParagraph` can write. */
 export function hasSpelling(node: Node): boolean {
   return (
-    (node.type === "paragraph" || node.type === "calloutTitle") &&
+    (node.type === "paragraph" ||
+      node.type === "calloutTitle" ||
+      node.type === "heading") &&
     spelledParagraph(node) !== undefined
   );
 }
@@ -187,6 +214,21 @@ export function hasSpelling(node: Node): boolean {
  */
 export function placeVerbatim(written: string): string {
   return written.replace(new RegExp(`^[^\\r\\n]*?${VERBATIM}`, "gmu"), "");
+}
+
+/**
+ * A heading the checked writer chose as spelled, written after its own `#` marks, or nothing. The
+ * break writer's heading handler asks first: registered after this module's, it would otherwise
+ * win.
+ */
+export function spelledHeading(
+  node: Node & { depth: number },
+): string | undefined {
+  if (!spelledParagraphs.has(node)) return undefined;
+  const spelled = spelledParagraph(node);
+  return spelled === undefined
+    ? undefined
+    : `${"#".repeat(node.depth)} ${spelled}`;
 }
 
 /** The paragraph handler, writing a paragraph the checked writer chose as spelled. */
