@@ -3454,18 +3454,20 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // Only a backtick the construct does not pair inside itself: `[^1]:` / `%%~~\`[^1]\`~~` holds the
     // code span `` `[^1]` `` and indexes nothing (recorded, 1.15.0; the nightly grammar sweep,
     // 2026-12-14).
+    // The construct's own code spans are code, and none of its backticks pairs with one outside it:
+    // `[^2]:` / `%%~~\`\`e\`~~[^2]\`\`%%` indexes `2`, the strikethrough's runs pairing each other
+    // and the doubled run after the label nothing (recorded, 1.15.0; the nightly `structure` sweep,
+    // 2026-12-17).
     let unticked = unlinked;
+    const constructCode: [number, number][] = [];
     for (const [from, to] of constructRanges) {
       const slice = unticked.slice(from, to);
-      const inner = codeSpanRanges(slice);
-      let masked = "";
-      for (let index = 0; index < slice.length; index++)
-        masked +=
-          slice[index] === "`" &&
-          !inner.some(([start, end]) => start <= index && index < end)
-            ? " "
-            : slice[index];
-      unticked = unticked.slice(0, from) + masked + unticked.slice(to);
+      for (const [start, end] of codeSpanRanges(slice))
+        constructCode.push([from + start, from + end]);
+      unticked =
+        unticked.slice(0, from) +
+        slice.replace(/`/gu, " ") +
+        unticked.slice(to);
     }
     // A web address takes a backtick glued to it, which then opens no code span:
     // `%%http://e.a\` [^3]\`%%` indexes `3`, while `%%http://e\` [^3]\`%%` (no dot),
@@ -3482,7 +3484,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       )
         unticked = unticked.slice(0, index) + " " + unticked.slice(index + 1);
     }
-    const code = [...codeSpanRanges(unticked), ...wikilinks, ...htmlComments];
+    const code = [
+      ...codeSpanRanges(unticked),
+      ...constructCode,
+      ...wikilinks,
+      ...htmlComments,
+    ];
     // A note opener a code span holds is no note: `[^2]:` / `%%\`^[\`e\`[^2]]` reads `\`^[\`` as
     // code and indexes `2` (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-17).
     const spans = codeSpanRanges(unticked);
