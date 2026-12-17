@@ -4529,7 +4529,13 @@ function stripBlockIds(tree: Root, source: string): Root {
         // Obsidian starts an indented paragraph at its line (` ^blk` is `paragraph@0:0`),
         // where micromark starts it at the content, so column 1 alone is not "unindented".
         !/[ \t]/u.test(source[pointOf(child, "start") ?? 0] ?? "") &&
-        !adjacentBlockFollows(parent.children, index, source)
+        !adjacentBlockFollows(parent.children, index, source) &&
+        // Nor with a line of spaces straight after it: `^b` / `·` and `^b` / `··` keep the
+        // paragraph, where `^b` / blank drops it (recorded, 1.15.0; the nightly `pool` sweep,
+        // 2026-12-17).
+        !/^(?:\r\n?|\n)[ \t]+(?:\r\n?|\n|$)/u.test(
+          source.slice(pointOf(child, "end") ?? source.length),
+        )
       ) {
         parent.children.splice(index, 1);
         continue;
