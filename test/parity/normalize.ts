@@ -4348,7 +4348,9 @@ function stripLabelBlockIds(tree: Root, source: string): void {
               // `[a \`[\` \[^1]` keeping `^1` (recorded, 1.15.0; the nightly sweeps, 2026-12-13).
               // An emphasis-like wrapper's `[` too: `[x *[e* ^blk] y` keeps `^blk` (recorded, 1.15.0; the
               // nightly grammar sweep, 2026-12-14).
-              `${slice.replaceAll("[", child.type === "inlineMath" ? "\u0001" : "\u0002")} `
+              // A formula's too: `[$[$^1]` keeps `^1` where `[$x$^1]` does not (recorded, 1.15.0; the
+              // nightly `structure` sweep, 2026-12-17).
+              `${slice.replaceAll("[", "\u0002")} `
             : `${slice} `;
         continue;
       }
