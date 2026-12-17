@@ -228,6 +228,39 @@ function calloutHeading(tree: Node): boolean {
 }
 
 /**
+ * Whether a heading opens a titled callout inside a footnote definition. Reading view names such a
+ * heading from a window the definition's label shifts down the note, past the heading's own line:
+ * `[^note]: >[!E] x` / `····> # abc` / blank / `z[^note]` names it `z` and `[^note]: >[!E] [` /
+ * `····> # _x_` / `[^note]` names it `[^`, while `[^n]:` over the same lines names it as written
+ * (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-17). No rule found for the shift, so the
+ * rendered heading names are set aside there; `meta.headings` still compares.
+ */
+function definitionCalloutHeading(tree: Node): boolean {
+  let found = false;
+  const walk = (node: Node, inDefinition: boolean): void => {
+    if (found) return;
+    const children = (node as { children?: Node[] }).children ?? [];
+    if (inDefinition && node.type === "callout" && hasTitleLine(node)) {
+      const body = children.filter(
+        (child) =>
+          child.type !== "calloutTitle" &&
+          child.type !== "comment" &&
+          child.type !== "html",
+      );
+      // Through quotes opening it too: `> > #### _x_` under the title is named `x_`.
+      let first: Node | undefined = body[0];
+      while (first?.type === "blockquote")
+        first = (first as { children?: Node[] }).children?.[0];
+      if (first?.type === "heading") found = true;
+    }
+    for (const child of children)
+      walk(child, inDefinition || node.type === "footnoteDefinition");
+  };
+  walk(tree, false);
+  return found;
+}
+
+/**
  * Whether every heading name that differs is Obsidian's slice of ours, cut at its start or end:
  * `$$$$y^2$$ ^blk…` named `$$y^2$$ ^blk…` under a callout in a quoted `10.` item (the nightly
  * `structure` sweep, 2026-12-11), the same defect without a line crossed.
@@ -810,6 +843,7 @@ export function compareCase(golden: GoldenCase, mathTex = false): CaseResult {
         golden.markdown.startsWith("\ufeff") ||
         slicedHeadingName(golden) ||
         taskCalloutHeading(tree) ||
+        definitionCalloutHeading(tree) ||
         ((calloutHeading(tree) || quotedHeadingInItem(tree)) &&
           headingNamesCutShort(
             golden.obsidian.projections.headings,
