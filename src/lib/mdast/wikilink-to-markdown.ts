@@ -116,8 +116,13 @@ export function wikilinkToMarkdown(
         // Inside an inline footnote its own brackets go out as placeholders, which the note's
         // bracket balancing counts but never rewrites (`balanceBrackets`).
         const inNote = state.stack.includes("inlineFootnote" as never);
-        const open = inNote ? WIKILINK_OPEN.repeat(2) : "[[";
-        const close = inNote ? WIKILINK_CLOSE.repeat(2) : "]]";
+        // And inside link text the link writer balances (`balancedLabel`), for the same reason:
+        // `[[[[]]](![[\]]]]()` lost the embed's backslash, the balancer taking `\]` for an escaped
+        // bracket (`legacy`; the nightly sharded sweep, seed 109135511).
+        const placeholders =
+          inNote || state.stack.includes("balancedLabel" as never);
+        const open = placeholders ? WIKILINK_OPEN.repeat(2) : "[[";
+        const close = placeholders ? WIKILINK_CLOSE.repeat(2) : "]]";
         // And inside a note, one ending in a backslash: the note's bracket scan steps over `\]`,
         // so `^[[[\]]]` never closed its note. `[[\·]]` links to `\` too, trailing whitespace
         // trimmed (structure seed 34013, both presets).

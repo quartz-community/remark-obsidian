@@ -1,5 +1,9 @@
 import { defaultHandlers } from "mdast-util-to-markdown";
-import { balanceBrackets } from "./inline-footnote-to-markdown.js";
+import {
+  balanceBrackets,
+  WIKILINK_CLOSE,
+  WIKILINK_OPEN,
+} from "./inline-footnote-to-markdown.js";
 import { legacyDefaults, parseLegacy8 } from "../../rp8/adapt.js";
 import { parentOf } from "./attention-to-markdown.js";
 import { withEscapedAngle } from "./opening-angle.js";
@@ -545,16 +549,28 @@ export function balanceLabel(
   }
   const exitLink = state.enter(node.type);
   const exitLabel = state.enter("label");
+  // A wikilink's own brackets go out as placeholders here, counted by the balancing but never
+  // rewritten, as inside an inline footnote (`wikilink-to-markdown.ts`).
+  const exitBalanced = state.enter("balancedLabel" as never);
   const label = state.containerPhrasing(node, {
     before: "[",
     after: "]",
     now: { line: 1, column: 1 },
     lineShift: 0,
   });
+  exitBalanced();
   exitLabel();
   exitLink();
-  if (!written.startsWith(`[${label}]`)) return written;
+  const plain = label
+    .replaceAll(WIKILINK_OPEN, "[")
+    .replaceAll(WIKILINK_CLOSE, "]");
+  if (!written.startsWith(`[${plain}]`)) return written;
   // remark-parse 8 counts the brackets inside a code span too: `[`]`](u)` is no link, and
   // `[`[[]`]]()` holds the code and `]` (mutant census seeds). Under `strict` code never gets here.
-  return `[${balanceBrackets(label, !strict)}${written.slice(label.length + 1)}`;
+  const balanced = balanceBrackets(label, !strict);
+  // Inside an inline footnote the note puts the placeholders back, after its own balancing.
+  const restored = state.stack.includes("inlineFootnote" as never)
+    ? balanced
+    : balanced.replaceAll(WIKILINK_OPEN, "[").replaceAll(WIKILINK_CLOSE, "]");
+  return `[${restored}${written.slice(plain.length + 1)}`;
 }
