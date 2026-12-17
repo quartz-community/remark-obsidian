@@ -4596,7 +4596,29 @@ function stripBlockIds(tree: Root, source: string): Root {
         // The closer may be escaped, and a collapsed or full label may follow: `[a\]^x` renders
         // `[a]`, `[\\]^x` renders `[]` and `[a b][]^x` renders `[a b][]` (recorded, 1.15.0; the nightly sweeps).
         const pair = AFTER_PAIR.exec(spelled);
-        if (pair && value.endsWith(pair[1]!)) {
+        // Not a pair whose `[` a construct holds, closing before the `]`: in `(https://e.test)^[two
+        // words]^A1` GFM's literal takes `https://e.test)^[two`, and `^A1` stays (recorded, 1.15.0;
+        // the nightly `wide` sweep, 2026-12-17).
+        // The `[` of the group straight before the caret: in `[a][b][c]^x` that is `[c]`'s, though
+        // the pattern's match starts at `[b`.
+        let opener: number | undefined;
+        if (pair !== null && start !== undefined) {
+          let at = spelled.length - pair[1]!.length - 2;
+          while (at >= 0) {
+            let slashes = 0;
+            while (spelled[at - 1 - slashes] === "\\") slashes += 1;
+            if (spelled[at] === "[" && slashes % 2 === 0) break;
+            at -= 1;
+          }
+          if (at >= 0) opener = start + at;
+        }
+        const held =
+          opener !== undefined &&
+          stop !== undefined &&
+          constructSpans(child).some(
+            ([from, to]) => from <= opener && opener < to && to < stop,
+          );
+        if (pair && !held && value.endsWith(pair[1]!)) {
           (last as ValueNode).value = value.slice(0, -pair[1]!.length);
           continue;
         }
