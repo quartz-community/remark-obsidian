@@ -522,6 +522,28 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
           )
         )
           found = true;
+        // In an item, an HTML block reaches the browser with its character references decoded, so
+        // one spelling `<` or a letter after it can open a tag that swallows the rest:
+        // `3. <!-- c -->⇥\<&#65;, x` and `3. <!-- c --> &lt;a, x` render an empty item, where the
+        // same line at the root shows the text (recorded, 1.15.0; the nightly `wide` sweep,
+        // 2026-12-17).
+        if (child.type === "html") {
+          const value = String((child as { value?: string }).value ?? "");
+          const decoded = value
+            .replace(/&lt;/giu, "<")
+            .replace(/&#(\d+);/gu, (_, code: string) =>
+              String.fromCodePoint(Number(code)),
+            )
+            .replace(/&#x([\da-f]+);/giu, (_, code: string) =>
+              String.fromCodePoint(Number.parseInt(code, 16)),
+            );
+          if (
+            decoded !== value &&
+            /<[A-Za-z][^<>]*$/u.test(decoded) &&
+            !/<[A-Za-z][^<>]*$/u.test(value)
+          )
+            found = true;
+        }
       });
     }
     const tightItem =
