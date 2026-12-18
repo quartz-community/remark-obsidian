@@ -150,6 +150,27 @@ function text(doc: string, from: number, to: number): Node8 {
   };
 }
 
+/**
+ * A text sliced from the source over lines, less what its containers take from each line after
+ * the first: remark-parse 8 records the column each such line's content starts at
+ * (`position.indent`, 1-based). An undefined `>![` / `>]` reverts to the text `![` / `]` in
+ * Obsidian, where the raw slice kept the `>` (recorded, 1.15.0; the nightly sharded sweep,
+ * 2026-12-19).
+ */
+function unprefixed(node: Node8, indent: readonly number[] | undefined): Node8 {
+  const value = String(node.value);
+  if (!indent?.length || !/[\r\n]/u.test(value)) return node;
+  let line = 0;
+  const out = value.replace(
+    /(\r\n?|\n)([^\r\n]*)/gu,
+    (_, ending: string, rest: string) => {
+      const drop = Math.max(0, (indent[line++] ?? 1) - 1);
+      return ending + rest.slice(Math.min(drop, rest.length));
+    },
+  );
+  return { ...node, value: out };
+}
+
 // No backslash is unescaped in a wikilink. Obsidian keeps one before `]` (`[[a\]b]]` links to
 // `a\]b`) and before `#` too: `[[a#b\#c]]` links to `a` under `b\#c` and displays `a > b\ > c`,
 // the display still splitting at every `#` (recorded live, 1.15.0; the nightly `wide` sweep,
@@ -531,7 +552,12 @@ function convert(
         // Undefined and not full: plain text, as the current tree has it.
         const children = type === "linkReference" ? kids() : [];
         if (children.length === 0)
-          return [text(doc, position.start.offset, position.end.offset)];
+          return [
+            unprefixed(
+              text(doc, position.start.offset, position.end.offset),
+              (node.position as { indent?: number[] }).indent,
+            ),
+          ];
         const first = children[0]!.position.start.offset;
         const last = children[children.length - 1]!.position.end.offset;
         return [
