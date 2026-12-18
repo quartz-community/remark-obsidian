@@ -3067,6 +3067,76 @@ JSON one; a "words" metric must not count node boundaries, and cannot see a loss
 (the inline-footnote line ending needed its own assertion); the Write tool turned `\u` escapes
 into literal (and invisible) characters three times in this work.
 
+**The sharded nightly loops** (2026-12-16 to -17). The nightly differential and invariant jobs, run
+back to back as 12-shard workflow runs for seven hours at a time, about 13,200 recorded documents a
+run over the grammar, `wide`, `structure` and `pool` spaces. Six loops, 287 runs, 33 of them
+failing. Every failing form was shrunk against the live app (`lshrink`, one deletion round per
+batch through the probe store) and settled with controls before anything was changed.
+
+Three were the package, each with a pin failing before, a changeset, and a full census at 0 newly
+failing in all four spaces:
+
+- **#356, #357 (`strict`, formatting):** a tag before attention holding a bare web address, with a
+  no-break space or inline HTML after the closer, came back `#a/&#x62;*<https://e.test/p>*`, the
+  tag read as `a/`. GFM's literal ends at any Unicode whitespace and at `<`, which
+  `opensAttentionBare` did not know, so it put the address in angles and the encoder spent the
+  tag's last letter. #356 made the source-spelling fallback record a one-line paragraph from its
+  first child: from the line's start it carried a task item's `- [ ]` beside a sibling written `* `
+  (two lists), and under `strict` a task paragraph starts at its box. #357 is the root fix, and
+  covers table cells and setext headings, which the paragraph fallback does not reach.
+- **#374 (`legacy`, formatting):** a wikilink or embed whose target or alias ends in `\` lost it
+  inside link text (`[[[[]]](![[\]]]]()`). `balanceBrackets` took its `\]` for an escaped bracket.
+  Link text now writes a wikilink's own brackets as the placeholders inline footnotes already used
+  (`balancedLabel`), restored after balancing unless an enclosing note restores them.
+
+The rest were the harness (projection and `compare.ts`), #345-#373: `projection-triage.test.ts`
+went from 3,066 to 3,471 recordings. By family:
+
+- **Inline notes and comments:** nested notes and note-referenced definitions render in one pass
+  (#345); an undefined `[^n]` in a note re-renders the n-th nested note after it anywhere in the
+  document (#347); a note opener emphasis, a highlight, strikethrough or a formula takes, at any
+  depth, is no note (#349, #358); so is one a code span holds (#358); a construct's backticks pair
+  nothing outside it (#365); backtick runs close on a whole run of equal length, a shorter closer
+  ending the span at its own end (#352, #358); a `[[` inside a construct closing before the `]]`
+  opens no wikilink (#369).
+- **Addresses in a comment:** an address a closed construct holds takes no label (#346); an angle
+  span holding `@` with something before it, closed and without whitespace, hides one (#350); a
+  web address takes a backtick glued to it (#351), unless it is a link destination its `)` closed
+  (#353).
+- **Block ids:** a pair holding an escaped `]` frees one (#355); a heading's is stripped with
+  whitespace after it (#360); bracket groups pair from the left, so a dropped label opener counts
+  the chain's parity (#361); a formula's `[` breaks a label as a code span's does (#367); a lone
+  id over a line of spaces keeps its paragraph (#371); a pair whose `[` a link, code or formula
+  holds frees none (#373); `[^]` opens no label (#349).
+- **Text:** a link opening a coloured highlight keeps its label's whitespace (#362); an element
+  opening a highlight's continuation line loses its own first text's leading whitespace, one level
+  deep, while plain text keeps it (#364); a `>` past a label's container markers is the label's
+  text, counted from rp8's `label` (#363); a run of unplaced texts a reference split is read off
+  its stretch of source (#370); an empty image alt's `null` is set aside in emphasis text (#348).
+- **Set aside as Obsidian's:** a heading name the cache shifts past its line's end (#359), and any
+  heading opening a callout in a footnote definition, whose shift grows with the label (#372); a
+  raw anchor after an open one, which the browser splits (#354); an item's HTML block whose
+  decoded references open a tag (#366, with #368 for out-of-range references).
+
+**Traps this cost:**
+
+- **A report prints U+00A0 as a space.** Two invariant findings passed when retyped and failed
+  only with the bytes from the log (`od -c`). Read the log's bytes before deciding a form passes.
+- **One shrink finds one cause.** Run 12's document needed four rounds, each fix exposing the next;
+  re-shrink after every fix until the original agrees.
+- **A first rule is usually too wide, and the recorded goldens say so.** Trimming every highlight
+  continuation line broke 20 recordings, exact-length backtick pairing inside a construct broke
+  one, and an after-pair guard read the pattern's first group instead of the last. Run the suite
+  before probing further.
+- **`vitest` occasionally fails dozens of tests with `default is not a function`** right after
+  source files are swapped (checking a pin against `main`). A clean re-run passes; never read it as
+  a result.
+- **`git checkout -B <branch> origin/main` resets a pushed PR branch locally.** Harmless once
+  pushed, but never push from it afterwards.
+- **A PR-triggered census holds the runners after its PR merges.** Cancel it, or the fuzz loop
+  stalls behind it; and cancel a branch's census before pushing a new commit, or its waiter merges
+  on the old result (it did not, `n=0`, but only because the cancelled run reported nothing).
+
 **Another parser's oracle corpus, triaged** (2026-11-09). `mnaoumov/obsidian-markdown-parser`
 records about 5,000 documents against the live app. Its licence is `UNLICENSED` (all rights
 reserved), so none of its documents are vendored: the 4,183 our goldens and referee lack were
