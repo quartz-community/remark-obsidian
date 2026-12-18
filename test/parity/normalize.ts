@@ -4700,11 +4700,12 @@ function stripBlockIds(tree: Root, source: string): Root {
           continue;
         // A code span holding `[` before it keeps it, closers or not: `[a \`[\` \[^1]` and
         // `[\`[\` \[^1]]` keep `^1`, `[a \`x\` \[^1]]` does not (recorded, 1.15.0; the nightly sweeps,
-        // 2026-12-13).
+        // 2026-12-13). A formula's too: `[a $[$ \[^1]` keeps it, `[a $x$ \[^1]` does not (recorded,
+        // 1.15.0; the nightly `structure` sweep, 2026-12-18).
         if (
           constructSpans(child).some(
             ([from, to, type]) =>
-              type === "inlineCode" &&
+              (type === "inlineCode" || type === "inlineMath") &&
               to <= idAt &&
               source.slice(from, to).includes("["),
           )
