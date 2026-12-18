@@ -3880,11 +3880,13 @@ const AFTER_PAIR = {
       // Nor an inline note: `^[a][x][]^x` pairs `[x][]` and strips `^x`, where an escaped `\^[a]` is
       // a plain group and `\^[a][x][]^x` keeps it (recorded, 1.15.0; the nightly `wide` sweep,
       // 2026-12-17).
-      if (text[open - 1] === "^") {
-        let slashes = 0;
-        while (text[open - 2 - slashes] === "\\") slashes += 1;
-        if (slashes % 2 === 0) break;
-      }
+      // Only one that forms: an unpaired backtick leaves `^[code\`]` text, a plain group, and
+      // `^[code\`]^blk` strips `^blk` (recorded, 1.15.0; the nightly grammar sweep, 2026-12-18).
+      if (
+        text[open - 1] === "^" &&
+        inlineNoteSpans(text).some(([from]) => from === open - 1)
+      )
+        break;
       at = text[open - 1] === "!" ? open - 1 : open;
       starts.push(at);
     }
