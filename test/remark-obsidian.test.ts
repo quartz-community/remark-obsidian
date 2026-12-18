@@ -4409,6 +4409,10 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", " ![[!\n      ^[inline]\n      &amp;.  \n    [[a#h]]]][^1]\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
+    // A `$$` formula over lines whose whitespace includes a no-break space, which `strict`'s reader
+    // counts as data: padded, it keeps its spaces (the nightly sharded sweep, seed 2246050).
+    ["strict", "2$$    \u00a0\n   $$$"],
+    ["strict", "y^2$$\n    \u00a0\n    $$https://e.test/p$$. $$y^2$\n"],
     // A space, then a no-break space, at a table cell's end: only spaces are encoded there (the
     // nightly sharded sweep, seed 23476866).
     [
