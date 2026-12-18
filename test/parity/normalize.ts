@@ -3577,6 +3577,22 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // `structure` sweep, 2026-12-14).
       if (notes.some(([from, to]) => from < match.index && match.index < to))
         continue;
+      // Nor one inside a closed link's or image's destination: `%%![alt](img-[^1].png)%%`,
+      // `%%[alt](img-[^1].png)%%` and `%%![alt](<img-[^1].png>)%%` index nothing, while a space
+      // in it, an unclosed one or a bare `(img-[^1].png)` leave `1` (recorded, 1.15.0; the nightly
+      // `pool` sweep, 2026-12-18).
+      if (
+        [...value.matchAll(/!?\[[^[\]]*\]\((?:<[^<>\n]*>|[^\s()]*)\)/gu)].some(
+          (link) => {
+            const from = link.index + link[0].indexOf("](") + 2;
+            return (
+              from <= match.index &&
+              match.index + match[0].length <= link.index + link[0].length - 1
+            );
+          },
+        )
+      )
+        continue;
       // Nor a label an emphasis-like construct crosses, opening before its `[` and closing
       // inside it: `[^a*]:` / `%%**[^a*]` reads `*[^a*` as emphasis and indexes nothing, as
       // `%%~~[^a~~]` does, where `%%**[^a]` indexes `a` (recorded, 1.15.0; the nightly `structure`
