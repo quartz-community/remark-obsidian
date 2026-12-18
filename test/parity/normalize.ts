@@ -3199,6 +3199,19 @@ function bareAddressBefore(
   if (angle && opens(angle.index)) return true;
   const address = /(?:https?:\/\/|(?=www\.))([^\s<>]*)$/iu.exec(before);
   if (!address || !opens(address.index)) return false;
+  // A bracket opened before the address and closed after it ends the address at its `]`, link
+  // or not: `%%[http://e.]^[]%%` indexes `""` and `%%[https://e.test/p]([^1]%%` indexes `1`, while
+  // `%%https://e.test/p]^[]%%` and `%%(http://e.a)^[]%%` index nothing (recorded, 1.15.0; the
+  // nightly sharded sweep, 2026-12-19).
+  if (address[1]!.includes("]")) {
+    let depth = 0;
+    for (let at = 0; at < address.index; at++) {
+      if (before[at] === "\\") at += 1;
+      else if (before[at] === "[") depth += 1;
+      else if (before[at] === "]" && depth > 0) depth -= 1;
+    }
+    if (depth > 0) return false;
+  }
   const domain = /^[^/?#]*/u.exec(address[1]!)![0];
   if (!domain.includes(".") || domain.startsWith(".")) return false;
   return !domain
