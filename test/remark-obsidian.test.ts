@@ -4409,6 +4409,13 @@ describe("census families: autolinks, tags, labels and lazy joins", () => {
     ["legacy", " ![[!\n      ^[inline]\n      &amp;.  \n    [[a#h]]]][^1]\n"],
     // Nested attention after a tag.
     ["strict", "#aa***a***\n"],
+    // A space, then a no-break space, at a table cell's end: only spaces are encoded there (the
+    // nightly sharded sweep, seed 23476866).
+    [
+      "strict",
+      "| a | b |\n| --- | --- |\n] - _under_  #a/b*https://e.test/p* \u00a0 | c |\n",
+    ],
+    ["strict", "#a/b*https://e.test/p* \u00a0\n"],
     // A dotless domain GFM still takes, and a heading with no spelling of its own but the
     // source's (the nightly sharded sweep, seed 9039699).
     ["strict", "# #/b*http://m*"],
