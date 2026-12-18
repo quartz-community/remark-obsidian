@@ -565,10 +565,13 @@ function displayAwareMathToMarkdown(
       // Not a formula of whitespace alone, which keeps its padding as a code span does: padded,
       // `$$` / `$$a$` grew a space at each end every format. Nor one ending in a bare line
       // ending: its closing pad lands at a line start, where it is indentation, so legacy's
-      // `1. a$$a` / `$$` (no block there, in a list item) grew `$$ a` every format.
+      // `1. a$$a` / `$$` (no block there, in a list item) grew `$$ a` every format. Under `strict`
+      // "whitespace" is micromark's padding, spaces and line endings: a no-break space is data,
+      // so `2$$····⍽` / `···$$$` lost a space at each end every format (the nightly sharded
+      // sweep, seed 2246050).
       if (
         fence === "$$" &&
-        value.trim() !== "" &&
+        (strict ? /[^ \t\r\n]/u.test(value) : value.trim() !== "") &&
         (/(?:\r\n?|\n)[ \t]{1,3}$/u.test(value) ||
           (/^[ \t]/u.test(value) && /[ \t]$/u.test(value)))
       ) {
