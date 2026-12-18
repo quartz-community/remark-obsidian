@@ -207396,6 +207396,393 @@
     }
    },
    "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3326": {
+   "id": "triage/nightly-2026-12/3326",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "<!-- c -->. \\<[^a]\n",
+   "obsidian": {
+    "html": ". \\&lt;[^a]",
+    "projections": {
+     "text": ". \\<[^a]",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "html",
+       "text": "<!-- c -->. \\<[^a]"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "html@0:0-0:18"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3327": {
+   "id": "triage/nightly-2026-12/3327",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "x \\<[^a] <!-- c -->\n",
+   "obsidian": {
+    "html": "",
+    "projections": {
+     "text": "",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "x \\<[^a] <!-- c -->"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:19"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3328": {
+   "id": "triage/nightly-2026-12/3328",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "x \\<[^a]\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">x &lt;a</p>",
+    "projections": {
+     "text": "x <a",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "x \\<[^a]"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:8"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3329": {
+   "id": "triage/nightly-2026-12/3329",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "| a |\n| --- |\n| <!-- c -->. \\<[^a] |\n",
+   "obsidian": {
+    "html": "<table>\n<thead>\n<tr>\n<th dir=\"ltr\">a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n\n</tr>\n</tbody>\n</table>",
+    "projections": {
+     "text": "a",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "table",
+       "text": "| a |\n| --- |\n| <!-- c -->. \\<[^a] |"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "table@0:0-2:22"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3330": {
+   "id": "triage/nightly-2026-12/3330",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "x \\<[^1] <!-- c -->\n",
+   "obsidian": {
+    "html": "",
+    "projections": {
+     "text": "",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "paragraph",
+       "text": "x \\<[^1] <!-- c -->"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "paragraph@0:0-0:19"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3331": {
+   "id": "triage/nightly-2026-12/3331",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "[^a]: d\n\nx \\<[^a] <!-- c -->\n",
+   "obsidian": {
+    "html": "<p dir=\"auto\">x &lt;<sup class=\"footnote-ref\" data-footnote-id=\"fnref-1\" id=\"fnref-1\"><a class=\"footnote-link\" href=\"#fn-1\" data-footref=\"a\" target=\"_blank\" rel=\"noopener nofollow\">[1]</a></sup> </p>\n\n\n<section class=\"footnotes\"><hr><ol>\n<li data-footnote-id=\"fn-1\" id=\"fn-1\" dir=\"auto\"><p>d<a class=\"footnote-backref footnote-link\" href=\"#fnref-1\" target=\"_blank\" rel=\"noopener nofollow\">↩︎</a></p></li>\n</ol></section>",
+    "projections": {
+     "text": "x <⟨fn⟩",
+     "math": [],
+     "links": [],
+     "tags": [],
+     "headings": [],
+     "tasks": [],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "footnoteDefinition",
+       "text": "[^a]: d"
+      },
+      {
+       "type": "paragraph",
+       "text": "x \\<[^a] <!-- c -->"
+      },
+      {
+       "type": "text",
+       "text": ""
+      },
+      {
+       "type": "element",
+       "text": ""
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "footnotes": [
+      "a"
+     ]
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [
+      "a@0:0-0:7"
+     ],
+     "footnoteRefs": [
+      "a@2:4"
+     ],
+     "headings": [],
+     "sections": [
+      "footnoteDefinition@0:0-0:7",
+      "paragraph@2:0-2:19",
+      "text@3:0-3:0",
+      "element@3:0-3:0"
+     ],
+     "links": [],
+     "embeds": [],
+     "tags": [],
+     "listItems": [],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
+  },
+  "triage/nightly-2026-12/3332": {
+   "id": "triage/nightly-2026-12/3332",
+   "layer": "fuzz",
+   "category": "fuzz",
+   "markdown": "- [x] | 日本語 | x | Beta |\n  | --: | :-- | - |\n  | ~~![ref][x]~~ [two words][], ![x][x] | <!-- c -->. \\<[^a] | ![](i.png \"t\")![alt](img.png) \\| #日本. two words |\n",
+   "obsidian": {
+    "html": "<ul class=\"contains-task-list\">\n<li class=\"task-list-item is-checked\" data-task=\"x\" dir=\"auto\">\n<input class=\"task-list-item-checkbox\" type=\"checkbox\" checked=\"\">\n<table>\n<thead>\n<tr>\n<th align=\"right\">日本語</th>\n<th align=\"left\">x</th>\n<th>Beta</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td align=\"right\"><del>![ref][x]</del> [two words][], ![x][x]</td>\n\n<td><span class=\"internal-embed is-loaded file-embed mod-empty-attachment\" src=\"i.png\">“i.png” could not be found.</span><span class=\"internal-embed is-loaded file-embed mod-empty-attachment\" src=\"img.png\" alt=\"alt\">“img.png” could not be found.</span> | <a class=\"tag\" href=\"#日本\" target=\"_blank\" rel=\"noopener nofollow\">#日本</a>. two words</td>\n</tr>\n</tbody>\n</table>\n</li>\n</ul>",
+    "projections": {
+     "text": "日本語 x Beta ![ref][x] [two words][], ![x][x] i.pngimg.png | #日本. two words",
+     "math": [],
+     "links": [
+      {
+       "path": "i.png",
+       "heading": "",
+       "embedded": true
+      },
+      {
+       "path": "img.png",
+       "heading": "",
+       "embedded": true
+      }
+     ],
+     "tags": [
+      "日本"
+     ],
+     "headings": [],
+     "tasks": [
+      {
+       "char": "x",
+       "checked": true
+      }
+     ],
+     "highlights": [],
+     "emphasis": [],
+     "sections": [
+      {
+       "type": "list",
+       "text": "- [x] | 日本語 | x | Beta |\n  | --: | :-- | - |\n  | ~~![ref][x]~~ [two words][], ![x][x] | <!-- c -->. \\<[^a] | ![](i.png \"t\")![alt](img.png) \\| #日本. two words |"
+      }
+     ]
+    },
+    "meta": {
+     "headings": [],
+     "links": [],
+     "embeds": [
+      "i.png",
+      "img.png"
+     ],
+     "tags": [
+      "日本"
+     ],
+     "footnotes": []
+    },
+    "compute": {
+     "referenceLinks": [],
+     "footnotes": [],
+     "footnoteRefs": [],
+     "headings": [],
+     "sections": [
+      "list@0:0-2:113"
+     ],
+     "links": [],
+     "embeds": [
+      "![](i.png \"t\")=>i.png|@2:64-2:78",
+      "![alt](img.png)=>img.png|alt@2:78-2:93"
+     ],
+     "tags": [
+      "#日本@2:97-2:100"
+     ],
+     "listItems": [
+      "\"x\"|parent:-1@0:0-2:113"
+     ],
+     "blocks": [],
+     "frontmatterLinks": []
+    }
+   },
+   "triage": "unreviewed"
   }
  }
 }
