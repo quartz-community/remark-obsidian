@@ -267,7 +267,10 @@ function opensAttentionBare(link: Link, text: string): boolean {
         if (/^[^\S \t\r\n]/u.test(rest)) return true;
         if (!/^[ \t\n]/u.test(rest)) return false;
         if (/^[ \t]+[\r\n]/u.test(rest)) return false;
-        return /\S/u.test(rest) || !endsBlock(last);
+        // Only spaces, tabs and line endings are encoded at a block's end: anything else after the
+        // first space keeps it raw, a no-break space included (`#a/b*https://e.test/p*` + space,
+        // U+00A0, space at a table cell's end; the nightly sharded sweep, seed 23476866).
+        return /[^ \t\r\n]/u.test(rest) || !endsBlock(last);
       }
       node = next;
       continue;
