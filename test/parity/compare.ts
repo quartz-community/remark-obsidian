@@ -455,9 +455,13 @@ function taskCalloutHeading(tree: Node): boolean {
 function unclosedRawHtml(tree: Node, source: string): boolean {
   let found = false;
   let rendersFootnotes = false;
+  /** The labels a definition defines, so a reference nothing defines can be told apart. */
+  const defined = new Set<string>();
   const notes = (node: Node): void => {
     if (node.type === "footnote" || node.type === "footnoteReference")
       rendersFootnotes = true;
+    if (node.type === "footnoteDefinition")
+      defined.add(String((node as { identifier?: string }).identifier));
     for (const child of (node as { children?: Node[] }).children ?? [])
       notes(child);
   };
@@ -624,6 +628,21 @@ function unclosedRawHtml(tree: Node, source: string): boolean {
         )
         .join("");
       if (/<<!/u.test(markup)) less = true;
+      // So does a literal `<` straight before a footnote reference nothing defines, which renders
+      // its label: `x \<[^a] <!-- c -->` and `x \<[^1] <!-- c -->` render nothing, as does a table
+      // cell `<!-- c -->. \<[^a]`, where a defined `[^a]` or no raw HTML renders the text (recorded,
+      // 1.15.0; the nightly `wide` sweep, 2026-12-18).
+      const kids = (node as { children?: Node[] }).children ?? [];
+      kids.forEach((child, index) => {
+        const before = kids[index - 1];
+        if (
+          child.type === "footnoteReference" &&
+          !defined.has(String((child as { identifier?: string }).identifier)) &&
+          before?.type === "text" &&
+          String((before as { value?: string }).value ?? "").endsWith("<")
+        )
+          less = true;
+      });
       if (html && less) found = true;
     }
     for (const child of (node as { children?: Node[] }).children ?? [])
