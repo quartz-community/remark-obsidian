@@ -3732,8 +3732,14 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
             value[opener - 2] !== "\\" &&
             notes.some(([from]) => from === opener - 1)
           )
-        )
+        ) {
+          // An empty note the label holds is indexed all the same: `%%[a][^[]]` and
+          // `%%[a][^b^[]](u)` report `""`, where `%%[a][^[x]]` reports nothing (recorded, 1.15.0;
+          // the nightly sharded sweep, 2026-12-20).
+          for (const _ of match[0].matchAll(/(?<!\\)\^\[\]/gu))
+            footnotes.push("");
           continue;
+        }
       }
       // A label holding `[` whose pair closes one bracket later, before a destination, is a link's
       // text, and an empty note in it is indexed: `%%[^[]](u)%%` reports `""` where `%%[^[]]%%`
@@ -3753,7 +3759,13 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           // (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-15).
           !formulaSpans.some(
             ([from, to]) => from <= match.index && match.index < to,
-          )
+          ) &&
+          // Nor inside a bare web address, which takes the brackets: `%%http://e.[^[]]()` reports
+          // nothing (recorded, 1.15.0; the nightly sharded sweep, 2026-12-20).
+          !bareAddressBefore(value.slice(0, match.index), [
+            ...wikilinks,
+            ...constructRanges,
+          ])
         ) {
           const text = value.slice(match.index + 1, after + 1);
           for (const _ of text.matchAll(/(?<!\\)\^\[\]/gu)) footnotes.push("");
