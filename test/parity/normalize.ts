@@ -1293,9 +1293,13 @@ function dropLabelOpeners(
       !escaped[close] &&
       closesAPair(out, escaped, close);
     ) {
-      before += 1;
       let open = close - 1;
       while (open >= 0 && (out[open] !== "[" || escaped[open])) open -= 1;
+      // A `[^` group, a footnote's or not, pairs with nothing after it, so the count stops there:
+      // `[^a b][ref][[#H]]` and `[^][ref][[#H]]` render `…[ref][#H]]`, while `[a][ref][[#H]]` pairs
+      // `[a][ref]` and keeps the wikilink (recorded, 1.15.0; the nightly sharded sweep, 2026-12-19).
+      if (open >= 0 && out[open + 1] === "^" && !escaped[open + 1]) break;
+      before += 1;
       close = open - 1;
     }
     if (before % 2 === 1) continue;
