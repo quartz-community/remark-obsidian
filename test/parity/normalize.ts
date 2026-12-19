@@ -872,8 +872,31 @@ const LINE_OPENERS = new WeakSet<Node>();
 /** Each line opener's indent past its containers' prefixes. */
 const LINE_INDENT = new WeakMap<Node, string>();
 
+/**
+ * The indent past its containers of an element other than text, a formula or a highlight that
+ * opens a continuation line, for the highlight rule that trims such an element's leading
+ * whitespace: behind an indent it keeps it, `==a` / `··[⍽](u)` / `b==` reports the no-break
+ * space where `==a` / `[⍽](u)` / `b==` does not (recorded, 1.15.0; the nightly `grammar` sweep,
+ * 2026-12-19).
+ */
+const ELEMENT_INDENT = new WeakMap<Node, string>();
+
 function indexLineOpeners(tree: Node, source: string): void {
   visitParents(tree, (node: Node, ancestors: Node[]) => {
+    if (
+      node.type !== "inlineMath" &&
+      node.type !== "text" &&
+      node.type !== "highlight" &&
+      node.type !== "break" &&
+      ancestors.some((a) => a.type === "highlight")
+    ) {
+      let at = node.position?.start?.offset;
+      if (at === undefined) return;
+      while (at > 0 && /[ \t>]/u.test(source[at - 1]!)) at -= 1;
+      if (source[at - 1] === "\n" || source[at - 1] === "\r")
+        ELEMENT_INDENT.set(node, indentPastContainers(source, at, ancestors));
+      return;
+    }
     if (
       node.type !== "inlineMath" &&
       node.type !== "text" &&
@@ -2943,7 +2966,9 @@ export function projectMdast(
           before?.type === "break" ||
           (before?.type === "text" &&
             /[\r\n]$/u.test(String((before as ValueNode).value)));
-        return opensLine && kid.type !== "text" ? trimLead(kid) : kid;
+        return opensLine && kid.type !== "text" && !ELEMENT_INDENT.get(kid)
+          ? trimLead(kid)
+          : kid;
       });
       const shown = stripColourMarker(
         split ??
