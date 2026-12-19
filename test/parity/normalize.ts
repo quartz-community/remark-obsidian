@@ -3388,7 +3388,8 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // `1`, while `` %%`[[a`[^1]`]]`%% `` opens the code span first and indexes `1` (recorded,
     // 1.15.0; the nightly `structure` sweep, 2026-12-13).
     const spansFirst = codeSpanRanges(value);
-    let wikilinks = wikilinkRanges(value).filter(
+    const allWikilinks = wikilinkRanges(value);
+    let wikilinks = allWikilinks.filter(
       ([start]) => !spansFirst.some(([from, to]) => from < start && start < to),
     );
     let unlinked = value;
@@ -3498,6 +3499,32 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           ([start, end]) => start < from && from < end && end < to,
         ),
     );
+    // A code span whose opening backtick a construct took holds no wikilink: `[^1]:` /
+    // `%%*\`*[[^1]]\`` reads `*\`*` as emphasis and `[[^1]]` as a wikilink, indexing nothing, as
+    // `%%_\`_[[^1]]\`` and `%%*\`x*[[^1]]\`` do (recorded, 1.15.0; the nightly `structure` sweep,
+    // 2026-12-19).
+    if (constructRanges.length > 0) {
+      let masked = value;
+      for (const [from, to] of constructRanges)
+        masked =
+          masked.slice(0, from) +
+          masked.slice(from, to).replace(/`/gu, " ") +
+          masked.slice(to);
+      const spansAfter = codeSpanRanges(masked);
+      const relinked = allWikilinks.filter(
+        ([start]) =>
+          !spansAfter.some(([from, to]) => from < start && start < to),
+      );
+      if (relinked.length !== wikilinks.length) {
+        wikilinks = relinked;
+        unlinked = value;
+        for (const [from, to] of wikilinks)
+          unlinked =
+            unlinked.slice(0, from) +
+            " ".repeat(to - from) +
+            unlinked.slice(to);
+      }
+    }
     // A `[[` inside a construct that closes before the `]]` opens no wikilink: `[^1]:` /
     // `%%_[[]]_ [^1]]%%` and `%%*[[a* [^1]]%%` index `1`, where `%%x [[a [^1]]%%` does not (recorded,
     // 1.15.0; the nightly `structure` sweep, 2026-12-17).
