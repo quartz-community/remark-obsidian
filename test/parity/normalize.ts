@@ -4111,8 +4111,22 @@ function hostHasIdentifier(
   return (
     freedByEscape(spelled) ||
     AFTER_DROPPED_OPENER.test(spelled) ||
-    AFTER_PAIR.test(spelled)
+    AFTER_PAIR.test(spelled) ||
+    pairFreed(host.inner, source)
   );
+}
+
+/**
+ * Whether a bracket pair frees the caret ending `kids`, read off the source from the run's first
+ * node: a pair holding a construct leaves its `]` in a text of its own, `[*a*]^x` and
+ * `[~~a~~]^x` render `[a]` (recorded, 1.15.0; the nightly sharded sweep, 2026-12-19).
+ */
+function pairFreed(kids: readonly Node[], source?: string): boolean {
+  const from = kids[0]?.position?.start?.offset;
+  const to = kids[kids.length - 1]?.position?.end?.offset;
+  if (source === undefined || from === undefined || to === undefined)
+    return false;
+  return AFTER_PAIR.test(source.slice(from, to));
 }
 
 /**
@@ -4162,6 +4176,7 @@ function trailingIdHost(
         // And one an escape frees, read off the source: `*a* \}^x` and `~~a~~ \"^A1` strip the
         // identifier from the tail (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-12).
         freedInSource(last, source) ||
+        pairFreed(kids, source) ||
         !before ||
         !ID_WRAPPERS.has(before.type)
       ) {
