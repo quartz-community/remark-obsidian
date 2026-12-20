@@ -1,0 +1,54 @@
+name: Weekly fuzz report
+
+# `fuzz.yml` runs every ten minutes and reports nothing itself. Once a week this gathers the
+# failing runs' artifacts, groups their minimal forms by cause, and comments once on the rolling
+# issue labelled `fuzz`, opening one if none is open. A week with no failure comments nothing; the
+# job summary still says how many runs there were.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days back to gather"
+        required: false
+        default: "7"
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gather the week's runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DAYS: ${{ inputs.days || '7' }}
+        run: |
+          since=$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
+          gh run list -R "$REPO" --workflow fuzz.yml --created ">=$since" --limit 3000 \
+            --json databaseId,conclusion,event,createdAt,url > runs.json
+          mkdir -p reports
+          for id in $(jq -r '.[] | select(.conclusion == "failure") | .databaseId' runs.json); do
+            # A run that failed before uploading has no artifact; the report lists it apart.
+            gh run download "$id" -R "$REPO" -D "reports/$id" 2>/dev/null || true
+          done
+          python3 .github/scripts/fuzz-weekly.py runs.json reports "$since" > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(jq '[.[] | select(.conclusion == "failure")] | length' runs.json)" -eq 0 ]; then
+            exit 0
+          fi
+          number=$(gh issue list -R "$REPO" --label fuzz --state open --json number -q '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" -R "$REPO" --body-file report.md
+          else
+            gh issue create -R "$REPO" --title "Differential fuzz: disagreements with Obsidian" \
+              --label fuzz --body-file report.md
+          fi

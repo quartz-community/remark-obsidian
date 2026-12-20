@@ -11,8 +11,11 @@ name: Differential fuzz
 # anything — it reports seeds.
 
 on:
+  # Every ten minutes, twelve shards: a run takes a median 7.2 minutes (90th percentile 7.7,
+  # measured over 60 runs in December 2026), so they rarely overlap. Failing runs are not reported
+  # one by one; `fuzz-weekly.yml` gathers a week of them into one comment on the rolling issue.
   schedule:
-    - cron: "0 4 * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       from:
@@ -29,13 +32,19 @@ on:
 
 permissions:
   contents: read
-  issues: write
+
+# A run that outlasts its ten minutes queues the next scheduled one rather than running beside it
+# (GitHub keeps one pending run per group and drops older pending ones). Dispatched runs have a
+# group of their own, so a hand-started sweep never waits on the schedule.
+concurrency:
+  group: fuzz-${{ github.event_name }}
+  cancel-in-progress: false
 
 jobs:
   # One base per run, and one shard per million seeds above it, so every shard explores its own
-  # ground and a run is reproducible from its base alone. Twelve shards when dispatched, one for
-  # the nightly schedule. `max-parallel` leaves room in the organisation's 20 concurrent jobs for
-  # pull request CI and the census.
+  # ground and a run is reproducible from its base alone. Twelve shards by default, scheduled or
+  # dispatched. `max-parallel` leaves room in the organisation's 20 concurrent jobs for pull
+  # request CI and the census.
   plan:
     runs-on: ubuntu-latest
     outputs:
@@ -46,7 +55,7 @@ jobs:
         run: |
           BASE="${{ inputs.from }}"
           if [ -z "$BASE" ]; then BASE=$(( (RANDOM << 15 | RANDOM) % 100000000 )); fi
-          N="${{ inputs.shards || '1' }}"
+          N="${{ inputs.shards || '12' }}"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           echo "shards=$(seq 0 $((N - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
           echo "Base $BASE, $N shard(s)" >> "$GITHUB_STEP_SUMMARY"
@@ -179,6 +188,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fuzz-${{ steps.range.outputs.from }}
+          # The weekly report reads them; two weeks leaves a missed week room to rerun.
+          retention-days: 14
           path: |
             fuzz-report.txt
             wide-report.txt
@@ -188,76 +199,3 @@ jobs:
       - name: Fail the run when anything disagreed
         if: steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0' || steps.wide.outputs.status != '0'
         run: exit 1
-
-  # One comment for the whole run, from every failing shard's reports, on the rolling issue. The
-  # shards cannot each comment: two finding no open issue at once would open two.
-  report:
-    needs: [plan, fuzz]
-    if: always() && needs.fuzz.result == 'failure' && github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: fuzz-*
-          path: reports
-
-      - name: Open an issue naming the seeds
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('node:fs');
-            const path = require('node:path');
-            const files = ['invariant-report.txt', 'charclass-report.txt', 'fuzz-report.txt', 'wide-report.txt'];
-            const report = fs.readdirSync('reports').sort().map((dir) => {
-              const from = dir.replace(/^fuzz-/, '');
-              const parts = files
-                .map((file) => path.join('reports', dir, file))
-                .filter((file) => fs.existsSync(file))
-                .map((file) => fs.readFileSync(file, 'utf8'));
-              return [`## Shard from ${from}`, '', ...parts].join('\n');
-            }).join('\n\n').slice(0, 55000);
-            // One rolling issue, not one a night: each run comments on the open one.
-            const open = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'fuzz',
-            });
-            const body = [
-                'A fuzz sweep broke an invariant or disagreed with Obsidian (invariants, then character classes, then the differential sweep over the grammar and the wider seed spaces).',
-                '',
-                'Generation is deterministic, so every seed below reproduces exactly from its shard\'s first seed:',
-                '',
-                '```bash',
-                'npx tsx --conditions=development test/parity/fuzz/sweep.ts <from> ${{ inputs.count || '500' }}',
-                '# and, for the wider spaces:',
-                '# ... sweep.ts <from> 200 --generator wide|structure|pool',
-                '```',
-                '',
-                'Each form below is already minimal and can be pasted straight',
-                'into `SEEDS` in `test/parity/corpus.ts`, where it is recorded and',
-                'triaged like any other case.',
-                '',
-                '<details><summary>Report</summary>',
-                '',
-                '```',
-                report,
-                '```',
-                '</details>',
-              ].join('\n');
-            if (open.data.length > 0) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: open.data[0].number,
-                body,
-              });
-            } else {
-              await github.rest.issues.create({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                title: 'Differential fuzz: disagreements with Obsidian',
-                body,
-                labels: ['fuzz'],
-              });
-            }
