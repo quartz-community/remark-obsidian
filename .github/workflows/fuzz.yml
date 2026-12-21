@@ -14,8 +14,10 @@ on:
   # Every ten minutes, twelve shards: a run takes a median 7.2 minutes (90th percentile 7.7,
   # measured over 60 runs in December 2026), so they rarely overlap. Failing runs are not reported
   # one by one; `fuzz-weekly.yml` gathers a week of them into one comment on the rolling issue.
+  # Off the hour: GitHub delays scheduled runs at the start of each hour, its busiest time, and
+  # drops some under load. `*/10` started 6 runs in its first 36 hours, not about 216.
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "3-59/10 * * * *"
   workflow_dispatch:
     inputs:
       from:
