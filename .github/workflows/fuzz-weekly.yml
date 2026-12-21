@@ -1,6 +1,6 @@
 name: Weekly fuzz report
 
-# `fuzz.yml` runs every ten minutes and reports nothing itself. Once a week this gathers the
+# `fuzz.yml` runs about 36 times a day and reports nothing itself. Once a week this gathers the
 # failing runs' artifacts, groups their minimal forms by cause, and comments once on the rolling
 # issue labelled `fuzz`, opening one if none is open. A week with no failure comments nothing; the
 # job summary still says how many runs there were.
