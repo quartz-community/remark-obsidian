@@ -11,13 +11,20 @@ name: Differential fuzz
 # anything — it reports seeds.
 
 on:
-  # Every ten minutes, twelve shards: a run takes a median 7.2 minutes (90th percentile 7.7,
-  # measured over 60 runs in December 2026), so they rarely overlap. Failing runs are not reported
-  # one by one; `fuzz-weekly.yml` gathers a week of them into one comment on the rolling issue.
-  # Off the hour: GitHub delays scheduled runs at the start of each hour, its busiest time, and
-  # drops some under load. `*/10` started 6 runs in its first 36 hours, not about 216.
+  # Every four hours, a chain of six runs: the scheduled run dispatches the next when it ends, and
+  # that one the next, five times (the `chain` job below). A run takes a median 7.2 minutes (90th
+  # percentile 7.7, measured over 60 runs in December 2026), so a chain ends within the hour.
+  # Failing runs are not reported one by one; `fuzz-weekly.yml` gathers a week of them into one
+  # comment on the rolling issue.
+  #
+  # Why a chain: GitHub delays and drops scheduled runs under load, frequent ones first. `*/10`
+  # started 6 runs in its first 36 hours, and `3-59/10` none in its first three. A dispatch is not
+  # dropped. Off the hour, since the start of each hour is GitHub's busiest time.
+  #
+  # Off switch: set the repository variable `FUZZ_CHAIN` to `off` (the scheduled run still runs,
+  # alone), or cancel a run, which ends its chain.
   schedule:
-    - cron: "3-59/10 * * * *"
+    - cron: "17 */4 * * *"
   workflow_dispatch:
     inputs:
       from:
@@ -31,15 +38,19 @@ on:
         description: "How many shards sweep at once, each from its own base (base + shard x 1,000,000)"
         required: false
         default: "12"
+      chain:
+        description: "How many more runs to dispatch after this one (0-5); empty for a single run"
+        required: false
 
 permissions:
   contents: read
 
-# A run that outlasts its ten minutes queues the next scheduled one rather than running beside it
-# (GitHub keeps one pending run per group and drops older pending ones). Dispatched runs have a
-# group of their own, so a hand-started sweep never waits on the schedule.
+# Scheduled and chained runs share a group, so they never run side by side: a run queues behind
+# the one before it. GitHub keeps one pending run per group and cancels an older pending one, so
+# where a schedule meets a chain one of the two goes, and the other carries the chain on. A sweep
+# started by hand (no `chain`) has a group of its own and never waits on them.
 concurrency:
-  group: fuzz-${{ github.event_name }}
+  group: fuzz-${{ (github.event_name == 'schedule' || inputs.chain != '') && 'chain' || 'dispatch' }}
   cancel-in-progress: false
 
 jobs:
@@ -52,6 +63,7 @@ jobs:
     outputs:
       base: ${{ steps.plan.outputs.base }}
       shards: ${{ steps.plan.outputs.shards }}
+      chain: ${{ steps.plan.outputs.chain }}
     steps:
       - id: plan
         run: |
@@ -60,7 +72,12 @@ jobs:
           N="${{ inputs.shards || '12' }}"
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           echo "shards=$(seq 0 $((N - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
-          echo "Base $BASE, $N shard(s)" >> "$GITHUB_STEP_SUMMARY"
+          # A scheduled run starts a chain of five more; a dispatched one carries on its own count,
+          # held to 0-5 so no input can start an unbounded chain.
+          if [ "${{ github.event_name }}" = schedule ]; then CHAIN=5; else CHAIN="${{ inputs.chain }}"; fi
+          case "$CHAIN" in [0-5]) ;; *) CHAIN=0 ;; esac
+          echo "chain=$CHAIN" >> "$GITHUB_OUTPUT"
+          echo "Base $BASE, $N shard(s), $CHAIN more run(s) to chain" >> "$GITHUB_STEP_SUMMARY"
 
   fuzz:
     needs: plan
@@ -201,3 +218,22 @@ jobs:
       - name: Fail the run when anything disagreed
         if: steps.check.outputs.status != '0' || steps.invariants.outputs.status != '0' || steps.charclass.outputs.status != '0' || steps.wide.outputs.status != '0'
         run: exit 1
+
+  # Dispatches the next run of the chain once this one's shards are done, whatever they found. Not
+  # when the run was cancelled, and not with the repository variable `FUZZ_CHAIN` set to `off`. A
+  # dispatch from `GITHUB_TOKEN` starts a run (workflow_dispatch is exempt from the rule that its
+  # events start none), and needs `actions: write`, given to this job alone.
+  chain:
+    needs: [plan, fuzz]
+    if: ${{ !cancelled() && needs.plan.outputs.chain != '0' && vars.FUZZ_CHAIN != 'off' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT: ${{ needs.plan.outputs.chain }}
+        run: |
+          gh workflow run fuzz.yml -R "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+            -f chain=$((NEXT - 1))
+          echo "Dispatched the next run, $((NEXT - 1)) more after it" >> "$GITHUB_STEP_SUMMARY"
