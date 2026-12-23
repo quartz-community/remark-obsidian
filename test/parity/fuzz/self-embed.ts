@@ -8,8 +8,13 @@
  * recursion changes the answer only where the note renders something inside itself, so a
  * self-embedding document is compared as written first; 41 of 45 sampled agreed (2026-12-12),
  * where the sweep used to skip them all, about a fifth of `structure`'s seeds.
+ *
+ * Within one line, from the last `![[` before the `]]`: `![[#` / `\` / `![[#tag]]` embeds only
+ * `#tag`, and matched from the first opener the second stayed a self-embed after renaming (the
+ * fuzz chain, 2026-12-22).
  */
-export const SELF_EMBED = /!\[\[\s*(?:#[^\]]*)?\]\]|!\[[^\]]*\]\(\s*<?#/u;
+export const SELF_EMBED =
+  /!\[\[[ \t]*(?:#[^\][\r\n]*)?\]\]|!\[[^\]]*\]\(\s*<?#/u;
 
 /** A note the test vault does not hold, so an embed of it renders nothing. */
 const MISSING = "fuzz-missing-note";
