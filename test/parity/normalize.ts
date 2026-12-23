@@ -257,6 +257,9 @@ function textOf(
       // Renders nothing, and it carries its parsed body as children.
       case "comment":
         return;
+      case "html":
+        out += rawHtmlText((child as ValueNode).value);
+        return;
       // Same rule as `mdastText`: a reference nothing defines is shown by
       // Obsidian as its bare label, and the DOM side reads that text too.
       case "footnoteReference": {
@@ -1427,6 +1430,31 @@ function isRealComment(raw: string): boolean {
 const TAG_START = /[a-zA-Z/!?]/;
 
 /**
+ * What a raw HTML node shows as text, as the browser reads it: a raw-text element, a comment and
+ * a bogus comment nothing, a tag nothing, the rest decoded. Shared by block text and by the
+ * phrasing walkers, where an inline `<![CDATA[ b > c ]]>` inside a highlight shows ` c ]]>`
+ * (recorded, 1.15.0; the fuzz chain, 2026-12-22).
+ */
+function rawHtmlText(raw: string): string {
+  const shown = raw
+    .replace(/<(script|style|textarea|title)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, " ")
+    // A comment renders nothing, and an unclosed one swallows the rest
+    // of the note. Tag-stripping alone leaves its body behind, because
+    // `<!--` has no `>` for that pattern to match.
+    // It adds no word boundary, inline or in a block: `words<!-- c -->, x` reads `words, x`
+    // (recorded, 1.15.0; the `wide` differential trial, 2026-12-11), and `<a>··` /
+    // `·^blk<!-- h -->~` reads `^blk~` (the probe sweep, 2026-12-12).
+    // A bogus comment first, as the browser reads in order: `<![CDATA[` ends at the first `>`,
+    // which may be a later comment's (`<![CDATA[` / `<!-- c --> |` shows `|`; recorded,
+    // 1.15.0; the nightly `wide` sweep, 2026-12-11).
+    .replace(/<!\[CDATA\[[^>]*>/g, "")
+    // `<!-->` and `<!--->` close where they open, as HTML5 reads them: `>><!-->>More %%`
+    // shows `>More %%` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
+    .replace(/<!--(?:-?>|[\s\S]*?(?:-->|$))/g, "");
+  return decodeHtml(stripTags(shown));
+}
+
+/**
  * Tags removed as an HTML tokenizer removes them, leaving only the visible text.
  *
  * Two rules a `<[^>]*>` pattern cannot express:
@@ -1885,24 +1913,7 @@ export function mdastText(
         // and friends out of reading view, so their content is not in the
         // rendered text at all, and stripping only the tags would surface a
         // body no renderer shows.
-        const raw = (node as ValueNode).value
-          .replace(
-            /<(script|style|textarea|title)\b[\s\S]*?(?:<\/\1\s*>|$)/gi,
-            " ",
-          )
-          // A comment renders nothing, and an unclosed one swallows the rest
-          // of the note. Tag-stripping alone leaves its body behind, because
-          // `<!--` has no `>` for that pattern to match.
-          // It adds no word boundary, inline or in a block: `words<!-- c -->, x` reads `words, x`
-          // (recorded, 1.15.0; the `wide` differential trial, 2026-12-11), and `<a>··` /
-          // `·^blk<!-- h -->~` reads `^blk~` (the probe sweep, 2026-12-12).
-          // A bogus comment first, as the browser reads in order: `<![CDATA[` ends at the first `>`,
-          // which may be a later comment's (`<![CDATA[` / `<!-- c --> |` shows `|`; recorded,
-          // 1.15.0; the nightly `wide` sweep, 2026-12-11).
-          .replace(/<!\[CDATA\[[^>]*>/g, "")
-          // `<!-->` and `<!--->` close where they open, as HTML5 reads them: `>><!-->>More %%`
-          // shows `>More %%` (recorded, 1.15.0; the nightly `wide` sweep, 2026-12-14).
-          .replace(/<!--(?:-?>|[\s\S]*?(?:-->|$))/g, "");
+        const raw = (node as ValueNode).value;
         // A tag contributes nothing to `textContent`, so it is removed rather
         // than separated: `a<br>b` reads `ab`. Replacing one with a space
         // invented a word boundary the DOM has no equivalent for.
@@ -1915,7 +1926,7 @@ export function mdastText(
         // agrees, so the drop is downstream by construction.
         // Decoded as the browser decodes, a numeric reference without its `;` too: `<br>` / `&#1x`
         // shows U+0001 then `x` (recorded, 1.15.0; the probe sweep, 2026-12-12).
-        parts.push(`${decodeHtml(stripTags(raw))}${phrasing ? "" : " "}`);
+        parts.push(`${rawHtmlText(raw)}${phrasing ? "" : " "}`);
         return;
       }
       // A reference whose label nothing defines renders as its own source, brackets
@@ -3812,6 +3823,18 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // `%%<mailto:a[^1]>%%` index `1` (recorded, 1.15.0; the nightly `pool` sweep, 2026-12-16).
       if (
         /<[^\s<>@]+@[^\s<>]*$/u.test(value.slice(0, match.index)) &&
+        /^[^\s<>]*>/u.test(value.slice(match.index))
+      )
+        continue;
+      // So does one remark-parse 8 reads as an autolink, any scheme before its first `://`:
+      // `%%<a://b[^1]>%%`, `%%<x://[^1]>%%` and `%%<1+.://y[^1]>%%` index nothing, while an
+      // unclosed `%%<a://b[^1]%%`, `%%<a:/b[^1]>%%`, `%%<ab:/b[^1]>%%` and whitespace inside
+      // (`%%<a b://c[^1]>%%`, `%%<a://[^1]] >%%`) index `1` (recorded, 1.15.0; the fuzz chain,
+      // 2026-12-23).
+      if (
+        /<(?:[^\s<>@:]|:(?!\/))+:\/\/[^\s<>]*$/u.test(
+          value.slice(0, match.index),
+        ) &&
         /^[^\s<>]*>/u.test(value.slice(match.index))
       )
         continue;

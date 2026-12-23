@@ -17,6 +17,14 @@ describe("the sweep's rewrites", () => {
     expect(SELF_EMBED.test(written)).toBe(false);
   });
 
+  it("takes a self-embed from the last opener on its line", () => {
+    // The fuzz chain, 2026-12-22: matched across lines from the first `![[`, the real self-embed
+    // `![[#tag]]` kept its recursion after renaming.
+    const written = nameAnotherNote(" ![[#\n\\\n![[#tag]]\n ![[.#t\n");
+    expect(written).toBe(" ![[#\n\\\n![[fuzz-missing-note#tag]]\n ![[.#t\n");
+    expect(SELF_EMBED.test(written)).toBe(false);
+  });
+
   it("reads a lone surrogate as U+FFFD and keeps a pair", () => {
     expect(asNoteFile("a\uD83D b\uDE00 c😀")).toBe("a� b� c😀");
   });
