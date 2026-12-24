@@ -98,9 +98,45 @@ const DIVERGING: Record<Axis, readonly string[]> = {
   // callout on the left of an adjacent pair counts as a quote. Attributed by removal rather
   // than guessed -- `absorbPass`'s guard admits a quote-ish follower only after a LIST, so
   // reading the likely-looking pass would have patched the wrong one.
-  lazy: [],
+  //
+  // Since Obsidian 1.16.2 the cache indexes the lazy line's undefined `[^1]` (1.15 dropped every
+  // reference nothing defined, so these cells compared nothing), and under a callout title it
+  // places it one or two columns late: the P2 cache misplacement, our column the character's. Each
+  // differs from ours in that column alone (checked over all 28).
+  lazy: [
+    "bullet [ callout ] bare",
+    "bullet [ callout ] bare mid",
+    "bullet [ callout ] tab",
+    "bullet [ callout ] tab mid",
+    "bullet [ callout ] tab2sp",
+    "bullet [ callout ] tab2sp mid",
+    "callout [ callout ] 1sp",
+    "callout [ callout ] 1sp mid",
+    "callout [ callout ] 2sp",
+    "callout [ callout ] 2sp mid",
+    "callout [ callout ] 3sp",
+    "callout [ callout ] 3sp mid",
+    "callout [ callout ] bare",
+    "callout [ callout ] bare mid",
+    "ordered [ callout ] bare",
+    "ordered [ callout ] bare mid",
+    "ordered [ callout ] tab",
+    "ordered [ callout ] tab mid",
+    "ordered [ callout ] tab2sp",
+    "ordered [ callout ] tab2sp mid",
+    "quote [ callout ] 1sp",
+    "quote [ callout ] 1sp mid",
+    "quote [ callout ] 2sp",
+    "quote [ callout ] 2sp mid",
+    "quote [ callout ] 3sp",
+    "quote [ callout ] 3sp mid",
+    "quote [ callout ] bare",
+    "quote [ callout ] bare mid",
+  ],
   "inline-block": [
     "comment [ embed ]",
+    // The P1 offset defect on a reference now indexed undefined (1.16.2), two columns early.
+    "comment [ footref ]",
     "comment [ inlinefn ]",
     "comment [ tag ]",
     "comment [ wikilink ]",

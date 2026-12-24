@@ -175,15 +175,18 @@ function calloutTitles(tables: any): void {
   tables.blockMethods.unshift("calloutTitle");
 }
 
+// A `|` after leading whitespace opens a piped row: `·| a |` / `| --- |` is a table, and so is a
+// row indented four columns or by a tab under one (`| a |` / `| --- |` / `····| c |`), whose
+// whitespace stock rp8 eats with the row's first `|` (Obsidian 1.16.2; 1.15 read a leading space
+// as a pipeless row whose `|` ended an empty first cell, and no table where the styles differed).
 function startsWithPipe(line: string): boolean {
-  return line.startsWith("|");
+  return /^[ \t]*\|/u.test(line);
 }
 
+// A piped row needs a `|` past the line's first character: `| c |` and `··| c` are rows, a flush
+// `| c` is not (Obsidian 1.16.2).
 function isTableRow(line: string, piped: boolean): boolean {
-  if (piped)
-    return (
-      startsWithPipe(line) && line.indexOf("|", line.indexOf("|") + 1) !== -1
-    );
+  if (piped) return startsWithPipe(line) && line.indexOf("|", 1) !== -1;
   return !startsWithPipe(line) && line.includes("|");
 }
 
@@ -214,35 +217,8 @@ function tablePipeStyles(tables: any): void {
   ) {
     const end = tableEnd(value);
     if (end === -1) return undefined;
-    const table = stockTable.call(this, eat, value.slice(0, end), silent);
-    if (table && typeof table === "object" && !startsWithPipe(value)) {
-      leadingIndentCells(table as Node8, value.slice(0, end));
-    }
-    return table;
+    return stockTable.call(this, eat, value.slice(0, end), silent);
   } as Tokenizer;
-}
-
-/**
- * A table whose rows open with whitespace and then a `|` is a pipeless table to Obsidian (C1),
- * and in one the first `|` opens no row: it ends an empty first cell, so every cell moves one
- * column right and the last drops past the delimiter row's count. Recorded on 1.15.0:
- * `···| a |` / `···| - |` renders one empty header cell, `···| a | b |` / `···| - | - |` an
- * empty one and `a`, and a body row `··| c |` an empty data cell. Stock rp8 eats the whitespace
- * and the `|` as the row's preamble, which reads `a`.
- */
-function leadingIndentCells(table: Node8, source: string): void {
-  const lines = source.split("\n");
-  lines.splice(1, 1);
-  for (const [index, row] of (table.children ?? []).entries()) {
-    const pipe = /^[ \t]+\|/u.exec(lines[index] ?? "");
-    if (!pipe) continue;
-    const at = along(row.position.start, pipe[0].length - 1);
-    row.children?.unshift({
-      type: "tableCell",
-      children: [],
-      position: { start: at, end: { ...at } },
-    });
-  }
 }
 
 // U+2028 and U+2029 end a wikilink as a line ending does: Obsidian reads `[[a\u2028b]]` as no
@@ -269,7 +245,11 @@ function wikilinks(tables: any): void {
   );
 }
 
-const Frontmatter = /^---\n(?:[^\n]*\n)*?---/;
+// The closing fence is a line of `---` and nothing but spaces or tabs after it, which the block
+// takes: `---` / `a: 1` / `---··` reports `yaml` through the spaces. A `---x`, `----` or
+// `--- | ---` line is more frontmatter, and with no closer there is none (Obsidian 1.16.2;
+// 1.15 closed on any line opening with `---` and read the rest of it as Markdown).
+const Frontmatter = /^---\n(?:[^\n]*\n)*?---[ \t]*(?=\n|$)/;
 
 /** Frontmatter (D2). */
 function frontmatter(tables: any): void {
@@ -283,15 +263,7 @@ function frontmatter(tables: any): void {
     const match = Frontmatter.exec(value);
     if (!match) return undefined;
     if (silent === true) return true;
-    const yaml = eat(match[0])({ type: "yaml", value: match[0] });
-    if (
-      value.slice(match[0].length, lineEnd(value, match[0].length)).trim() !==
-      ""
-    ) {
-      const line = yaml.position.end.line;
-      this.offset[line] = (this.offset[line] ?? 0) + "---".length;
-    }
-    return yaml;
+    return eat(match[0])({ type: "yaml", value: match[0] });
   } as Tokenizer;
   tables.blockMethods.unshift("frontmatter");
 }

@@ -260,23 +260,13 @@ function textOf(
       case "html":
         out += rawHtmlText((child as ValueNode).value);
         return;
-      // Same rule as `mdastText`: a reference nothing defines is shown by
-      // Obsidian as its bare label, and the DOM side reads that text too.
-      case "footnoteReference": {
-        const id = String(
-          (child as unknown as { identifier: string }).identifier,
-        );
-        // A defined one renders a marker, which reads `⟨fn⟩` as an inline note's does:
-        // `==[^1]==` over `[^1]: x` reports the highlight `⟨fn⟩` (recorded, 1.15.0; the
-        // differential fuzz, 2026-12-05).
-        // Opening a line its leading whitespace goes, a no-break space too: `==a` / `[^⍽] b==`
-        // reports `a\n b` where `==a [^⍽]==` reports `a ⍽` (recorded, 1.15.0; the nightly
-        // `pool` sweep, 2026-12-14).
-        if (defined && !defined.has(id))
-          out += out.endsWith("\n") ? id.replace(/^\s+/u, "") : id;
-        else if (defined) out += "\u27e8fn\u27e9";
+      // A reference renders a marker, which reads `⟨fn⟩` as an inline note's does: `==[^1]==` over
+      // `[^1]: x` reports the highlight `⟨fn⟩` (recorded, 1.15.0; the differential fuzz,
+      // 2026-12-05). Since 1.16 an undefined one does too, labelled with its name and linking
+      // nowhere (recorded, 1.16.2), where 1.15 showed the bare label.
+      case "footnoteReference":
+        if (defined) out += "\u27e8fn\u27e9";
         return;
-      }
       // An inline note renders as a marker here too, so its body is not part of
       // the surrounding construct: `# ==^[inline]==` reports the highlight as
       // `⟨fn⟩`, where walking the children reported `inline`. Without this case the
@@ -343,6 +333,27 @@ const PHRASING_HOSTS = new Set([
 /** An inline link's destination, as the comment scan reads one straight after a label. */
 const LINK_DESTINATION =
   /^\((?:<[^<>\n]*>|[^\s()]*)(?:\s+(?:"[^"]*"|'[^']*'))?\)/u;
+
+/**
+ * Whether the `[` at `open` is closed by the `]` at `close`, brackets paired as link text pairs
+ * them: a backslash escapes the character after it.
+ */
+function closesAt(value: string, open: number, close: number): boolean {
+  let depth = 0;
+  for (let at = open; at <= close; at++) {
+    const char = value[at];
+    if (char === "\\") {
+      at++;
+      continue;
+    }
+    if (char === "[") depth++;
+    else if (char === "]") {
+      depth--;
+      if (depth === 0) return at === close;
+    }
+  }
+  return false;
+}
 
 /** Past every offset in a note: where what an inline note's body references is numbered. */
 const NOTE_BODY_RANK = 1e12;
@@ -2077,15 +2088,10 @@ export function mdastText(
       // placeholder on both sides compares "a reference is here" without
       // comparing renderer styling, the same way math is handled.
       //
-      // Unless nothing defines it: Obsidian consumes the delimiters anyway and
-      // shows the bare label, so `see [^x]` reads `see x` with no marker. The
-      // node still carries the reference -- dropping it is the renderer's doing,
-      // not the parser's -- so the drop belongs here, in the projection.
+      // Defined or not: since 1.16 an undefined one renders a marker labelled with its name
+      // (recorded, 1.16.2), where 1.15 showed the bare label.
       case "footnoteReference": {
-        const id = String(
-          (node as unknown as { identifier: string }).identifier,
-        );
-        parts.push(defined && !defined.has(id) ? id : "\u27e8fn\u27e9");
+        parts.push("\u27e8fn\u27e9");
         // Still an element, whitespace label or not, which stands between display math and a
         // later line ending: `a $$y$$` / `[^⍽]` / `1]` reads `a ⟨math⟩ 1]` (recorded, 1.15.0; the
         // nightly `structure` sweep, 2026-12-13).
@@ -2388,10 +2394,8 @@ function anchorSplits(
   // 2026-12-11).
   const isMarker = (node: Node): boolean =>
     node.type === "footnote" ||
-    (node.type === "footnoteReference" &&
-      defined.has(
-        String((node as unknown as { identifier: string }).identifier),
-      ));
+    // Any reference since 1.16, which renders an undefined one as a `sup` too (recorded, 1.16.2).
+    node.type === "footnoteReference";
   const isAnchor = (node: Node): boolean =>
     (node.type === "wikilink" && !(node as WikilinkNode).embedded) ||
     node.type === "tag" ||
@@ -3385,7 +3389,8 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
   visit(tree, (node: Node) => {
     if (node.type === "footnoteReference") {
       const id = String((node as unknown as { identifier: string }).identifier);
-      if (defined.has(id)) footnotes.push(id);
+      // Defined or not since 1.16 (recorded, 1.16.2).
+      footnotes.push(id);
       return;
     }
     // `footnote` is the inline form. Nothing inside one is indexed, so the
@@ -3649,6 +3654,8 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // `1` then `""` (recorded, 1.15.0; the differential fuzz, 2026-11-07).
     // A label may hold `[`, so `[^^[]` is one label (`^[`), not a `^[]` inside one (recorded,
     // 1.15.0; the nightly `structure` sweep, 2026-12-11).
+    /** Labels an emphasis-like construct crosses, whose marker therefore closed it. */
+    const crossed = new Set<number>();
     for (const match of value.matchAll(/\[\^([^\]\s]+)\]|\^\[\]/gu)) {
       // Nothing inside an inline note is indexed, in a comment as outside one:
       // `%%^[b [^1]]%%` and `%%^[a \] [^1]]%%` report no `1`, `%%^[a] [^1]%%` and an unclosed
@@ -3685,8 +3692,10 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
             match.index < to &&
             to < match.index + match[0].length,
         )
-      )
+      ) {
+        crossed.add(match.index);
         continue;
+      }
       // Nor inside a code span or a closed wikilink: `%%`[^1]`%%`, `%%[[[^1]]]%%` and
       // `%%[[a [^1] b]]%%` report nothing, while an unpaired backtick or an unclosed `[[`
       // changes nothing (recorded, 1.15.0; the `structure` differential trial, 2026-12-11).
@@ -3765,6 +3774,10 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           (match[1].includes("[") ||
             value.slice(0, match.index).includes("[")) &&
           value[after] === "]" &&
+          // A label holding `[` makes link text only where its brackets pair, escapes honoured as
+          // link text honours them: `%%[^[\]](u)%%` indexes `[\`, its `\]` closing nothing (recorded,
+          // 1.16.2, which indexes undefined references; the same text outside a comment too).
+          (!match[1].includes("[") || closesAt(value, match.index, after)) &&
           LINK_DESTINATION.test(value.slice(after + 1)) &&
           // Not inside a formula, which shows none of it: `%%` / `$[^[]](u)$](` reports nothing
           // (recorded, 1.15.0; the nightly `structure` sweep, 2026-12-15).
@@ -3858,9 +3871,14 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         // An earlier label's marker is that reference's, opening nothing: two lines each holding
         // `[text][[^ch2*]]` index `ch2*` twice (recorded, 1.15.0; the nightly `pool` sweep,
         // 2026-12-13).
+        // Not one an emphasis took, whose marker closed it: `%%` / `x*y` / `z [^a*] w` / blank /
+        // `[^a*]: d` indexes the second `a*`, the first having closed `*y` (recorded, 1.16.2,
+        // which indexes undefined references).
         const before = value
           .slice(paragraphStart, match.index)
-          .replace(/(?<!\\)\[\^[^\]\s]+\]/gu, "");
+          .replace(/(?<!\\)\[\^[^\]\s]+\]/gu, (label, at: number) =>
+            crossed.has(paragraphStart + at) ? label : "",
+          );
         const unpaired = (marker: string): boolean => {
           let count = 0;
           for (let at = 0; at < before.length; at++) {
@@ -3884,8 +3902,7 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         footnotes.push("");
         continue;
       }
-      const id = match[1].toLowerCase();
-      if (defined.has(id)) footnotes.push(id);
+      footnotes.push(match[1].toLowerCase());
     }
     // The body is also parsed into children, so walking on would find the same
     // references a second time through their real nodes.
@@ -4696,6 +4713,11 @@ function stripBlockIds(tree: Root, source: string): Root {
           source.slice(pointOf(child, "end") ?? source.length),
         )
       ) {
+        // Except as the note's first block, where it has no block before it to name, and since
+        // 1.16 stays text: `^blk` and `^blk` / blank / `para` render `^blk` and register nothing,
+        // and `^blk` / blank / `^two` names that paragraph `two` (recorded, 1.16.2; 1.15 dropped
+        // it). Blank lines before it do not count; frontmatter does, which the identifier names.
+        if (node.type === "root" && index === 0) continue;
         parent.children.splice(index, 1);
         continue;
       }
@@ -5272,10 +5294,10 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
 
     if (node.type === "footnoteReference" && node.position) {
       const id = String((node as unknown as { identifier: string }).identifier);
-      // The cache records only a reference something defines -- and only such a
-      // reference is a marker, so only it advances the counter.
+      // The cache records every reference since 1.16, defined or not (recorded, 1.16.2), but
+      // only one something defines is numbered, so only it advances the counter.
+      footnoteRefs.push(`${id}@${atPoint(node.position.start)}`);
       if (defined.has(id)) {
-        footnoteRefs.push(`${id}@${atPoint(node.position.start)}`);
         if (!numbered.has(id)) {
           numbered.add(id);
           markerIndex++;
@@ -5328,8 +5350,8 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       marks.sort((a, b) => a.at - b.at);
       for (const mark of marks) {
         if (mark.ref !== undefined) {
+          footnoteRefs.push(`${mark.ref}@${atOffset(mark.at)}`);
           if (defined.has(mark.ref)) {
-            footnoteRefs.push(`${mark.ref}@${atOffset(mark.at)}`);
             if (!numbered.has(mark.ref)) {
               numbered.add(mark.ref);
               markerIndex++;
@@ -5430,10 +5452,13 @@ export function computeOurs(tree: Root, source: string): ComputedMeta {
       return;
     }
     const before = tree.children[index - 1];
-    standalone.set(child, {
-      names: before?.position ? before : undefined,
-      consumed: true,
-    });
+    // With no block before it, it stays a paragraph and names nothing: `^blk` alone reports
+    // `paragraph@0:0-0:4` and no identifier (recorded, 1.16.2; 1.15 reported no section).
+    if (!before?.position) {
+      standalone.set(child, { names: undefined, consumed: false });
+      return;
+    }
+    standalone.set(child, { names: before, consumed: true });
   });
 
   const sections = tree.children

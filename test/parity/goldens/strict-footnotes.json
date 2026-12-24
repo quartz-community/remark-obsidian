@@ -1,6 +1,6 @@
 {
-  "obsidian": "1.15.0",
-  "recordedAt": "2026-10-27",
+  "obsidian": "1.16.2",
+  "recordedAt": "2026-12-24",
   "source": "test/parity/ask.mts --file, metadataCache.computeMetadataAsync",
   "note": "Footnote facts Obsidian reports for probes of each footnote rule strict follows. Lines and columns are 0-based; a definition is label@line:column-endLine. footnoteRefs is definition-gated, so every probe defines what it references.",
   "cases": [

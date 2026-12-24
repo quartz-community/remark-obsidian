@@ -1,6 +1,6 @@
 {
  "seed": 0,
- "recordedAt": "2026-10-28T00:57:42.096Z",
+ "recordedAt": "2026-12-24T12:19:15.522Z",
  "answers": [
   {
    "template": "tag",
@@ -6530,7 +6530,10 @@
    "c": "]",
    "obsidian": {
     "footnotes": [],
-    "footnoteRefs": []
+    "footnoteRefs": [
+     "a@0:1",
+     "a@2:0"
+    ]
    }
   },
   {

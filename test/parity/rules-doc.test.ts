@@ -103,12 +103,10 @@ function oursFor(markdown: string) {
       refs.push(key(self.identifier ?? "", self.position.start));
     }
   });
-  const defined = new Set(footnotes.map((entry) => entry.split("@")[0]));
+  // Every reference, defined or not: since 1.16 the cache reports them all (recorded, 1.16.2).
   return {
     footnotes: footnotes.sort(),
-    footnoteRefs: refs
-      .filter((entry) => defined.has(entry.split("@")[0]))
-      .sort(),
+    footnoteRefs: refs.sort(),
   };
 }
 
@@ -123,10 +121,9 @@ function oursFor(markdown: string) {
  *   B10  `- apples` / `[^1]: x` / `- pears` is ONE list to Obsidian, because the label is the
  *        first item's lazy text and the list therefore never ended. We report two lists.
  *
- *   C2   `a | b` / `--- | ---` / `⟨4sp⟩| c[^2] | d` keeps the indented line as a ROW, because
- *        a pipeless table's rows do not start with `|` in the first place. We make it indented
- *        code, so the reference inside it is dead where Obsidian has it live. The PIPED half
- *        of C2 is fixed -- see `table-indented-row.ts`.
+ *   C2   `a | b` / `--- | ---` / `⟨4sp⟩| c[^2] | d` kept the indented line as a ROW in 1.14 and
+ *        1.15. Since 1.16.2 Obsidian reads it as indented code, as we do, and a piped table
+ *        takes such a line as a row instead (`reader.ts`'s `startsWithPipe`).
  *
  *   D6   `[foo]: /url` / blank / `'tit [^1]` / `le'` reads the title across the blank line, so
  *        the `[^1]` is inside a link reference definition and dead. We start a paragraph at
@@ -140,9 +137,7 @@ function oursFor(markdown: string) {
  *        three attempts at it are refuted with their numbers.
  */
 const DIVERGING_POSITIONS: readonly string[] = [
-  // C2: a PIPELESS table's rows do not start with `|`, so an indented line holding one is
-  // still a row and the reference in it is live. We read indented code and the reference
-  // dies. The PIPED half of C2 is fixed -- see `table-indented-row.ts`.
+  // C2 closed with Obsidian 1.16.2, which reads a pipeless table's indented `|` line as code.
   // D6's TITLE half is FIXED -- `definitionBlankTitleTransform` reads a title that starts
   // after a blank line, so the reference inside it is dead as Obsidian has it, across five
   // cases and both quote styles and parentheses. What it leaves is recorded against
