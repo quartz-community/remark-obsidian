@@ -37,11 +37,11 @@ export function frontmatterUnclosedTransform(
   const first = lines[0];
   if (first === undefined || !OPEN_FENCE.test(first)) return;
 
-  // A closing fence anywhere below means the construct worked and there is nothing
-  // to repair. `startsWith` rather than an exact match, because the extension accepts
-  // a closer with a tail and `frontmatterTailTransform` owns that case.
+  // A closing fence anywhere below means the construct worked and there is nothing to repair.
+  // Only a bare fence closes, as in Obsidian 1.16.2: `---x` and `----` are more frontmatter, so
+  // a document whose only `---`-led lines are those has none.
   for (let index = 1; index < lines.length; index++) {
-    if (lines[index]!.startsWith("---")) return;
+    if (OPEN_FENCE.test(lines[index]!)) return;
   }
 
   // Only when the extension actually fell back to a thematic break. If the tree holds

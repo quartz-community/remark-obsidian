@@ -429,6 +429,27 @@ function search(
   for (const single of singles.slice(0, SINGLES)) {
     if (accepts(single.text)) return single.text;
   }
+  // Every bracket from the first difference on escaped, `]` too. The writer escapes a `[` and
+  // leaves a `]` bare, which can then close a footnote label's open `[` before it: `[^[[]` /
+  // `==[[![[]]]]==` lost its highlight and `[^^[[]` / `` `e`[[]\]] `` its code span (`strict`,
+  // `bareFootnoteRefs`, wikilinks off; grammar and mutant census seeds 240566, 680587), where
+  // escaping only some of them pairs no better.
+  {
+    let all = written.slice(0, point);
+    for (let at = point; at < written.length; at++) {
+      const character = written[at]!;
+      if (character === "\\") {
+        all += written.slice(at, at + 2);
+        at++;
+        continue;
+      }
+      all +=
+        at < to && (character === "[" || character === "]")
+          ? `\\${character}`
+          : character;
+    }
+    if (all !== written && accepts(all)) return all;
+  }
   let budget = PAIRS;
   for (const first of singles.slice(0, FIRST_OF_PAIR)) {
     const shift = first.text.length - written.length;

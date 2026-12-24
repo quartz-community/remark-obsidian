@@ -16,7 +16,7 @@
 # OBSIDIAN_LIVE_VERSION picks another cached version; the default is the goldens' release.
 set -euo pipefail
 REPO=${OBSIDIAN_LIVE_REPO:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}
-VERSION=${OBSIDIAN_LIVE_VERSION:-1.15.0}
+VERSION=${OBSIDIAN_LIVE_VERSION:-1.16.2}
 ROOT=${OBSIDIAN_LIVE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/remark-obsidian-live}
 UNIT=remark-obsidian-live
 INSTALLER=$REPO/.obsidian-cache/obsidian-installer/linux-x64/Obsidian-$VERSION

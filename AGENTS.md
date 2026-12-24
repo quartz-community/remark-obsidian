@@ -20,6 +20,49 @@ history under the `archive/main-pre-2.0` tag, and the 2.0 development commits ci
 under `archive/rp8-legacy-prototype`. Read the old record before re-attempting anything on
 `strict`'s micromark path that sounds familiar; most of it has a refusal with numbers.
 
+## Obsidian 1.16.2: what moved, and what follows it (2026-12-24)
+
+1.16.2 went public on 2026-12-22. The recorder tracks `latest`, so every fuzz run turned red the
+next morning with no change here; `fuzz.yml` now pins the release it records (#400), and
+`parity.yml` keeps tracking `latest` to see the next one first. Both presets follow 1.16.2.
+Each rule was asked live with controls, and every recorder was first run on 1.15.1, which
+reproduced the committed answers (the control).
+
+- **An undefined `[^x]` is a reference.** Rendered as a marker labelled `x` that links nowhere,
+  and listed in `metadataCache.footnoteRefs`, which is NO LONGER DEFINITION-GATED: the plain
+  cache equals the old augmented answer in 6,772 of 6,844 referee documents. It takes no number
+  (`a[^nodef] and ^[x]` still names `[inline0`). Not in code, escaped, or `[^ a]`. `legacy`'s tree
+  already held it; `strict` turns `bareFootnoteRefs` on by default. The projection renders and
+  lists undefined references, the inline-note numbering still counts defined ones only.
+- **Frontmatter closes only on a bare `---`**, trailing spaces or tabs allowed and taken by the
+  block; `---x`, `----`, `--- | ---` are content, and with no bare closer there is no frontmatter.
+  This reverses D2's "a closer with a tail" for both presets: `frontmatterTailTransform` is gone
+  (the extension already reads 1.16.2's rule), `legacy`'s regex is exact. `overnight#132`, the
+  P1-like tail recorded below, closed with it.
+- **Tables (`legacy`):** a `|` after leading whitespace opens a piped row, so `·| a |` /
+  `| --- |` is a plain table (C1's empty first cell is gone) and a label under it defines; a
+  piped table continues over a row indented four columns or by a tab, and a piped row needs a `|`
+  past its first character (`··| c` is a row, a flush `| c` is not). A pipeless table's indented
+  `|` line is code. `strict` reads GFM, which now coincides on 11 of `parse-triage`'s 14 tables.
+- **A lone `^id` as the note's first block** stays a paragraph naming nothing (projection);
+  with a block straight under it, or a line of spaces, it is stripped as before.
+
+Hidden behind the gate until now, and recorded rather than fixed: the cache's P2 column shift
+also hits an undefined reference on a lazy line under a callout title (28 `compose` cells), and
+its P1 offset defect one in a `%%` comment (`comment [ footref ]`).
+
+Measured: contract 3,469 / 3,471 on 1.16.2, the same ids. Referee (`legacy`): **6,835** of
+6,844 against a 1.16.2 recording of the cache (left: the 9 recorded cache misplacements), 6,767
+against the vendored answers, which are upstream's 1.15 recording and stay untouched.
+`strict-measure` (against the vendored answers): recorded 2,966 -> **2,981**, definitions 5,350
+-> 5,341 (all 11 lost answered otherwise by 1.16.2), references 1,526 -> **6,137**; 97 lost, every
+one at a structure `strict` reads by the spec where `legacy` has code, HTML, math or a
+definition, so the bare reference it now reads sits in text Obsidian does not have. Against the
+1.16.2 recording `strict` reads definitions in 5,355 and references in 6,176.
+
+**Trap: a recorder that shells out to `obsidian` must run under `obsidian-live run`.**
+`compose.mts` calls the `obsidian` CLI, which outside the wrapper is the user's own app.
+
 ## 2.0: `legacy` IS remark-parse 8
 
 The micromark-era conclusion "the remaining gap is architectural" was right, and the architecture

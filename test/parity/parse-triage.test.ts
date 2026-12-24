@@ -8,7 +8,7 @@ import type { GoldenCase } from "./types.js";
 
 /**
  * Parse rules found by reading another Obsidian parser's oracle corpus, kept as our own
- * recordings (Obsidian 1.15.0).
+ * recordings (Obsidian 1.15.0, re-recorded on 1.16.2).
  *
  * `mnaoumov/obsidian-markdown-parser` records about 5,000 documents against the live app. Its
  * licence reserves every right, so none of its documents are here: 4,183 of them that this
@@ -16,15 +16,17 @@ import type { GoldenCase } from "./types.js";
  * families they missed on were reduced to these minimal probes, written and recorded here, each
  * beside controls:
  *
- * - a table indented one to three spaces before its first `|` is pipeless to Obsidian, so that
- *   `|` ends an empty first cell (legacy);
+ * - a table indented one to three spaces before its first `|` was pipeless to Obsidian 1.15, so
+ *   that `|` ended an empty first cell; 1.16.2 reads it as GFM does, a piped table (legacy);
  * - a wikilink target loses the backslash before `]]` and then its trailing whitespace:
  *   `[[a \]]` links to `a` (both presets);
  * - a tag straight after a highlight's colour marker forms: `==🔴#t==` (both presets);
  * - a bare `$$` on its container's last line is text: `> $$`, `- $$` (strict; legacy already);
- * - frontmatter ends at its closing `---`, not past trailing whitespace (strict; legacy already).
+ * - frontmatter ended at its closing `---`, not past trailing whitespace; 1.16.2 ends it past
+ *   the whitespace, as the frontmatter extension does (both presets).
  *
- * Under `strict`, GFM reads the indented tables, by the spec.
+ * Under `strict`, GFM reads the three tables left, by the spec: `- | -` is a list item to
+ * CommonMark, and a pipeless row continues a piped table in GFM.
  */
 const golden = JSON.parse(
   fs.readFileSync(
@@ -33,23 +35,11 @@ const golden = JSON.parse(
   ),
 ) as { mathTex: boolean; cases: Record<string, GoldenCase> };
 
-/** Tables GFM reads, which `strict` follows: the indent before a `|` is no cell there. */
+/** Tables GFM reads otherwise than Obsidian, which `strict` follows. */
 const STRICT_BY_SPEC = [
-  "parse-triage/table/a0",
-  "parse-triage/table/a1",
-  "parse-triage/table/a2",
-  "parse-triage/table/a3",
-  "parse-triage/table/a4",
-  "parse-triage/table/a5",
-  "parse-triage/table/a6",
   "parse-triage/table/a7",
-  "parse-triage/table/a8",
-  "parse-triage/table/b0",
   "parse-triage/table/b1",
-  "parse-triage/table/b3",
-  "parse-triage/table/b4",
   "parse-triage/table/b5",
-  "parse-triage/table/b6",
 ];
 
 const missed = (preset: "legacy" | "strict"): string[] => {

@@ -102,7 +102,6 @@ import { quoteBeforeLazyToMarkdown } from "./lib/mdast/quote-before-lazy-to-mark
 import { htmlTailToMarkdown } from "./lib/mdast/html-tail-to-markdown.js";
 import { respelledToMarkdown } from "./lib/mdast/respelled-to-markdown.js";
 import { linkReferenceToMarkdown } from "./lib/mdast/link-reference-to-markdown.js";
-import { frontmatterTailTransform } from "./lib/frontmatter-tail.js";
 import { frontmatterUnclosedTransform } from "./lib/frontmatter-unclosed.js";
 import { frontmatterExactOpenerTransform } from "./lib/frontmatter-exact-opener.js";
 import { calloutTransform, syncCalloutTitlesTransform } from "./lib/callout.js";
@@ -219,9 +218,11 @@ export interface RemarkObsidianOptions {
    */
   readsPastEnd?: boolean;
   /**
-   * Strip the delimiters from a footnote reference nothing defines, so `see [^x]`
-   * reads `see x` as Obsidian renders it. GFM keeps an unmatched reference literal,
-   * so this is a deliberate divergence from the spec in favour of matching the app.
+   * Read a footnote reference nothing defines as a `footnoteReference`, as Obsidian does: since
+   * 1.16 it renders `see [^x]` as a footnote marker labelled `x` and indexes it in
+   * `metadataCache.footnoteRefs`, defined or not. On by default under both presets. Footnotes are
+   * in neither CommonMark nor GFM, and GFM keeps an unmatched reference literal, which turning
+   * this off gives back.
    */
   bareFootnoteRefs?: boolean;
   /**
@@ -346,9 +347,6 @@ export type RemarkObsidianFlags = Required<
  * syntax (task boxes with any character, wikilinks, callouts, ...) stays on.
  */
 const STRICT_OVERRIDES: Partial<RemarkObsidianFlags> = {
-  // GFM leaves an undefined `[^x]` literal; stripping its delimiters is Obsidian
-  // rendering, not parsing.
-  bareFootnoteRefs: false,
   // A soft line ending is not a break in CommonMark.
   positionedBreaks: false,
 };
@@ -1402,14 +1400,12 @@ export default function remarkObsidian(
       (markdown) => self.parse(markdown),
       reading,
     );
-    // The frontmatter extension's three defects. A closing fence with a tail closes it, a fence
-    // that never closes is no frontmatter, and neither is a `--- ` opener -- the first because
-    // frontmatter is Obsidian's, the other two where CommonMark and Obsidian agree. Each re-parses
-    // everything below the fence, so it runs before every other pass and reads that part the
-    // way the pass above read the rest.
+    // The frontmatter extension's two defects, where CommonMark and Obsidian agree: a fence that
+    // never closes is no frontmatter, and neither is a `--- ` opener. Each re-parses everything
+    // below the fence, so it runs before every other pass and reads that part the way the pass
+    // above read the rest. (Obsidian 1.16.2 closes only on a bare `---`, as the extension does,
+    // so the 1.15 repair that closed on a fence with a tail is gone.)
     if (opts.frontmatter) {
-      frontmatterTailTransform(tree, String(file), read);
-      // Mutually exclusive with the pass above, which is why either order works.
       frontmatterUnclosedTransform(tree, String(file), read);
       // After the pass above, which can rewrite the document this one inspects.
       frontmatterExactOpenerTransform(tree, String(file), read);

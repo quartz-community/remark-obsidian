@@ -1258,8 +1258,10 @@ describe("remark-obsidian", () => {
   });
 
   it.each([
-    [" | a |\n| --- |\n", false, "a leading space means no pipe"],
-    ["| a |\n | --- |\n", false, "the delimiter must match the header"],
+    // A `|` after leading whitespace is a piped row (Obsidian 1.16.2; 1.15 read none here).
+    [" | a |\n| --- |\n", true, "a leading space still opens a piped row"],
+    ["| a |\n | --- |\n", true, "and so does an indented delimiter"],
+    ["a | b\n | --- |\n", false, "the delimiter must match the header"],
     ["| a |\n| --- |\n", true, "agreeing rows build a table"],
     [
       "> [!note]\n> | a |\n> | --- |\n",
@@ -1307,17 +1309,18 @@ describe("remark-obsidian", () => {
     expect(findNodes(tree, "footnoteReference").length).toBe(1);
   });
 
-  it("closes frontmatter on a fence that carries a tail", () => {
+  // Obsidian 1.16.2 closes frontmatter only on a bare `---`; 1.15 closed on a fence with a tail
+  // and read the tail as Markdown.
+  it("closes no frontmatter on a fence that carries a tail", () => {
     const tree = processWithGfm("---\na: b\n---[^2]: x\n");
-    expect(rootTypes(tree)).toEqual(["yaml", "footnoteDefinition"]);
-    expect(findNodes(tree, "thematicBreak").length).toBe(0);
+    expect(rootTypes(tree)).toEqual(["thematicBreak", "paragraph"]);
+    expect(findNodes(tree, "yaml").length).toBe(0);
   });
 
-  it("parses the tail as markdown", () => {
-    expect(rootTypes(processWithGfm("---\na: b\n--- trailing\n"))).toEqual([
-      "yaml",
-      "paragraph",
-    ]);
+  it("reads a fence with a tail as frontmatter content", () => {
+    expect(
+      rootTypes(processWithGfm("---\na: b\n--- trailing\nc\n---\nBody\n")),
+    ).toEqual(["yaml", "paragraph"]);
   });
 
   it("leaves a bare closing fence to the extension", () => {
@@ -2543,11 +2546,16 @@ describe("frontmatter fences with carriage returns", () => {
     expect(blocks(processWithGfm(md))).toEqual(expected);
   });
 
-  it("closes on a CRLF fence with a tail", () => {
-    const md = "---\r\na: 1\r\n---[^2]: two\r\n";
-    const tree: any = processWithGfm(md, { preset: "strict" });
-    expect(blocks(tree)).toEqual(["yaml@0-14", "footnoteDefinition@14-23"]);
-    expect(tree.children[0].value).toBe("a: 1");
+  it("closes on a bare CRLF fence with trailing spaces, and not on one with a tail", () => {
+    const bare: any = processWithGfm("---\r\na: 1\r\n---  \r\nb\r\n", {
+      preset: "strict",
+    });
+    expect(blocks(bare)).toEqual(["yaml@0-16", "paragraph@18-19"]);
+    expect(bare.children[0].value).toBe("a: 1");
+    const tail = processWithGfm("---\r\na: 1\r\n---[^2]: two\r\n", {
+      preset: "strict",
+    });
+    expect(findNodes(tail, "yaml").length).toBe(0);
   });
 
   // `mapLines`: a comment body in a container, re-parsed over lines ended by a bare CR. It placed
@@ -3876,11 +3884,20 @@ describe("strict: a reference opener before an inline footnote", () => {
     expect(types("x[^[^1] y\n\n[^[^1]: d\n")).toBe("1:0");
   });
 
-  it("is literal text when nothing defines it, as GFM keeps an undefined reference", () => {
-    expect(types("x[^[^1] y\n")).toBe("0:0");
-    expect(plain(processWithGfm("x[^[^1] y\n", { preset: "strict" }))).toBe(
-      "x[^[^1] y",
-    );
+  it("is a reference when nothing defines it, as Obsidian 1.16.2 reads one", () => {
+    expect(types("x[^[^1] y\n")).toBe("1:0");
+  });
+
+  it("is literal text when nothing defines it and bare references are off, as in GFM", () => {
+    expect(types("x[^[^1] y\n", { bareFootnoteRefs: false })).toBe("0:0");
+    expect(
+      plain(
+        processWithGfm("x[^[^1] y\n", {
+          preset: "strict",
+          bareFootnoteRefs: false,
+        }),
+      ),
+    ).toBe("x[^[^1] y");
   });
 
   it("is a reference anyway when bare references are on", () => {
@@ -4042,17 +4059,29 @@ describe("strict: a footnote label after a task box", () => {
 });
 
 describe("strict: a frontmatter closer with a tail", () => {
-  it("closes the frontmatter and reads the rest of its line as Markdown", () => {
+  // Obsidian 1.16.2: `---[^2]: two` closes nothing, so with no bare `---` below the note has no
+  // frontmatter (sections `thematicBreak@0`, `paragraph@1-2`); 1.15 closed there.
+  it("closes nothing, and with no bare closer there is no frontmatter", () => {
     const tree: any = processWithGfm("---\na: 1\n---[^2]: two\n\nuse[^2]\n", {
       preset: "strict",
     });
     expect(tree.children.map((node: any) => node.type)).toEqual([
-      "yaml",
-      "footnoteDefinition",
+      "thematicBreak",
+      "paragraph",
       "paragraph",
     ]);
-    expect((tree.children[0] as any).value).toBe("a: 1");
-    expect(findNodes(tree, "footnoteReference")).toHaveLength(1);
+    expect(findNodes(tree, "footnoteDefinition")).toHaveLength(0);
+  });
+
+  it("is frontmatter content before a bare closer", () => {
+    const tree: any = processWithGfm("---\na: 1\n---[^2]: two\n---\nb\n", {
+      preset: "strict",
+    });
+    expect(tree.children.map((node: any) => node.type)).toEqual([
+      "yaml",
+      "paragraph",
+    ]);
+    expect((tree.children[0] as any).value).toBe("a: 1\n---[^2]: two");
   });
 });
 
@@ -6094,9 +6123,13 @@ describe("the pool census's comment and label leftovers (strict)", () => {
   it.each([
     // A tail's link definition of `^1` leaves `[^1]` as text, as it leaves `[foo]`.
     ["[^1]\n%%\n%%[ ^1]:a\n", "quartz-strict", [["paragraph", "[^1]"]]],
-    // A definition inside a comment defines nothing: the reference micromark linked to it is
-    // text, or under `bareFootnoteRefs` a footnote reference.
-    ["+ %%\n>[ ^note]:a\n\n[^note]\n", "strict", [["paragraph", "[^note]"]]],
+    // A definition inside a comment defines nothing: the reference micromark linked to it is a
+    // footnote reference under `bareFootnoteRefs`, on by default since Obsidian 1.16.2.
+    [
+      "+ %%\n>[ ^note]:a\n\n[^note]\n",
+      "strict",
+      [["paragraph", ["footnoteReference", "note"]]],
+    ],
     [
       "+ %%\n>[ ^note]:a\n\n[^note]\n",
       "quartz-strict",
@@ -8351,5 +8384,85 @@ describe("legacy: a link label's whitespace collapses as remark-parse 8 collapse
     const reference = tree.children[0].children[0];
     expect(reference.type).toBe("linkReference");
     expect(reference.identifier).toBe(tree.children[1].identifier);
+  });
+});
+
+describe("Obsidian 1.16.2's readings (legacy)", () => {
+  const rows = (md: string) =>
+    findNodes(processWithGfm(md), "tableRow").map((row: any) =>
+      row.children
+        .map((cell: any) =>
+          findNodes(cell, "text")
+            .map((text: any) => text.value)
+            .join(""),
+        )
+        .join("|"),
+    );
+
+  // Recorded live: `·| a |` / `| --- |` is a table of `a` (1.15 read no table), and a label
+  // under it is a definition.
+  it("reads a header indented one to three spaces as a piped table", () => {
+    const tree = processWithGfm(" | a |\n| --- |\n[^2]: two\n");
+    expect(rootTypes(tree)).toEqual(["table", "footnoteDefinition"]);
+    expect(rows("  | a\n  | ---\n")).toEqual(["a"]);
+  });
+
+  it("continues a piped table over a row indented four columns or by a tab", () => {
+    expect(rows("| a |\n| --- |\n    | c | d |\n")).toEqual(["a", "c|d"]);
+    expect(rows("| a |\n| --- |\n\t| c |\n")).toEqual(["a", "c"]);
+  });
+
+  it("takes a row with one `|` only behind whitespace", () => {
+    expect(rows("| a |\n| --- |\n  | c\n")).toEqual(["a", "c"]);
+    expect(rows("| a | b |\n| --- | --- |\n| c\n")).toEqual(["a|b"]);
+  });
+
+  // `·|` / `·|-` renders one empty header cell; with none, formatting wrote nothing for the table
+  // (pool census seeds 2593, 4489, 6385, 8281, 10177, 19657).
+  it("gives a row of a lone `|` one empty cell", () => {
+    const [table] = findNodes(processWithGfm(" |\n |-\n"), "table");
+    expect(table.children.map((row: any) => row.children.length)).toEqual([1]);
+  });
+
+  it("keeps a pipeless table's indented `|` line as code", () => {
+    const tree = processWithGfm("a | b\n--- | ---\n    | c | d\n");
+    expect(rootTypes(tree)).toEqual(["table", "code"]);
+  });
+
+  it("closes frontmatter on a bare fence with trailing spaces only", () => {
+    expect(rootTypes(processWithGfm("---\na: 1\n---  \nb\n"))).toEqual([
+      "yaml",
+      "paragraph",
+    ]);
+    expect(rootTypes(processWithGfm("---\na: 1\n----\nb\n"))).toEqual([
+      "thematicBreak",
+      "heading",
+      "paragraph",
+    ]);
+  });
+});
+
+// `strict` reads undefined references by default since Obsidian 1.16.2, which made the bare-label
+// writer's gaps reachable without `bareFootnoteRefs` (the full census on #401).
+describe("bare labels holding `[`, formatted (strict)", () => {
+  it.each([
+    // Pool seed 591492: an inline note after the text makes its last `[` one before `^`.
+    ["[^[]\\\n\\[^[e]", { preset: "strict" }],
+    // Pool seed 87058: a label may hold a no-break space, so `[^[⍽]` is a reference whatever
+    // the line above holds.
+    ["[^\\\n[^[\u00a0]", { preset: "strict" }],
+    // Grammar and mutant seed 240566: every bracket of the highlight escaped.
+    ["[^[[]==[[![[]]]]==", { preset: "strict", wikilinks: false }],
+    ["[^^[[]`e`[[]\\]]", { preset: "strict", wikilinks: false, math: false }],
+  ] as const)("%j keeps its words", async (markdown, options) => {
+    expect(
+      await invariantViolations(markdown, options as RemarkObsidianOptions),
+    ).toEqual([]);
+  });
+
+  it("reads `[^[⍽]` as a reference after an escaped `[^` on the line above", () => {
+    const tree = processWithGfm("\\[^\n[^[\u00a0]\n", { preset: "strict" });
+    expect(findNodes(tree, "footnoteReference")).toHaveLength(1);
+    expect(findNodes(tree, "footnote")).toHaveLength(0);
   });
 });
