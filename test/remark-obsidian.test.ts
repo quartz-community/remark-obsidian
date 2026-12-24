@@ -8441,3 +8441,28 @@ describe("Obsidian 1.16.2's readings (legacy)", () => {
     ]);
   });
 });
+
+// `strict` reads undefined references by default since Obsidian 1.16.2, which made the bare-label
+// writer's gaps reachable without `bareFootnoteRefs` (the full census on #401).
+describe("bare labels holding `[`, formatted (strict)", () => {
+  it.each([
+    // Pool seed 591492: an inline note after the text makes its last `[` one before `^`.
+    ["[^[]\\\n\\[^[e]", { preset: "strict" }],
+    // Pool seed 87058: a label may hold a no-break space, so `[^[⍽]` is a reference whatever
+    // the line above holds.
+    ["[^\\\n[^[\u00a0]", { preset: "strict" }],
+    // Grammar and mutant seed 240566: every bracket of the highlight escaped.
+    ["[^[[]==[[![[]]]]==", { preset: "strict", wikilinks: false }],
+    ["[^^[[]`e`[[]\\]]", { preset: "strict", wikilinks: false, math: false }],
+  ] as const)("%j keeps its words", async (markdown, options) => {
+    expect(
+      await invariantViolations(markdown, options as RemarkObsidianOptions),
+    ).toEqual([]);
+  });
+
+  it("reads `[^[⍽]` as a reference after an escaped `[^` on the line above", () => {
+    const tree = processWithGfm("\\[^\n[^[\u00a0]\n", { preset: "strict" });
+    expect(findNodes(tree, "footnoteReference")).toHaveLength(1);
+    expect(findNodes(tree, "footnote")).toHaveLength(0);
+  });
+});

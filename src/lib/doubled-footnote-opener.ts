@@ -81,7 +81,11 @@ export function doubledFootnoteOpenerTransform(
       // ending is no reference. Taking it anyway sliced the next line's container prefix into
       // the label, and every format wrote that prefix out again: `> [^[[a` / `> b]]]` inside a
       // definition gained a `>` per pass (found by `fuzz/invariant-sweep.ts`).
-      if (label === "" || /\s/u.test(label)) continue;
+      // ASCII whitespace only, as `footnote-bare.ts` reads a label: one may hold a no-break space
+      // (`[^[⍽]` is a reference to `[⍽`). With `\s` the note won here, and the reference came
+      // back only where a later pass rebuilt it, so `\[^` on the line above changed the reading
+      // (pool census seed 87058).
+      if (label === "" || /[ \t\n\v\f\r]/u.test(label)) continue;
       if (!options.bareFootnoteRefs && !defined.has(label.toLowerCase())) {
         // No reference, and no inline footnote either: its `^[` and `]` are text again, and
         // what it held stays as parsed. Rebuilt as one text slice of the source, it lost every

@@ -282,7 +282,11 @@ export function textToMarkdown(
         // The text's first `[`, wherever it is (`[^[[]a[[[[]]]]`, round 6).
         if (!legacy && /(?<!\\)(?:\\\\)*\\\[(?!\^)/u.test(written)) {
           if (unpairedLabelBefore(node as Node)) {
-            written = unescapeFirst(written, "[");
+            // An inline note straight after is written `^[`, so a `[` ending the text precedes
+            // a `^` too: `[^[]` / `\[^[e]` read `[^[e]` as a call (pool census seed 591492).
+            const after =
+              siblingsOf[siblingsOf.indexOf(node as never) + 1]?.type;
+            written = unescapeFirst(written, "[", after === "footnote");
           }
         }
         // `legacy`: a `<` that opens remark-parse 8's autolink in the WRITTEN text. Its unsafe
@@ -1197,7 +1201,11 @@ function unescapeRun(written: string, length: number): string {
  * `written` with the escape on its first escaped `character` dropped: the one that pairs with a
  * footnote label's unpaired character. A `[` before `^` is not taken (it would make a call).
  */
-function unescapeFirst(written: string, character: string): string {
+function unescapeFirst(
+  written: string,
+  character: string,
+  caretAfter = false,
+): string {
   const units: string[] = written.match(/\\[\s\S]|[\s\S]/gu) ?? [];
   let result = written;
   for (let index = 0; index < units.length; index += 1) {
@@ -1215,7 +1223,11 @@ function unescapeFirst(written: string, character: string): string {
       return result;
     }
     if (units[index] === `\\${character}`) {
-      if (character === "[" && units[index + 1] === "^") return result;
+      if (
+        character === "[" &&
+        (units[index + 1] === "^" || (index === units.length - 1 && caretAfter))
+      )
+        return result;
       units[index] = character;
       // An empty pair closes itself, so the label's `[` still pairs with the next one, which
       // goes bare too: `[]\[` and `[]a\[` lost the wikilink of `[^[[][]a[[[[]]]]` (census seeds).
