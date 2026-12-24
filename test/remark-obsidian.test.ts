@@ -8417,6 +8417,13 @@ describe("Obsidian 1.16.2's readings (legacy)", () => {
     expect(rows("| a | b |\n| --- | --- |\n| c\n")).toEqual(["a|b"]);
   });
 
+  // `·|` / `·|-` renders one empty header cell; with none, formatting wrote nothing for the table
+  // (pool census seeds 2593, 4489, 6385, 8281, 10177, 19657).
+  it("gives a row of a lone `|` one empty cell", () => {
+    const [table] = findNodes(processWithGfm(" |\n |-\n"), "table");
+    expect(table.children.map((row: any) => row.children.length)).toEqual([1]);
+  });
+
   it("keeps a pipeless table's indented `|` line as code", () => {
     const tree = processWithGfm("a | b\n--- | ---\n    | c | d\n");
     expect(rootTypes(tree)).toEqual(["table", "code"]);

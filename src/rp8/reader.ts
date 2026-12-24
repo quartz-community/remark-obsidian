@@ -217,8 +217,32 @@ function tablePipeStyles(tables: any): void {
   ) {
     const end = tableEnd(value);
     if (end === -1) return undefined;
-    return stockTable.call(this, eat, value.slice(0, end), silent);
+    const table = stockTable.call(this, eat, value.slice(0, end), silent);
+    if (table && typeof table === "object") emptyCells(table as Node8, value);
+    return table;
   } as Tokenizer;
+}
+
+/**
+ * A row of a lone `|` holds one empty cell: `·|` / `·|-` renders a table of one empty header cell
+ * (Obsidian 1.16.2), where stock rp8 builds the row with none, which no writer can spell.
+ */
+function emptyCells(table: Node8, value: string): void {
+  for (const row of table.children ?? []) {
+    if ((row.children ?? []).length > 0) continue;
+    const line = value.slice(
+      row.position.start.offset - (table.position.start.offset ?? 0),
+    );
+    const pipe = line.indexOf("|");
+    const at = along(row.position.start, pipe < 0 ? 0 : pipe);
+    row.children = [
+      {
+        type: "tableCell",
+        children: [],
+        position: { start: at, end: { ...at } },
+      },
+    ];
+  }
 }
 
 // U+2028 and U+2029 end a wikilink as a line ending does: Obsidian reads `[[a\u2028b]]` as no
