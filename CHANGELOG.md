@@ -1,3 +1,11 @@
+## 2.3.1
+
+### Patch Changes
+
+- 2d4763e: Under `legacy`, an undefined image reference over lines inside a quote or list item, such as `> ![` / `> ]`, now reads back as text without the container's markers, as Obsidian shows it. The text had been rebuilt from the raw source, so it kept a `>` or a list indent from each later line.
+- 60e8359: Formatting under `strict` keeps the spaces of a `$$` formula over lines whose whitespace includes a no-break space. The writer counted the no-break space as whitespace and left the formula unpadded, so the reader trimmed a space from each end and the formula shrank with every format.
+- fe4b0d0: Formatting under `strict` keeps a tag whole before bold or italics holding a bare web address when a space and then a no-break space follow at the end of a paragraph or table cell. The writer had treated the run as trailing whitespace it would encode, put the address in angle brackets, and encoded the tag's last letter.
+
 ## 2.3.0
 
 ### Minor Changes
