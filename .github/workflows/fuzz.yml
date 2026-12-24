@@ -85,6 +85,12 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    # The release the sweep records against, pinned: on "latest", Obsidian 1.16.2's release
+    # (2026-12-22) turned every run red overnight with no change here. A new release is taken on
+    # purpose, by changing this, once `parity.yml` (which tracks the latest) has shown what moved.
+    env:
+      OBSIDIAN_APP_VERSION: 1.16.2
+      OBSIDIAN_INSTALLER_VERSION: 1.16.2
     strategy:
       fail-fast: false
       max-parallel: 12
