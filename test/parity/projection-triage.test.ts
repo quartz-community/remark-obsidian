@@ -110,6 +110,11 @@ import type { GoldenCase } from "./types.js";
  * for a label opener and a label's block id, over any number of lines and through emphasis; a
  * reference-like pair before `^id` may close with an escaped `]`, be collapsed (`[a][]`), or
  * span lines.
+ * 78 more from sweeps of the 1.16.2 branch (seeds 54729231, `pool` 55728886, and `structure` 53728918
+ * and 56728948) and probes round them, recorded on 1.16.2:
+ * inside `%%`, a footnote label ends only at a space, a tab or a line ending, any other Unicode
+ * space being part of it, a backtick inside a label opens no code span, and a label is a link's
+ * text only where its `]` closes its own `[`.
  * Comparisons include each formula's TeX (`mathTex`), which every recording here carries.
  */
 const golden = JSON.parse(
@@ -121,7 +126,7 @@ const golden = JSON.parse(
 
 describe("projection triage", () => {
   it("records every case", () => {
-    expect(Object.keys(golden.cases)).toHaveLength(3682);
+    expect(Object.keys(golden.cases)).toHaveLength(3760);
   });
 
   it("matches every recorded document", () => {
