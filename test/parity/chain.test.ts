@@ -81,23 +81,26 @@ const sibling = path.resolve(
 describe.skipIf(!fs.existsSync(sibling))(
   "the rendered chain, against a built sibling",
   () => {
-    it("bares a footnote reference nothing defines", async () => {
+    // Obsidian 1.16.2 renders an undefined reference as a marker labelled with
+    // its name that links nowhere; 1.15 showed the bare label.
+    it("links a footnote reference nothing defines nowhere", async () => {
       const html = await renderWith(sibling, "a[^1]\n");
-      expect(html).toContain("a1");
+      expect(html).toContain(
+        'a<sup class="footnote-ref"><a class="footnote-link" data-footref="1">1</a></sup>',
+      );
       expect(html).not.toContain("user-content-fn-1");
     });
 
-    it("closes the numbering gap a bared marker leaves", async () => {
+    it("gives an undefined reference no number", async () => {
       const html = await renderWith(
         sibling,
         "see [^a] and [^b]\n\n[^b]: only b\n",
       );
-      expect(html).toContain("see a and");
-      // The one defined footnote is numbered 1, not 2. rehype-obsidian writes
-      // the number as Obsidian does, `[1]`; before its footnote markup matched
-      // Obsidian's it wrote a bare `1`.
-      expect(html).toMatch(/<sup[^>]*>[\s\S]*?>\[?1\]?</);
-      expect(html).not.toMatch(/<sup[^>]*>[\s\S]*?>\[?2\]?</);
+      expect(html).toContain('data-footref="a">a</a></sup> and');
+      // The one defined footnote is numbered 1, not 2, and without the
+      // brackets 1.15 put round it.
+      expect(html).toMatch(/<sup[^>]*><a [^>]*>1<\/a><\/sup>/);
+      expect(html).not.toMatch(/<sup[^>]*><a [^>]*>2<\/a><\/sup>/);
     });
   },
 );

@@ -3164,6 +3164,49 @@ function alignTableCells(tree: Root): Root {
  * Nested notes fall inside their outer note's range.
  */
 /**
+ * `value` with the backticks its footnote labels hold blanked, for pairing code spans in a comment.
+ *
+ * Labels and code spans are read left to right, and whichever opens first keeps its backticks:
+ * `%%[^`a] [^`b]%%` indexes `` `a `` and `` `b ``, and `` %%[^`a] `[^b]`%% `` only `` `a ``, where
+ * `` %%`[^`a] [^b]%% `` opens the code span first and indexes `b` (recorded, 1.16.2, which indexes
+ * undefined references; the same text outside a comment too).
+ *
+ * Not a label whose opener one of `taken` holds and closes before its `]`: `` %%*x[^*`a] [^b] `%% ``
+ * reads `*x[^*` as emphasis, and its backticks pair round `[^b]` (recorded, 1.16.2, as with a
+ * formula, an HTML comment or an autolink there).
+ */
+function blankLabelBackticks(
+  value: string,
+  taken: readonly (readonly [number, number])[],
+): string {
+  let blanked = value;
+  for (const label of value.matchAll(/\[\^[^\]\t\n\r ]+\]/gu)) {
+    if (!label[0].includes("`")) continue;
+    const end = label.index + label[0].length;
+    if (
+      taken.some(
+        ([from, to]) => from < label.index && label.index < to && to < end,
+      )
+    )
+      continue;
+    let slashes = 0;
+    while (value[label.index - 1 - slashes] === "\\") slashes += 1;
+    if (slashes % 2 === 1) continue;
+    if (
+      codeSpanRanges(blanked).some(
+        ([from, to]) => from < label.index && label.index < to,
+      )
+    )
+      continue;
+    blanked =
+      blanked.slice(0, label.index) +
+      label[0].replace(/`/gu, " ") +
+      blanked.slice(end);
+  }
+  return blanked;
+}
+
+/**
  * Code spans in a comment's text as `[start, end)`: a backtick run closed by the next run no
  * longer than it. Obsidian's index closes a longer run on a shorter one there: `%%``[^note]`%%`,
  * `%%```[^note]``%%` and `%%``[^note] ` z%%` index nothing, while `%%`[^note]``%%` indexes `note`
@@ -3428,11 +3471,20 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     const htmlComments = [...value.matchAll(/<!--[\s\S]*?-->/gu)].map(
       (match): [number, number] => [match.index, match.index + match[0].length],
     );
+    /** Constructs that close whatever they hold, a footnote label's opener included. */
+    const closed: [number, number][] = [...htmlComments];
+    // The angle-bracket spans the label scan below reads as autolinks, by the same two rules.
+    for (const pattern of [
+      /<[^\s<>@]+@[^\s<>]*>/gu,
+      /<(?:[^\s<>@:]|:(?!\/))+:\/\/[^\s<>]*>/gu,
+    ])
+      for (const match of value.matchAll(pattern))
+        closed.push([match.index, match.index + match[0].length]);
     // Whichever opens first wins, a wikilink or a code span: inside a wikilink backticks pair
     // nothing, so `%%` / `` [[`code``]]](`[^1]` `` / `%%` reads `` `[^1]` `` as code and indexes no
     // `1`, while `` %%`[[a`[^1]`]]`%% `` opens the code span first and indexes `1` (recorded,
     // 1.15.0; the nightly `structure` sweep, 2026-12-13).
-    const spansFirst = codeSpanRanges(value);
+    const spansFirst = codeSpanRanges(blankLabelBackticks(value, closed));
     const allWikilinks = wikilinkRanges(value);
     let wikilinks = allWikilinks.filter(
       ([start]) => !spansFirst.some(([from, to]) => from < start && start < to),
@@ -3492,12 +3544,19 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       let cursor = 0;
       visit(node, (child: Node) => {
         if (child === node) return;
-        if (child.type !== "inlineMath" && !attention(child)) return;
+        const isCode = child.type === "inlineCode";
+        if (child.type !== "inlineMath" && !isCode && !attention(child)) return;
         const pattern = spelling(child);
         if (!pattern) return SKIP;
         pattern.lastIndex = cursor;
         const found = pattern.exec(value);
         if (!found) return SKIP;
+        // A code span only moves the search past it: ``%%`*x[^*` *x[^*`a] [^b] `%%`` spells the
+        // emphasis once inside the code first (recorded, 1.16.2, indexing nothing).
+        if (isCode) {
+          cursor = found.index + found[0].length;
+          return SKIP;
+        }
         constructRanges.push([found.index, found.index + found[0].length]);
         if (child.type === "inlineMath") {
           formulaSpans.push([found.index, found.index + found[0].length]);
@@ -3509,12 +3568,17 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           visit(child, (descendant: Node) => {
             if (descendant === child) return;
             const formula = descendant.type === "inlineMath";
-            if (!formula && !attention(descendant)) return;
+            const code = descendant.type === "inlineCode";
+            if (!formula && !code && !attention(descendant)) return;
             const nested = spelling(descendant);
             if (!nested) return SKIP;
             nested.lastIndex = inner;
             const at = nested.exec(value);
             if (!at || at.index >= cursor) return SKIP;
+            if (code) {
+              inner = at.index + at[0].length;
+              return SKIP;
+            }
             // A formula there too: `[^2]:` / `%%~~$^[$[^2]]~~` indexes `2`.
             (formula ? nestedFormulas : nestedRanges).push([
               at.index,
@@ -3530,6 +3594,37 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         return SKIP;
       });
     }
+    closed.push(...constructRanges, ...nestedRanges, ...nestedFormulas);
+    // A web address takes a backtick glued to it, which then opens no code span:
+    // `%%http://e.a\` [^3]\`%%` indexes `3`, while `%%http://e\` [^3]\`%%` (no dot),
+    // `%%a@b.c\` [^3]\`%%` and `%%http://e.a \` [^3]\`%%` do not (recorded, 1.15.0; the nightly
+    // `structure` sweep, 2026-12-16). Not a link's destination, which its `)` closes:
+    // `[^note]:` / `%%[](http://e.)\`\`\` \`\`\`[^note]\`` indexes `note` (the nightly `wide` sweep).
+    const blankAddressBackticks = (text: string): string => {
+      let blanked = text;
+      for (let index = 0; index < blanked.length; index++) {
+        if (
+          blanked[index] === "`" &&
+          bareAddressBefore(blanked.slice(0, index)) &&
+          !/\[[^[\]]*\]\((?:<[^<>\n]*>|[^\s()]*)\)`*$/u.test(
+            blanked.slice(0, index),
+          )
+        )
+          blanked = blanked.slice(0, index) + " " + blanked.slice(index + 1);
+      }
+      return blanked;
+    };
+    /** The code spans the construct at `from` pairs inside itself, in `slice`, its text. */
+    const ownCode = (slice: string, from: number): [number, number][] =>
+      codeSpanRanges(
+        blankLabelBackticks(
+          slice,
+          closed.map(([start, end]): [number, number] => [
+            start - from,
+            end - from,
+          ]),
+        ),
+      ).map(([start, end]): [number, number] => [from + start, from + end]);
     // A note opener a formula took is no note: `>%%$^[$[^3]]` indexes `3` (recorded, 1.15.0; the
     // nightly `structure` sweep, 2026-12-14).
     // So is one an emphasis-like construct takes, closing inside the note: `[^2]:` /
@@ -3555,20 +3650,34 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
           masked.slice(0, from) +
           masked.slice(from, to).replace(/`/gu, " ") +
           masked.slice(to);
-      const spansAfter = codeSpanRanges(masked);
-      const relinked = allWikilinks.filter(
+      // The construct's own code spans hold none either: ``%%*[^`a] `[[b`]] [^1] `*%%`` indexes
+      // `` `a `` and `1` (recorded, 1.16.2).
+      const spansAfter = [
+        ...codeSpanRanges(blankLabelBackticks(masked, closed)),
+        ...constructRanges.flatMap(([from, to]) => {
+          // Left to right, a wikilink that opens first keeping its backticks: `` %%*[[a`]] [[[^1]`]]*%% ``
+          // indexes nothing (recorded, 1.16.2).
+          let slice = blankAddressBackticks(value.slice(from, to));
+          for (const [start, end] of allWikilinks) {
+            if (start < from || end > to) continue;
+            if (ownCode(slice, from).some(([a, b]) => a < start && start < b))
+              continue;
+            slice =
+              slice.slice(0, start - from) +
+              " ".repeat(end - start) +
+              slice.slice(end - from);
+          }
+          return ownCode(slice, from);
+        }),
+      ];
+      wikilinks = allWikilinks.filter(
         ([start]) =>
           !spansAfter.some(([from, to]) => from < start && start < to),
       );
-      if (relinked.length !== wikilinks.length) {
-        wikilinks = relinked;
-        unlinked = value;
-        for (const [from, to] of wikilinks)
-          unlinked =
-            unlinked.slice(0, from) +
-            " ".repeat(to - from) +
-            unlinked.slice(to);
-      }
+      unlinked = value;
+      for (const [from, to] of wikilinks)
+        unlinked =
+          unlinked.slice(0, from) + " ".repeat(to - from) + unlinked.slice(to);
     }
     // A `[[` inside a construct that closes before the `]]` opens no wikilink: `[^1]:` /
     // `%%_[[]]_ [^1]]%%` and `%%*[[a* [^1]]%%` index `1`, where `%%x [[a [^1]]%%` does not (recorded,
@@ -3601,28 +3710,15 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     const constructCode: [number, number][] = [];
     for (const [from, to] of constructRanges) {
       const slice = unticked.slice(from, to);
-      for (const [start, end] of codeSpanRanges(slice))
-        constructCode.push([from + start, from + end]);
+      // Its labels keep their backticks too: ``%%*[^`a] [^`b]*%%`` indexes both (recorded, 1.16.2).
+      constructCode.push(...ownCode(slice, from));
       unticked =
         unticked.slice(0, from) +
         slice.replace(/`/gu, " ") +
         unticked.slice(to);
     }
-    // A web address takes a backtick glued to it, which then opens no code span:
-    // `%%http://e.a\` [^3]\`%%` indexes `3`, while `%%http://e\` [^3]\`%%` (no dot),
-    // `%%a@b.c\` [^3]\`%%` and `%%http://e.a \` [^3]\`%%` do not (recorded, 1.15.0; the nightly
-    // `structure` sweep, 2026-12-16). Not a link's destination, which its `)` closes:
-    // `[^note]:` / `%%[](http://e.)\`\`\` \`\`\`[^note]\`` indexes `note` (the nightly `wide` sweep).
-    for (let index = 0; index < unticked.length; index++) {
-      if (
-        unticked[index] === "`" &&
-        bareAddressBefore(unticked.slice(0, index)) &&
-        !/\[[^[\]]*\]\((?:<[^<>\n]*>|[^\s()]*)\)`*$/u.test(
-          unticked.slice(0, index),
-        )
-      )
-        unticked = unticked.slice(0, index) + " " + unticked.slice(index + 1);
-    }
+    unticked = blankAddressBackticks(unticked);
+    unticked = blankLabelBackticks(unticked, closed);
     const code = [
       ...codeSpanRanges(unticked),
       ...constructCode,
@@ -3646,7 +3742,7 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       if (child.type !== "inlineMath" && child.type !== "math") return;
       if (locatedFormulas.has(child)) return;
       for (const label of String((child as ValueNode).value).matchAll(
-        /\[\^([^[\]\s]+)\]|\^\[\]/gu,
+        /\[\^([^\]\t\n\r ]+)\]|\^\[\]/gu,
       ))
         inFormulas.set(label[0], (inFormulas.get(label[0]) ?? 0) + 1);
     });
@@ -3656,7 +3752,9 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
     // 1.15.0; the nightly `structure` sweep, 2026-12-11).
     /** Labels an emphasis-like construct crosses, whose marker therefore closed it. */
     const crossed = new Set<number>();
-    for (const match of value.matchAll(/\[\^([^\]\s]+)\]|\^\[\]/gu)) {
+    // Only a space, a tab or a line ending ends a label: `%%[^⍽]%%`, a no-break space, indexes it, as
+    // every other Unicode space, a vertical tab and a form feed do (recorded, 1.16.2).
+    for (const match of value.matchAll(/\[\^([^\]\t\n\r ]+)\]|\^\[\]/gu)) {
       // Nothing inside an inline note is indexed, in a comment as outside one:
       // `%%^[b [^1]]%%` and `%%^[a \] [^1]]%%` report no `1`, `%%^[a] [^1]%%` and an unclosed
       // `%%^[a [^1]%%` do (recorded, 1.15.0; the differential fuzz, 2026-12-11).
@@ -3799,9 +3897,12 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
       // Nor one an inline link's destination follows, which makes it a link: `%%[^1](u)%%` and
       // `%%[^1](<u>)%%` index nothing, `%%[^1] (u)%%` and `%%[^1](u%%` index `1` (recorded,
       // 1.15.0; the probe sweep, 2026-12-12).
+      // Only where the label's `]` closes its own `[`: `%%[^[link](u)]%%` and `%%[^x[link](u)%%` index
+      // `[link` and `x[link`, that `]` closing the inner one (recorded, 1.16.2, as outside a comment).
       if (
         match[1] !== undefined &&
-        LINK_DESTINATION.test(value.slice(match.index + match[0].length))
+        LINK_DESTINATION.test(value.slice(match.index + match[0].length)) &&
+        closesAt(value, match.index, match.index + match[0].length - 1)
       )
         continue;
       // Nor inside a bare web address, which takes it: `%%https://e.test/p]([^1]%%` and
@@ -3876,7 +3977,7 @@ export function metaOurs(tree: Root, source: string): MetaProjections {
         // which indexes undefined references).
         const before = value
           .slice(paragraphStart, match.index)
-          .replace(/(?<!\\)\[\^[^\]\s]+\]/gu, (label, at: number) =>
+          .replace(/(?<!\\)\[\^[^\]\t\n\r ]+\]/gu, (label, at: number) =>
             crossed.has(paragraphStart + at) ? label : "",
           );
         const unpaired = (marker: string): boolean => {
